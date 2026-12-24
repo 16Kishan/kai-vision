@@ -21,6 +21,7 @@ The project combines browser-side text processing with a serverless backend, foc
 
 | Feature | Description |
 | --- | --- |
+| Installable PWA | Install from compatible browsers; offline access after the first successful online visit. |
 | Document library | Import selectable-text PDFs and TXT files, search by titles or subjects, sort, edit note details and read extracted pages. |
 | Cited search | Rank matching excerpts by term relevance, rarity and phrase overlap; show best match and related passages. |
 | Study summary | Select diverse, important excerpts with original page citations and copy the summary. |
@@ -87,9 +88,15 @@ The browser CI job checks synthetic note import, editing, sorting, filtering, re
 
 The tests cover library filtering and sorting, calendar-based revision planning, performance aggregation, citation page numbers, unknown queries, flashcard generation, backup validation, OAuth state and replay protection, cross-user access isolation, authenticated backup/restore, revision conflicts and sign-out. Tests use synthetic data and temporary D1, never the production database.
 
+## Install and offline study
+
+Open the study desk online at least once and wait for **Offline ready** in the footer. Use **Install app** (or the browser’s install/Add to Home Screen option). Once ready, the library, search, quizzes, planner, PDF/TXT processing and local backup work offline. Sign-in, cloud backups and optional model downloads need connectivity. Browser storage may be evicted; keep backups.
+
+For releases: bump the `RELEASE` constant in `sw.js` whenever changing a cached shell asset. Updates are activated through the footer or after all old tabs close.
+
 ## Privacy and limitations
 
-- Text extraction and study progress stay in this browser by default, not on a server.
+- Text extraction and study progress stay in this browser by default, not on a server. The service worker caches only public application assets, never notes, authentication responses or cloud backups.
 - Google OAuth is optional. Cloud backup uploads extracted text, display name and progress only when requested, not original PDF binaries.
 - Imported files are limited to 20 MB and 200 PDF pages, subject to browser storage capacity. Scan-only PDFs need OCR first.
 - A cloud backup is one manually managed snapshot per account, with a 1.5 MB limit; it is not automatic multi-device sync.

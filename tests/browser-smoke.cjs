@@ -5,16 +5,45 @@ const { createServer } = require("node:http");
 const { readFile } = require("node:fs/promises");
 const { resolve, extname } = require("node:path");
 
-const root = resolve(__dirname, "..");
-const mime = {".html":"text/html",".css":"text/css",".mjs":"text/javascript",".png":"image/png"};
+const root = resolve(__dirname, "..", process.env.KAI_TEST_ROOT || ".");
+const prefix = process.env.KAI_TEST_PREFIX || "/";
+const mime = {".html":"text/html",".css":"text/css",".mjs":"text/javascript",".js":"text/javascript",".webmanifest":"application/manifest+json",".png":"image/png"};
 const server = createServer(async (req,res) => {
-  const path = resolve(root, "." + new URL(req.url,"http://localhost").pathname);
+  const url = new URL(req.url,"http://localhost");
+  if (url.pathname === prefix + "api/test") {
+    res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"private, no-store"}).end('{"private":"synthetic"}'); return;
+  }
+  if (!url.pathname.startsWith(prefix)) {res.writeHead(404).end();return;}
+  const relative = url.pathname.slice(prefix.length) || "index.html";
+  const path = resolve(root, relative);
   if (!path.startsWith(root + "/")) {res.writeHead(403).end(); return;}
   try {
     const content = await readFile(path);
     res.writeHead(200,{"Content-Type":mime[extname(path)] || "application/octet-stream"}).end(content);
   } catch {res.writeHead(404).end();}
 });
+
+function syntheticPdf() {
+  const stream = "BT /F1 14 Tf 72 700 Td (Paging is a memory management technique.) Tj ET";
+  const bodies = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream"
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  for (let i=0;i<bodies.length;i++) {
+    offsets.push(pdf.length);
+    pdf += (i+1)+" 0 obj\n"+bodies[i]+"\nendobj\n";
+  }
+  const xref = pdf.length;
+  pdf += "xref\n0 6\n0000000000 65535 f \n";
+  for (const offset of offsets.slice(1)) pdf += String(offset).padStart(10,"0")+" 00000 n \n";
+  pdf += "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
+  return Buffer.from(pdf,"ascii");
+}
 
 (async () => {
   await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
@@ -24,7 +53,7 @@ const server = createServer(async (req,res) => {
     const page = await browser.newPage({viewport:{width:390,height:844}});
     const errors = [];
     page.on("pageerror",err=>errors.push(err.message));
-    await page.goto("http://127.0.0.1:"+server.address().port+"/desk.html#library");
+    await page.goto("http://127.0.0.1:"+server.address().port+prefix+"desk.html#library");
     await page.getByRole("heading",{name:"Your library"}).waitFor();
     for (const [name,text] of [
       ["Java.txt","Java is an object-oriented programming language. Inheritance allows a class to reuse behavior."],
@@ -63,8 +92,43 @@ const server = createServer(async (req,res) => {
     await page.reload();
     await page.getByRole("heading",{name:"Java OOP"}).waitFor();
     assert.equal(await page.locator(".library-card").count(),3);
-    assert.deepEqual(errors,[]);
     console.log("PASS import, search, edit, filter, sort and reload");
+    await page.waitForFunction(()=>navigator.serviceWorker.controller && document.querySelector("#pwa-status").textContent==="Offline ready");
+    const manifest = await page.evaluate(async()=> (await fetch("manifest.webmanifest")).json());
+    assert.equal(manifest.display,"standalone");
+    assert.deepEqual(manifest.icons.map(x=>x.sizes),["192x192","512x512"]);
+    const cacheUrls = await page.evaluate(async()=> {
+      const names = await caches.keys();
+      const matching = names.filter(x=>x.startsWith("kai-vision-shell:"));
+      return (await Promise.all(matching.map(async name=>(await (await caches.open(name)).keys()).map(req=>req.url)))).flat();
+    });
+    assert.ok(cacheUrls.some(url=>url.endsWith("/pdf.worker.min.mjs")));
+    assert.ok(cacheUrls.some(url=>url.endsWith("/desk.html")));
+    await page.evaluate(async()=>{const r=await fetch("./api/test"); if(!r.ok) throw Error("Synthetic API fixture failed");});
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.getByRole("heading",{name:"Java OOP"}).waitFor();
+    assert.equal(await page.locator(".library-card").count(),3);
+    await page.getByText("Offline · Local study available",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(async()=>{try{await fetch("./api/test");return false;}catch{return true;}}),true);
+    await page.locator("#file").setInputFiles({name:"Offline.txt",mimeType:"text/plain",buffer:Buffer.from("Offline study is available without networking. Revision is the practice of recalling learned information.")});
+    await page.getByRole("heading",{name:"Offline.txt",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Ask notes",exact:true}).first().click();
+    await page.getByRole("textbox",{name:"Question"}).fill("What is revision?");
+    await page.getByRole("button",{name:"Ask ↑"}).click();
+    await page.getByText(/Revision is the practice of recalling learned information/).first().waitFor();
+    await page.getByRole("button",{name:"Quiz",exact:true}).click();
+    await page.getByRole("button",{name:"Mixed practice"}).click();
+    await page.getByText(/QUIZ • 1/).waitFor();
+    await page.locator("#file").setInputFiles({name:"Offline.pdf",mimeType:"application/pdf",buffer:syntheticPdf()});
+    await page.getByRole("heading",{name:"Offline.pdf",exact:true}).waitFor();
+    await page.getByText(/Paging is a memory management technique/).first().waitFor();
+    const urlsAfter = await page.evaluate(async()=> (await Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>r.url)))).flat());
+    assert.ok(!urlsAfter.some(url=>url.includes("/api/") || url.includes("Offline.txt") || url.includes("Offline.pdf")));
+    await page.goto("http://127.0.0.1:"+server.address().port+prefix);
+    await page.getByRole("heading",{name:"Study with clarity."}).waitFor();
+    assert.deepEqual(errors,[]);
+    console.log("PASS manifest, offline reload, offline import and practice, private API bypass, and offline landing page");
   } finally {
     await browser?.close();
     server.close();

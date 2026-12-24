@@ -358,3 +358,10 @@ h1 i {
     color: CanvasText;
   }
 }
+
+footer {gap:12px;flex-wrap:wrap}
+.pwa-controls {display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:100%}
+.pwa-controls #pwa-status {font-size:12px;color:#bbb;overflow-wrap:anywhere;margin:0}
+.pwa-controls button {font-size:12px;padding:9px 13px;min-height:36px}
+.pwa-controls button[hidden] {display:none}
+@media(max-width:720px){.pwa-controls button{min-height:44px}}

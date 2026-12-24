@@ -193,6 +193,10 @@ export function profile(main, docs, button) {
       );
     }
   }
-  cloud.textContent = "Checking sign-in…";
-  run(refresh);
+  if (!navigator.onLine) {
+    cloud.innerHTML = "<h2>Cloud backup</h2><p>Offline. Reconnect and reopen Profile to sign in or manage cloud backups. Local export and restore still work.</p>";
+  } else {
+    cloud.textContent = "Checking sign-in…";
+    run(refresh);
+  }
 }

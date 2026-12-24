@@ -40,5 +40,10 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/kai-browser" --no-save --package-lock=false playwright@1.62.1
       - name: Install Chromium
         run: '"$RUNNER_TEMP/kai-browser/node_modules/.bin/playwright" install --with-deps chromium'
-      - name: Exercise library and responsive layout
-        run: NODE_PATH="$RUNNER_TEMP/kai-browser/node_modules" node tests/browser-smoke.cjs
+      - name: Exercise local-only edition, responsive layout and offline mode
+        run: KAI_TEST_PREFIX=/kai-vision/ NODE_PATH="$RUNNER_TEMP/kai-browser/node_modules" node tests/browser-smoke.cjs
+      - name: Build Cloudflare edition
+        working-directory: backend
+        run: node build.mjs
+      - name: Exercise Cloudflare edition and offline mode
+        run: KAI_TEST_ROOT=backend/public NODE_PATH="$RUNNER_TEMP/kai-browser/node_modules" node tests/browser-smoke.cjs

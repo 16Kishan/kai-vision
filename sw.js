@@ -1,0 +1,57 @@
+// Bump this release identifier after changing ANY shell asset.
+// Only public, same-scope static assets are cached. No notes or API responses.
+const RELEASE = "2026-12-24-v4";
+const scope = new URL(self.registration.scope);
+const prefix = "kai-vision-shell:" + scope.pathname + ":";
+const cacheName = prefix + RELEASE;
+const assets = [
+  "index.html", "desk.html", "welcome.css", "welcome.js", "desk.css",
+  "app.mjs", "engine.mjs", "planner.mjs", "profile.mjs", "backup.mjs",
+  "cloud.mjs", "supabase.mjs", "pdf.min.mjs", "pdf.worker.min.mjs",
+  "pwa.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"
+];
+const allowed = new Set(assets.map(path => new URL(path, scope).href));
+
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    try {
+      await cache.addAll([...allowed].map(url => new Request(url, {
+        cache:"reload", credentials:"omit"
+      })));
+    } catch (error) {
+      await caches.delete(cacheName);
+      throw error;
+    }
+  })());
+});
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith(prefix) && key !== cacheName) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+self.addEventListener("message", event => {
+  if (event.data === "ACTIVATE_UPDATE") self.skipWaiting();
+});
+self.addEventListener("fetch", event => {
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  // Never fetch/cache user-specific requests, including the auth and backup APIs.
+  if (url.pathname === scope.pathname && event.request.mode === "navigate") {
+    url.pathname += "index.html";
+  }
+  url.search = "";
+  url.hash = "";
+  if (!allowed.has(url.href)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(cacheName);
+    const response = await cache.match(url.href);
+    // The allowlist is pre-cached atomically. If browser storage was evicted,
+    // fall back to the network; do not cache arbitrary runtime responses.
+    return response || fetch(event.request);
+  })());
+});

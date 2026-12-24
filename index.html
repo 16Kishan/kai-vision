@@ -8,21 +8,25 @@
       content="Study your PDFs with page references, practice quizzes and spaced flashcards. No sign-up required."
     />
     <title>KAI Vision · Your personal study desk</title>
-    <link rel="icon" href="kai.png" />
-    <link rel="stylesheet" href="welcome.css?v=4" />
+    <link rel="icon" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="theme-color" content="#101011" />
+    <script defer src="pwa.js"></script>
+    <link rel="stylesheet" href="welcome.css?v=5" />
     <script defer src="welcome.js?v=4"></script>
   </head>
   <body>
     <section class="intro">
       <header>
         <a class="brand" href="./"
-          ><img src="kai.png" alt="" /> KAI <i>Vision</i></a
+          ><img src="icon-192.png" alt="" /> KAI <i>Vision</i></a
         >
         <nav><a href="#preview">How it works</a><a href="#faq">FAQ</a></nav>
         <a class="outline" href="desk.html">Open study desk <span>→</span></a>
       </header>
       <div class="pitch">
-        <div class="seal"><img src="kai.png" alt="" /></div>
+        <div class="seal"><img src="icon-192.png" alt="" /></div>
         <h1>Study with <i>clarity.</i></h1>
         <p>
           Turn your notes into practice quizzes, spaced flashcards<br
@@ -85,7 +89,7 @@
         <details>
           <summary>Do I need an account or a subscription?</summary>
           No. Reading, keyword search, quizzes and flashcards work without
-          signing in or paying.
+          signing in or paying. Visit online once to prepare offline access. Google sign-in and cloud backups still need a connection.
         </details>
         <details>
           <summary>How do AI explanations work?</summary>
@@ -97,8 +101,9 @@
     </main>
     <footer>
       <a class="brand" href="./"
-        ><img src="kai.png" alt="" /> KAI <i>Vision</i></a
+        ><img src="icon-192.png" alt="" /> KAI <i>Vision</i></a
       ><a href="desk.html">Open study desk →</a>
+      <div class="pwa-controls"><span id="pwa-status" role="status"></span><button id="install-app" type="button">Install app</button><button id="update-app" type="button" hidden>Update available</button></div>
     </footer>
   </body>
 </html>
