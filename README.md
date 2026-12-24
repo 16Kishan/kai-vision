@@ -22,9 +22,10 @@ The project combines browser-side text processing with a serverless backend, foc
 | Feature | Description |
 | --- | --- |
 | Document library | Import selectable-text PDFs and TXT files, organise subjects and read extracted pages. |
-| Cited search | Retrieve matching excerpts with page references, without a paid AI API. |
+| Cited search | Rank matching excerpts by term relevance, rarity and phrase overlap; show best match and related passages. |
+| Study summary | Select diverse, important excerpts with original page citations and copy the summary. |
 | Local AI | Optional browser LanguageModel explanations when supported; always verify against the excerpts. |
-| Practice quizzes | Automatically generate English definition and keyword-based questions. |
+| Practice quizzes | Mixed fill-in and description questions, adjustable length and priority for previously missed terms. |
 | Spaced repetition | Review cards on an expanding schedule and track missed terms. |
 | Revision planner | Seven-day review schedule, due cards, document priority, and weak topics across the entire library. |
 | Study progress | Track quiz scores, accuracy and due cards per document. |
@@ -55,7 +56,7 @@ flowchart LR
 | --- | --- |
 | Frontend | HTML, CSS, JavaScript ES modules |
 | PDF processing | Mozilla PDF.js |
-| Study engine | Keyword retrieval, rule-based questions, spaced repetition |
+| Study engine | Relevance-ranked retrieval, extractive summaries, rule-based questions, spaced repetition |
 | Optional AI | Browser LanguageModel API |
 | Backend | Cloudflare Workers, Better Auth |
 | Storage | localStorage and Cloudflare D1 |

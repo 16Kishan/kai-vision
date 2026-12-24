@@ -1,5 +1,5 @@
 import { profile } from "./profile.mjs";
-import { index, search, deck } from "./engine.mjs";
+import { index, search, deck, summarize, quizQuestions } from "./engine.mjs";
 import { studyPlan } from "./planner.mjs";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -114,7 +114,7 @@ function show(name) {
       <div class="stats"><span>${due.length} cards due</span><span>${d.history.length} ${d.history.length === 1 ? "quiz" : "quizzes"} completed</span><span>${tries ? Math.round((hits / tries) * 100) + "% accuracy" : "No scores yet"}</span></div>
       <div class="actions"></div></article>
       <div class="tools"></div>
-      <div class=grid><article><h2>Key passages</h2></article><aside></aside></div><article id=progress><h2>Revision history</h2></article>`;
+      <div class=grid><article><h2>Study summary</h2><p class="muted">Key excerpts from your notes, with source pages.</p></article><aside></aside></div><article id=progress><h2>Revision history</h2></article>`;
     button("Start quiz  →", () => show("Quiz"), "primary", $(".actions"));
     button("Read notes", () => reader(1), "", $(".actions"));
     button("Revision plan", () => show("Planner"), "", $(".actions"));
@@ -144,8 +144,16 @@ function show(name) {
       tile.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg><strong>${title}</strong><span>${desc}</span>`;
     }
     drawSculpture();
-    const top = [...rows].sort((a, b) => b.weight - a.weight).slice(0, 5);
+    const top = summarize(rows, 5);
     top.forEach((r) => cite(r, $(".grid article")));
+    if (!top.length) $(".grid article").append("Not enough text to summarize.");
+    if (top.length) button("Copy summary", async (e) => {
+      const btn = e.currentTarget;
+      try {
+        await navigator.clipboard.writeText(top.map(r => r.text + " (p. " + r.page + ")").join("\n"));
+        btn.textContent = "Copied";
+      } catch { status.textContent = "Clipboard unavailable. Select and copy the excerpts."; }
+    }, "", $(".grid article"));
     source(top[0]?.page || 1);
     const weak = Object.entries(d.misses)
       .sort((a, b) => b[1] - a[1])
@@ -204,7 +212,7 @@ function show(name) {
   }
   if (tab === "Ask notes") {
     main.innerHTML +=
-      '<div class=grid><article><h2>Ask your notes</h2><form><input required placeholder="What is deadlock?" aria-label="Question"><button class=primary>Ask ↑</button></form><p class=muted>Search uses keywords. Optional on-device AI may require a model download.</p><div id=answers></div></article><aside></aside></div>';
+      '<div class=grid><article><h2>Ask your notes</h2><form><input required placeholder="What is deadlock?" aria-label="Question"><button class=primary>Ask ↑</button></form><p class=muted>Answers use relevance-ranked excerpts from this document. Optional local AI is an experimental explanation, not a verified source.</p><div id=answers></div></article><aside></aside></div>';
     source(1);
     $("form").onsubmit = (e) => {
       e.preventDefault();
@@ -219,7 +227,19 @@ function show(name) {
         return;
       }
       source(results[0].page);
-      results.forEach((r) => cite(r, box));
+      const best = document.createElement("div");
+      best.className = "best-answer";
+      const heading = document.createElement("small");
+      heading.textContent = "BEST MATCH";
+      best.append(heading);
+      cite(results[0], best);
+      box.append(best);
+      if (results.length > 1) {
+        const related = document.createElement("small");
+        related.textContent = "RELATED PASSAGES";
+        box.append(related);
+        results.slice(1).forEach(r => cite(r, box));
+      }
       button(
         "Explain with local AI",
         async (e) => {
@@ -256,8 +276,24 @@ function show(name) {
       );
     };
   }
-  if (tab === "Quiz" || tab === "Flashcards") {
-    queue = shuffle(tab === "Quiz" ? cards : due).slice(0, 10);
+  if (tab === "Quiz") {
+    const setup = document.createElement("article");
+    main.append(setup);
+    setup.innerHTML = '<h2>Choose your practice</h2><p class="muted">Questions use actual excerpts from this document.</p><label for="quiz-count">Questions</label> <select id="quiz-count" aria-label="Question count"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select><div class="quiz-actions"></div>';
+    const actions = setup.querySelector(".quiz-actions");
+    function start(mode) {
+      queue = quizQuestions(cards, d.misses, mode, Number($("#quiz-count").value));
+      total = queue.length;
+      score = 0;
+      setup.replaceChildren();
+      practice();
+    }
+    button("Mixed practice", () => start("mixed"), "primary", actions);
+    button("Focus on weak topics", () => start("weak"), "", actions);
+    if (!Object.keys(d.misses).length) actions.append(" Finish a quiz to build your weak-topic history.");
+  }
+  if (tab === "Flashcards") {
+    queue = shuffle(due).slice(0, 10);
     total = queue.length;
     score = 0;
     main.innerHTML += "<article></article>";
@@ -275,15 +311,18 @@ function practice() {
         ? quiz
           ? "Score • " + score + " / " + total
           : "Review complete"
-        : cards.length
-          ? "All caught up"
-          : "No suitable English passages") +
+        : quiz
+          ? "Import at least two passages with distinct terms"
+          : cards.length
+            ? "All caught up"
+            : "No suitable English passages") +
       "</h2>";
     if (quiz && total) {
       d.history.push({ score, total, date: new Date().toLocaleDateString() });
       save();
     }
-    button("Back to overview", () => show("Overview"), "primary", el);
+    if (quiz) button("New quiz", () => show("Quiz"), "primary", el);
+    button("Back to overview", () => show("Overview"), quiz ? "" : "primary", el);
     return;
   }
   el.innerHTML =
@@ -298,7 +337,7 @@ function practice() {
     '" value="' +
     (total - queue.length) +
     '"></progress><h2>' +
-    esc(r.question) +
+    esc(quiz ? r.prompt : r.question) +
     "</h2><div></div>";
   const area = el.querySelector("div");
   function next() {
@@ -308,10 +347,10 @@ function practice() {
   function reveal(choice) {
     area.replaceChildren();
     if (quiz) {
-      const correct = choice === r.term;
+      const correct = choice === r.answer;
       if (correct) score++;
       else d.misses[r.term] = (d.misses[r.term] || 0) + 1;
-      area.append(correct ? "Correct!" : "Answer • " + r.term);
+      area.append(correct ? "Correct!" : "Answer • " + r.answer);
       save();
     }
     area.innerHTML += "<p>" + esc(r.text) + " · p. " + r.page + "</p>";
@@ -330,16 +369,8 @@ function practice() {
         );
   }
   if (!quiz) button("Reveal answer", () => reveal(), "primary", area);
-  else if (cards.length < 2) {
-    el.textContent = "Import at least two sentences with different terms.";
-  } else
-    for (let term of shuffle([
-      r.term,
-      ...shuffle(cards.filter((c) => c !== r))
-        .slice(0, 3)
-        .map((c) => c.term),
-    ]))
-      button(term, () => reveal(term), "option", area);
+  else for (const option of r.options)
+    button(option, () => reveal(option), "option", area);
 }
 $("#upload").onclick = () => $("#file").click();
 $("#file").onchange = async (e) => {
