@@ -1,0 +1,30 @@
+name: KAI Vision CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Run study engine and local D1 integration tests
+        working-directory: backend
+        run: node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs
+      - name: Assemble Worker assets
+        working-directory: backend
+        run: node build.mjs

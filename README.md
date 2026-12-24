@@ -1,33 +1,97 @@
-# KAI Vision
+<p align="center">
+  <img src="./kai.png" width="108" alt="KAI Vision logo">
+</p>
+<h1 align="center">KAI Vision</h1>
+<p align="center">An intelligent, local-first study workspace for students.</p>
+<p align="center">
+  <a href="https://kai-vision.kishan0011sharma.workers.dev/">Live demo</a> ·
+  <a href="https://16kishan.github.io/kai-vision/">Offline-first edition</a> ·
+  <a href="./docs/architecture.md">Architecture</a>
+</p>
 
-A browser-based study desk for turning lecture notes into cited passages, practice quizzes and scheduled reviews. No account, paid API, analytics or build step.
+## Overview
+
+KAI Vision turns lecture notes into searchable, page-cited passages, practice quizzes and scheduled flashcards. It works without an account for local study. Optional Google sign-in enables manual cloud backup across devices.
+
+The project combines browser-side text processing with a serverless backend, focusing on source traceability, privacy and low operating cost.
+
+## Features
+
+| Feature | Description |
+| --- | --- |
+| Document library | Import selectable-text PDFs and TXT files, organise subjects and read extracted pages. |
+| Cited search | Retrieve matching excerpts with page references, without a paid AI API. |
+| Local AI | Optional browser LanguageModel explanations when supported; always verify against the excerpts. |
+| Practice quizzes | Automatically generate English definition and keyword-based questions. |
+| Spaced repetition | Review cards on an expanding schedule and track missed terms. |
+| Study progress | Track quiz scores, accuracy and due cards per document. |
+| Cloud backup | Google OAuth sign-in, isolated D1 storage, manual save, restore and delete. |
+| Portable data | Export and restore a JSON file without an account. |
+
+## Try it
+
+1. Open the [live study desk](https://kai-vision.kishan0011sharma.workers.dev/desk.html).
+2. Select **Ask notes** and ask "What is deadlock?" using the included operating systems sample.
+3. Open the page 2 citation, take a quiz, then review a flashcard.
+4. Import your own PDF or TXT when ready.
+5. Open **Profile** for an optional local export or cloud backup.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    PDF[PDF or TXT] --> Browser[Browser extraction and study engine]
+    Browser --> Local[(Local browser storage)]
+    Browser --> Search[Page-cited search and practice]
+    Browser -->|Optional manual backup| Worker[Cloudflare Worker]
+    Google[Google OAuth] -->|Authentication| Worker
+    Worker --> D1[(Cloudflare D1)]
+```
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | HTML, CSS, JavaScript ES modules |
+| PDF processing | Mozilla PDF.js |
+| Study engine | Keyword retrieval, rule-based questions, spaced repetition |
+| Optional AI | Browser LanguageModel API |
+| Backend | Cloudflare Workers, Better Auth |
+| Storage | localStorage and Cloudflare D1 |
+| Testing | Node.js test runner, local D1 simulation via Wrangler |
+
+See [system design and API details](docs/architecture.md) and [backend setup](backend/README.md).
 
 ## Run locally
 
-From this directory run `python3 -m http.server 8000 --bind 127.0.0.1` and open http://127.0.0.1:8000 in a recent Chrome browser. Opening the HTML file directly will block JavaScript modules.
+Requires Python 3 for the static server and Node.js 24 for the backend tests.
 
-Try **Ask notes** → “What is deadlock?” → **p. 2**. Check the original passage, then take a quiz. Import a selectable-text PDF or TXT and assign a semester in Library.
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1
+```
 
-## How it works
+Open `http://127.0.0.1:8000`. Local study works without secrets. Do not open the HTML directly because browsers restrict JavaScript modules on file URLs.
 
-- Mozilla PDF.js extracts text page by page inside the browser. The reader shows extracted text without the original layout.
-- The overview ranks sentences by document frequency with a length adjustment. Search ranks keyword overlap and returns up to four source passages.
-- Optional local generation passes those excerpts to the browser LanguageModel API. Availability depends on hardware, browser and model download. Always verify the draft against the excerpts.
-- English definition patterns and keyword masking produce practice questions. Distractors come from other terms in the document. Some questions may be ambiguous.
-- Correctly recalled cards double their interval up to 30 days. Missed cards are due next session.
+## Tests
 
-## Storage and limits
+```bash
+cd backend
+npm ci
+node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs
+node build.mjs
+```
 
-Extracted text and scores live in localStorage on the same browser profile and origin. Clearing site data removes them. Avoid confidential files on shared devices. Keep backups. The importer accepts up to 20 MB and 200 PDF pages, subject to browser storage. Profile supports JSON backup and restore. Cloud features are disabled by default.
+The tests cover citation page numbers, unknown queries, flashcard generation, backup validation, OAuth state and replay protection, cross-user access isolation, authenticated backup/restore, revision conflicts and sign-out. Tests use synthetic data and temporary D1, never the production database.
 
-## Tests and publishing
+## Privacy and limitations
 
-Run `node --test engine.test.mjs` with Node 22+. For GitHub Pages, put these files at the root of a public repository. Select Settings → Pages → Deploy from a branch → main → / (root). Keep personal notes outside the repository.
+- Text extraction and study progress stay in this browser by default, not on a server.
+- Google OAuth is optional. Cloud backup uploads extracted text, display name and progress only when requested, not original PDF binaries.
+- Imported files are limited to 20 MB and 200 PDF pages, subject to browser storage capacity. Scan-only PDFs need OCR first.
+- A cloud backup is one manually managed snapshot per account, with a 1.5 MB limit; it is not automatic multi-device sync.
+- Rule-based quizzes may be imperfect. Optional local AI depends on browser and device support and can make mistakes.
+- Clearing browser storage removes local notes. Keep backups, and avoid confidential data on shared devices.
 
-Bundled PDF.js modules are distributed under Apache 2.0. See PDFJS-LICENSE.
+The [backend guide](backend/README.md) explains deployment, environment variables and OAuth troubleshooting. Never commit secrets or personal notes.
 
-## Optional manual cloud backups
+## Credits
 
-Use a dedicated Supabase project. Apply schema.sql once, enable Google in Authentication and allow the exact HTTPS desk.html redirect. Configure the Google web client with the Supabase callback and keep its client secret in the provider settings only. Set projectURL and publishableKey in cloud.mjs. Never commit a privileged key. The browser SDK bundle uses @supabase/supabase-js 2.121.0.
-
-Before enabling for users, verify that anonymous reads fail and two test users cannot read or modify one another's backup. A manual upload replaces one snapshot per user, with a revision check to catch stale writes. Device data persists after sign-out. Use separate browser profiles on shared machines.
+Mozilla PDF.js is bundled under the Apache 2.0 license; see [PDFJS-LICENSE](PDFJS-LICENSE). The legacy local-only edition includes the Supabase SDK under its accompanying [license](SUPABASE-LICENSE). The live cloud edition uses Cloudflare D1 and Better Auth.
