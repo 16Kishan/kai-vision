@@ -19,6 +19,8 @@ export function validate(data) {
       (h) =>
         h && str(h.date) && num(h.score) && num(h.total) && h.score <= h.total,
     ) &&
+    (d.bookmarks === undefined || (Array.isArray(d.bookmarks) && d.bookmarks.every(p => Number.isInteger(p) && p>=1 && p<=d.pages.length) && new Set(d.bookmarks).size===d.bookmarks.length)) &&
+    (d.annotations === undefined || (map(d.annotations, x=>str(x)&&x.length<=12000) && Object.keys(d.annotations).every(p=>/^[1-9]\d*$/.test(p)&&Number(p)<=d.pages.length))) &&
     map(d.misses, num) &&
     map(d.due, (r) => r && num(r.days) && num(r.next));
   if (

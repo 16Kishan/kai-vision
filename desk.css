@@ -644,3 +644,24 @@ footer {display:flex;justify-content:space-between;align-items:center;gap:12px;f
 .flash-summary div {display:grid;gap:5px;padding:12px;background:var(--bg);border-radius:8px}
 .flash-summary strong {font:normal 30px Georgia,serif}
 @media(max-width:720px){.flash-layout{grid-template-columns:1fr;gap:0}.flash-ratings,.flash-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.flash-question{min-height:140px}.flash-start #flash-count{width:100%}#flash-modes button{flex:1 1 100%}}
+
+.notebook-head {display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;margin:24px 0 16px}
+.notebook-head h2 {margin:0}
+.notebook-layout {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.notebook-layout h3 {margin:8px 0 12px;overflow-wrap:anywhere}
+.notebook-layout label {display:block;margin:10px 0 5px}
+.notebook-layout select,.notebook-layout textarea,.note-create textarea {display:block;width:100%;min-width:0;max-width:100%;padding:12px;background:var(--bg);color:var(--ink);border:1px solid var(--hair);border-radius:8px;font:inherit;resize:vertical}
+.notebook-layout #note-open {margin-top:16px}
+.note-source-head,.note-page-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between}
+.note-source-head h3 {margin:0}
+.note-source {white-space:pre-wrap;overflow-wrap:anywhere;max-height:64vh;overflow:auto}
+#note-bookmark[aria-pressed=true] {border-color:var(--tone);background:var(--tint)}
+.note-page-actions {margin-top:16px;justify-content:flex-start}
+.note-page-actions button {margin:0}
+.note-page-actions small {font-size:11px;min-width:0;overflow-wrap:anywhere}
+.saved-passage {display:flex;align-items:center;gap:10px;padding:13px 0;border-top:1px solid var(--hair)}
+.saved-passage div {flex:1;min-width:0;overflow-wrap:anywhere}
+.saved-passage p {margin:4px 0;white-space:pre-wrap}
+.note-create {max-width:min(90vw,620px)}
+#revision-report {display:block;margin-top:8px}
+@media(max-width:720px){.notebook-layout{grid-template-columns:1fr;gap:0}.notebook-head button,.notebook-layout button{min-height:44px}.note-source{max-height:45vh}.note-create textarea,.notebook-layout textarea{font-size:16px}}

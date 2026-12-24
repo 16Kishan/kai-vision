@@ -3,7 +3,8 @@ import { index, search, deck, summarize, quizQuestions, libraryView } from "./en
 import { studyPlan } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats } from "./review.mjs";
-let examSession = null, examTimer = null;
+import { NOTE_LIMIT, bookmarkPages, toggleBookmark, annotation, updateAnnotation, notebookEntries, revisionReport } from "./notebook.mjs";
+let examSession = null, examTimer = null, noteDraft = null;
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   status = $("#status");
@@ -32,12 +33,15 @@ let docs = JSON.parse(localStorage.kaiVisionV1 || "null") || [sample],
 function save() {
   try {
     localStorage.kaiVisionV1 = JSON.stringify(docs);
+    return true;
   } catch {
     status.textContent = "Browser storage full. Changes are temporary.";
+    return false;
   }
 }
 function openDoc(doc, view = "Overview") {
   if (!leaveExam()) return;
+  flushNote();
   d = doc;
   d.history ??= [];
   d.due ??= {};
@@ -52,6 +56,7 @@ const tabs = [
   "Quiz",
   "Exam",
   "Flashcards",
+  "Notebook",
   "Planner",
   "Library",
   "Profile",
@@ -91,13 +96,16 @@ function leaveExam() {
   return true;
 }
 window.addEventListener("beforeunload", event => {
-  if (examSession) { event.preventDefault(); event.returnValue = ""; }
+  const stored=flushNote();
+  if (examSession || !stored) { event.preventDefault(); event.returnValue = ""; }
 });
 function show(name) {
   if (examSession && name === "Exam") return;
   if (!leaveExam()) return;
+  const stored=flushNote();
+  noteDraft=null;
   tab = name;
-  status.textContent = "";
+  if(stored)status.textContent = "";
   $("nav").replaceChildren();
   tabs.forEach((t) => {
     const navButton = button(t, () => show(t), t === tab ? "active" : "", $("nav"));
@@ -120,6 +128,7 @@ function show(name) {
   if (tab === "Exam") return renderExam();
   if (tab === "Library") return renderLibrary();
   if (tab === "Flashcards") return renderFlashcards();
+  if (tab === "Notebook") return renderNotebook();
   const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
   if (tab === "Overview") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
@@ -134,7 +143,7 @@ function show(name) {
       <div class=grid><article><h2>Study summary</h2><p class="muted">Key excerpts from your notes, with source pages.</p></article><aside></aside></div><article id=progress><h2>Revision history</h2></article>`;
     button("Start quiz  →", () => show("Quiz"), "primary", $(".actions"));
     button("Timed exam", () => show("Exam"), "", $(".actions"));
-    button("Read notes", () => reader(1), "", $(".actions"));
+    button("Read notes", () => show("Notebook"), "", $(".actions"));
     button("Revision plan", () => show("Planner"), "", $(".actions"));
     for (const [title, desc, path] of [
       [
@@ -356,25 +365,104 @@ $("#theme").onclick = () =>
 document.body.classList.toggle("dark", localStorage.theme !== "light");
 openDoc(docs[0]);
 
-function reader(page) {
-  main.innerHTML =
-    "<article><small>Page " +
-    page +
-    " / " +
-    d.pages.length +
-    "</small><h2>" +
-    esc(d.name) +
-    "</h2><p>" +
-    esc(d.pages[page - 1] || "No selectable text on this page.") +
-    "</p></article>";
-  const panel = $("article");
-  if (page > 1) button("← Previous", () => reader(page - 1), "", panel);
-  if (page < d.pages.length)
-    button("Next page →", () => reader(page + 1), "primary", panel);
-  button("Close reader", () => show("Overview"), "", panel);
-  window.scrollTo(0, 0);
+function flushNote() {
+  if (!noteDraft) return true;
+  const {doc,page,field}=noteDraft;
+  if (field.value===noteDraft.saved) return true;
+  doc.annotations=updateAnnotation(doc,page,field.value);
+  const stored=save();
+  if(stored)noteDraft.saved=field.value;
+  return stored;
 }
-
+function reader(page) {
+  flushNote();
+  noteDraft=null;
+  main.innerHTML=`<section class="notebook-head"><div><small>PAGE ${page} / ${d.pages.length}</small><h2>${esc(d.name)}</h2></div><button id="note-back">← Notebook</button></section>
+    <div class="notebook-layout"><article><div class="note-source-head"><h3>Source page</h3><button id="note-bookmark"></button></div><p class="note-source">${esc(d.pages[page-1]||"No selectable text on this page.")}</p><div class="note-page-actions" id="note-page-actions"></div></article>
+    <article><h3>My study notes</h3><p class="muted">Add your own explanations or reminders. The original source is unchanged.</p><label for="note-editor">Personal notes for page ${page}</label><textarea id="note-editor" maxlength="${NOTE_LIMIT}" rows="11" placeholder="Write your notes…"></textarea><div class="note-page-actions"><button class="primary" id="note-save">Save notes</button><small id="note-saved" role="status">Notes save when you leave this editor.</small></div></article></div>`;
+  const field=$("#note-editor");
+  field.value=annotation(d,page);
+  noteDraft={doc:d,page,field,saved:field.value};
+  field.addEventListener("input",()=>{$("#note-saved").textContent="Unsaved changes";});
+  $("#note-save").onclick=()=>{
+    $("#note-saved").textContent=flushNote()?"Notes saved":"Storage full — changes are temporary";
+  };
+  function bookmarkLabel(){
+    const checked=bookmarkPages(d).includes(page);
+    $("#note-bookmark").textContent=checked?"Bookmarked ★":"Bookmark page";
+    $("#note-bookmark").setAttribute("aria-pressed",String(checked));
+  }
+  bookmarkLabel();
+  $("#note-bookmark").onclick=()=>{d.bookmarks=toggleBookmark(d,page);save();bookmarkLabel();};
+  const nav=$("#note-page-actions");
+  button("← Previous",()=>reader(page-1),"",nav).disabled=page===1;
+  button("Next page →",()=>reader(page+1),"primary",nav).disabled=page===d.pages.length;
+  $("#note-back").onclick=()=>{flushNote();noteDraft=null;renderNotebook()};
+  window.scrollTo(0,0);
+}
+function renderNotebook() {
+  flushNote();
+  noteDraft=null;
+  const entries=notebookEntries(docs);
+  main.innerHTML=`<section class="notebook-head"><div><h2>Notebook</h2><p class="muted">Write beside your source pages and return to saved passages.</p></div><button class="primary" id="new-note-document">＋ Create text notes</button></section>
+    <div class="notebook-layout"><article><small>CURRENT DOCUMENT</small><h3>${esc(d.name)}</h3><label for="note-doc">Document</label><select id="note-doc"></select><label for="note-page">Page</label><select id="note-page"></select><button class="primary" id="note-open">Open page editor →</button></article>
+    <article><small>YOUR LIBRARY</small><h3>Saved passages</h3><p class="muted">${entries.filter(x=>x.bookmarked).length} bookmarked pages · ${entries.filter(x=>x.note).length} annotated pages</p><div id="note-entries"></div></article></div>`;
+  const select=$("#note-doc"), pages=$("#note-page");
+  docs.forEach((doc,i)=>select.add(new Option(doc.name,String(i))));
+  select.value=String(docs.indexOf(d));
+  function fillPages(){
+    const doc=docs[Number(select.value)];
+    pages.replaceChildren();
+    doc.pages.forEach((_,i)=>pages.add(new Option("Page "+(i+1),String(i+1))));
+  }
+  select.onchange=fillPages;
+  fillPages();
+  // Capture the page before openDoc replaces the controls.
+  $("#note-open").onclick=()=>{const doc=docs[Number(select.value)],page=Number(pages.value);openDoc(doc,"Notebook");reader(page)};
+  const target=$("#note-entries");
+  if(!entries.length)target.textContent="Bookmark a page or save personal notes to see it here.";
+  for(const item of entries){
+    const el=document.createElement("div");
+    el.className="saved-passage";
+    el.innerHTML=`<div><small>${esc(item.doc.name)} · p. ${item.page}${item.bookmarked?" · ★":""}</small><p>${esc(item.note?item.note.slice(0,180):item.doc.pages[item.page-1].slice(0,180))}</p></div>`;
+    button("Open",()=>{openDoc(item.doc,"Notebook");reader(item.page)},"",el);
+    target.append(el);
+  }
+  $("#new-note-document").onclick=createTextNotes;
+}
+function createTextNotes(){
+  const dialog=document.createElement("dialog");
+  dialog.className="edit-library-dialog note-create";
+  dialog.setAttribute("aria-labelledby","create-note-heading");
+  dialog.innerHTML=`<form><h2 id="create-note-heading">Create text notes</h2><label>Title<input name="title" required maxlength="250"></label><label>Subject<input name="subject" required maxlength="120" value="My notes"></label><label>Source text<textarea name="content" rows="8" maxlength="60000" required></textarea></label><p class="muted">Creates a document you can quiz, annotate and bookmark. Source text stays fixed to preserve references.</p><div class="dialog-actions"><button type="button" id="create-cancel">Cancel</button><button class="primary" type="submit">Create document</button></div></form>`;
+  main.append(dialog);
+  const form=dialog.querySelector("form");
+  $("#create-cancel").onclick=()=>dialog.close();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const name=form.elements.title.value.trim(),subject=form.elements.subject.value.trim(),text=form.elements.content.value.trim();
+    if(!name||!subject||!text){form.elements.content.setCustomValidity("Enter a title, subject and note text.");form.elements.content.reportValidity();form.elements.content.setCustomValidity("");return;}
+    const doc={name,subject,pages:[text],history:[],due:{},misses:{}};
+    docs.unshift(doc);
+    dialog.close();
+    openDoc(doc,"Notebook");
+    save();
+    reader(1);
+  };
+  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  dialog.showModal();
+}
+function downloadRevisionReport(){
+  const report=revisionReport(studyPlan(docs),studyActivity(docs));
+  const url=URL.createObjectURL(new Blob([report],{type:"text/plain;charset=utf-8"}));
+  const link=document.createElement("a");
+  link.href=url;
+  link.download="kai-vision-revision-report.txt";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function drawSculpture() {
   const canvas = $(".hero canvas");
   if (!canvas) return;
@@ -416,7 +504,7 @@ function renderPlanner() {
   main.innerHTML = `
     <div class="planner-head"><div><h2>Revision planner</h2>
       <p class="muted">Your entire library, prioritised by due flashcards and missed terms.</p></div>
-      <span class="planner-date">${esc(new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</span>
+      <div><span class="planner-date">${esc(new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</span><button id="revision-report">Download report ↓</button></div>
     </div>
     <section class="planner-stats" aria-label="Study performance">
       ${stats.map(([value,label]) => `<article><small>${label}</small><strong>${value}</strong></article>`).join("")}
@@ -440,6 +528,7 @@ function renderPlanner() {
       <p class="muted">Start with documents that have the most due cards. Choose a review session length in Smart flashcards.</p>
       <div id="revision-documents"></div>
     </article>`;
+  $("#revision-report").onclick=downloadRevisionReport;
   const target = $("#revision-documents");
   for (const item of plan.documents) {
     const row = document.createElement("div");
@@ -722,3 +811,5 @@ function renderFlashSession(session) {
   },"primary",$("#flash-controls"));
 }
 if(location.hash==='#flashcards')show('Flashcards');
+
+if(location.hash==='#notebook')show('Notebook');

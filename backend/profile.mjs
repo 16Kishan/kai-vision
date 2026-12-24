@@ -1,6 +1,6 @@
 import { validate } from "./backup.mjs";
 export function profile(main, docs, button) {
-  main.innerHTML = `<h2>Profile</h2><div class="grid"><article><small>On this device</small><h3 id="greeting"></h3><form><input maxlength="42" aria-label="Display name" placeholder="Display name" required><button class="primary">Save name</button></form><p id="stats"></p><progress max="100" value="0"></progress><p id="accuracy"></p></article><article><h2>Library backup</h2><p class="muted">Includes your display name, extracted text and progress. Keep your backup private.</p><div id="files"></div><input hidden type="file" accept=".json" id="restore"></article></div><article id="cloud"><h2>Cloud backup</h2><p>Local mode · Nothing is uploaded. Use a backup file to move your library between devices.</p></article><p role="status" id="notice"></p>`;
+  main.innerHTML = `<h2>Profile</h2><div class="grid"><article><small>On this device</small><h3 id="greeting"></h3><form><input maxlength="42" aria-label="Display name" placeholder="Display name" required><button class="primary">Save name</button></form><p id="stats"></p><progress max="100" value="0"></progress><p id="accuracy"></p></article><article><h2>Library backup</h2><p class="muted">Includes your display name, extracted text, bookmarks, personal annotations and progress. Keep your backup private.</p><div id="files"></div><input hidden type="file" accept=".json" id="restore"></article></div><article id="cloud"><h2>Cloud backup</h2><p>Local mode · Nothing is uploaded. Use a backup file to move your library between devices.</p></article><p role="status" id="notice"></p>`;
   const get = (s) => main.querySelector(s),
     notice = get("#notice"),
     field = get("form input"),
@@ -154,7 +154,7 @@ export function profile(main, docs, button) {
           }
           if (
             confirm(
-              "Upload your extracted notes, scores and display name to " +
+              "Upload your extracted notes, bookmarks, personal annotations, scores and display name to " +
                 session.user.email +
                 " and replace the previous backup?",
             )

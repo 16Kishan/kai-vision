@@ -118,3 +118,7 @@ Set a daily answered-question goal and review seven days of activity across your
 ### Adaptive flashcards
 
 The Flashcards tab has three queues: due reviews, weak terms (previous quiz misses or self-rated recall lapses), and all cards. Select a session length, reveal the original answer and source page, then rate **Again**, **Hard**, **Good**, or **Easy**. The next review interval adapts to the previous interval and rating; Again reschedules after ten minutes, and intervals are capped at 90 days. Each rating is saved immediately, including if a session is ended early. The planner displays library-wide review coverage, rating count and recall lapses. Latest self-ratings are not objective exam accuracy. Older review records remain compatible.
+
+### Notebook and revision reports
+
+The **Notebook** lets you create text documents, bookmark any source page, and write editable personal annotations beside extracted notes. Annotations save when leaving the editor or using Save notes. Imported and typed source pages remain unchanged to preserve citations and existing review history. Bookmarks and annotations are included in the existing manual JSON/cloud backups. The Planner's **Download report** exports a plain-text revision report with actual library, practice and review metrics, without source passages or personal annotation contents. These features work offline when the app shell is cached.

@@ -83,7 +83,7 @@ function syntheticPdf() {
     await page.locator("#library-reset").click();
     for (const width of [320,360,390,768,1024,1440]) {
       await page.setViewportSize({width,height:844});
-      for (const name of ["Overview","Ask notes","Quiz","Exam","Flashcards","Planner","Library"]) {
+      for (const name of ["Overview","Ask notes","Quiz","Exam","Flashcards","Notebook","Planner","Library"]) {
         await page.getByRole("button",{name,exact:true}).first().click();
         const size = await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth}));
         assert.ok(size.width<=size.viewport+1,name+" overflows at "+width+": "+JSON.stringify(size));
@@ -129,6 +129,31 @@ function syntheticPdf() {
     await page.getByRole("heading",{name:"Flashcard analytics"}).waitFor();
     await page.getByRole("button",{name:"Library",exact:true}).click();
     console.log("PASS adaptive flashcard rating, saved progress, and planner analytics");
+    await page.locator(".library-card").filter({hasText:"Operating Systems"}).getByRole("button",{name:"Open notes →"}).click();
+    await page.getByRole("button",{name:"Notebook",exact:true}).click();
+    await page.locator("#note-page").selectOption("2");
+    await page.getByRole("button",{name:"Open page editor →"}).click();
+    await page.getByText("PAGE 2 / 3",{exact:true}).waitFor();
+    await page.locator("#note-editor").fill("Synthetic revision annotation");
+    await page.getByRole("button",{name:"Save notes",exact:true}).click();
+    await page.getByRole("button",{name:"Bookmark page"}).click();
+    await page.getByRole("button",{name:"← Notebook"}).click();
+    await page.getByText("Synthetic revision annotation",{exact:true}).waitFor();
+    await page.locator(".saved-passage").getByRole("button",{name:"Open",exact:true}).click();
+    assert.equal(await page.locator("#note-editor").inputValue(),"Synthetic revision annotation");
+    await page.getByRole("button",{name:"Next page →"}).click();
+    assert.equal(await page.locator("#note-editor").inputValue(),"");
+    await page.getByRole("button",{name:"Planner",exact:true}).click();
+    const downloadPromise=page.waitForEvent("download");
+    await page.getByRole("button",{name:"Download report ↓"}).click();
+    const reportFile=await downloadPromise;
+    assert.equal(reportFile.suggestedFilename(),"kai-vision-revision-report.txt");
+    const reportText=await readFile(await reportFile.path(),"utf8");
+    assert.match(reportText,/KAI Vision — Revision report/);
+    assert.doesNotMatch(reportText,/Synthetic revision annotation/);
+    await page.getByRole("button",{name:"Library",exact:true}).click();
+    console.log("PASS notebook annotations, bookmarks, page navigation, and report download");
+
 
 
     await page.waitForFunction(()=>navigator.serviceWorker.controller && document.querySelector("#pwa-status").textContent==="Offline ready");
@@ -144,6 +169,7 @@ function syntheticPdf() {
     assert.ok(cacheUrls.some(url=>url.endsWith("/desk.html")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/exam.mjs")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/review.mjs")));
+    assert.ok(cacheUrls.some(url=>url.endsWith("/notebook.mjs")));
     await page.evaluate(async()=>{const r=await fetch("./api/test"); if(!r.ok) throw Error("Synthetic API fixture failed");});
     // Remove the actual origin as well as emulating a network outage.
     // This excludes any HTTP-cache or network fallback from the test.
@@ -157,6 +183,18 @@ function syntheticPdf() {
     // network request below is the independent offline check.
     await page.waitForFunction(()=>["Offline ready","Offline · Local study available"].includes(document.querySelector("#pwa-status").textContent));
     assert.equal(await page.evaluate(async()=>{try{await fetch("./api/test");return false;}catch{return true;}}),true);
+    await page.getByRole("button",{name:"Notebook",exact:true}).click();
+    await page.getByText("Synthetic revision annotation",{exact:true}).waitFor();
+    await page.locator(".saved-passage").getByRole("button",{name:"Open",exact:true}).click();
+    assert.equal(await page.locator("#note-editor").inputValue(),"Synthetic revision annotation");
+    await page.locator("#note-editor").fill("Updated offline annotation");
+    await page.getByRole("button",{name:"← Notebook"}).click();
+    await page.getByText("Updated offline annotation",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"＋ Create text notes"}).click();
+    await page.getByLabel("Title",{exact:true}).fill("Typed offline note");
+    await page.getByLabel("Source text",{exact:true}).fill("A compiler translates source code. An interpreter executes statements.");
+    await page.getByRole("button",{name:"Create document"}).click();
+    await page.getByRole("heading",{name:"Typed offline note",exact:true}).waitFor();
     await page.locator("#file").setInputFiles({name:"Offline.txt",mimeType:"text/plain",buffer:Buffer.from("Offline study is available without networking. Revision is the practice of recalling learned information.")});
     await page.getByRole("heading",{name:"Offline.txt",exact:true}).waitFor();
     await page.getByRole("button",{name:"Ask notes",exact:true}).first().click();
