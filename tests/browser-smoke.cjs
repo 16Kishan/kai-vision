@@ -83,7 +83,7 @@ function syntheticPdf() {
     await page.locator("#library-reset").click();
     for (const width of [320,360,390,768,1024,1440]) {
       await page.setViewportSize({width,height:844});
-      for (const name of ["Overview","Ask notes","Quiz","Flashcards","Planner","Library"]) {
+      for (const name of ["Overview","Ask notes","Quiz","Exam","Flashcards","Planner","Library"]) {
         await page.getByRole("button",{name,exact:true}).first().click();
         const size = await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth}));
         assert.ok(size.width<=size.viewport+1,name+" overflows at "+width+": "+JSON.stringify(size));
@@ -94,6 +94,28 @@ function syntheticPdf() {
     await page.getByRole("heading",{name:"Java OOP"}).waitFor();
     assert.equal(await page.locator(".library-card").count(),3);
     console.log("PASS import, search, edit, filter, sort and reload");
+    await page.locator(".library-card").filter({hasText:"Operating Systems"}).getByRole("button",{name:"Open notes →"}).click();
+    await page.getByRole("button",{name:"Exam",exact:true}).click();
+    await page.locator("#exam-goal").fill("15");
+    await page.locator("#exam-goal-save").click();
+    await page.getByText("0 / 15",{exact:true}).waitFor();
+    await page.locator("#exam-count").selectOption("5");
+    await page.getByRole("button",{name:"Start timed exam →"}).click();
+    await page.locator("#exam-timer").waitFor();
+    await page.locator("#exam-options button").first().click();
+    assert.equal(await page.locator("#exam-options button[aria-pressed=true]").count(),1);
+    await page.getByRole("button",{name:"Next →"}).click();
+    await page.getByRole("button",{name:"← Previous"}).click();
+    assert.equal(await page.locator("#exam-options button[aria-pressed=true]").count(),1);
+    page.once("dialog",dialog=>dialog.accept());
+    await page.getByRole("button",{name:"Submit exam"}).click();
+    await page.getByRole("heading",{name:/Score •/}).waitFor();
+    assert.ok(await page.locator("#exam-review article").count()>=2);
+    await page.getByRole("button",{name:"Back to exam & progress"}).click();
+    await page.getByText("1 / 15",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Library",exact:true}).click();
+    console.log("PASS timed exam, answer retention, review and daily goal");
+
     await page.waitForFunction(()=>navigator.serviceWorker.controller && document.querySelector("#pwa-status").textContent==="Offline ready");
     const manifest = await page.evaluate(async()=> (await fetch("manifest.webmanifest")).json());
     assert.equal(manifest.display,"standalone");
@@ -105,6 +127,7 @@ function syntheticPdf() {
     });
     assert.ok(cacheUrls.some(url=>url.endsWith("/pdf.worker.min.mjs")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/desk.html")));
+    assert.ok(cacheUrls.some(url=>url.endsWith("/exam.mjs")));
     await page.evaluate(async()=>{const r=await fetch("./api/test"); if(!r.ok) throw Error("Synthetic API fixture failed");});
     // Remove the actual origin as well as emulating a network outage.
     // This excludes any HTTP-cache or network fallback from the test.

@@ -108,3 +108,9 @@ The [backend guide](backend/README.md) explains deployment, environment variable
 ## Credits
 
 Mozilla PDF.js is bundled under the Apache 2.0 license; see [PDFJS-LICENSE](PDFJS-LICENSE). The legacy local-only edition includes the Supabase SDK under its accompanying [license](SUPABASE-LICENSE). The live cloud edition uses Cloudflare D1 and Better Auth.
+
+### Timed exams and study goals
+
+Open **Exam** in the study desk to choose a question count and time limit from the current notes. Answers can be changed until submission or time expiry. Results include the score, unanswered questions and the original source passage/page for each answer. Completed exams count toward quiz history and weak-topic practice.
+
+Set a daily answered-question goal and review seven days of activity across your library. Completed-attempt history is included in normal backups; the goal setting stays on the current browser. Leaving/reloading an unfinished exam discards that attempt (with a browser warning when supported). These tools work offline after the application cache is ready.

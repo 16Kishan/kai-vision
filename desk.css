@@ -603,3 +603,24 @@ footer {display:flex;justify-content:space-between;align-items:center;gap:12px;f
 .pwa-controls button {font-size:12px;padding:9px 13px;min-height:36px}
 .pwa-controls button[hidden] {display:none}
 @media(max-width:720px){footer{align-items:flex-start}.pwa-controls button{min-height:44px}}
+
+.exam-heading {margin:24px 0 16px}
+.exam-heading h2 {margin:5px 0}
+.exam-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.exam-fields,.exam-goal-form {display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:18px 0}
+.exam-fields label {display:grid;gap:5px;flex:1;min-width:120px}
+.exam-fields select,.exam-goal-form input {width:100%;min-width:0;background:var(--bg);color:var(--ink);border:1px solid var(--hair);padding:10px;border-radius:7px}
+.exam-goal-form input {width:80px}
+.exam-goal-value {font-size:42px;color:var(--tone)}
+.exam-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+.exam-metrics div {display:grid;gap:3px;padding:12px;background:var(--bg);border-radius:9px}
+.exam-metrics strong {font:normal 26px Georgia,serif}
+.exam-metrics span {font-size:12px;color:var(--sub)}
+.exam-timer-row {display:flex;justify-content:space-between;align-items:center;gap:10px}
+#exam-timer {font-size:25px;color:var(--tone);font-variant-numeric:tabular-nums}
+#exam-options .option[aria-pressed=true] {background:var(--tint);border-color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone)}
+.exam-navigation,.exam-number-grid {display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.exam-number-grid button {min-width:44px;min-height:44px;padding:8px}
+.exam-number-grid .exam-answered {background:var(--tint);border-color:var(--tone)}
+.exam-number-grid [aria-current=step] {outline:2px solid var(--tone);outline-offset:1px}
+@media(max-width:720px){.exam-grid{grid-template-columns:1fr;gap:0}.exam-metrics div{padding:9px}.exam-navigation button{min-height:44px}.exam-metrics strong{font-size:22px}}

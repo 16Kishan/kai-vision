@@ -1,6 +1,8 @@
 import { profile } from "./profile.mjs";
 import { index, search, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 import { studyPlan } from "./planner.mjs";
+import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
+let examSession = null, examTimer = null;
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   status = $("#status");
@@ -34,6 +36,7 @@ function save() {
   }
 }
 function openDoc(doc, view = "Overview") {
+  if (!leaveExam()) return;
   d = doc;
   d.history ??= [];
   d.due ??= {};
@@ -46,6 +49,7 @@ const tabs = [
   "Overview",
   "Ask notes",
   "Quiz",
+  "Exam",
   "Flashcards",
   "Planner",
   "Library",
@@ -86,7 +90,19 @@ function cite(r, parent) {
     p,
   );
 }
+function leaveExam() {
+  if (!examSession) return true;
+  if (!confirm("Leave this exam? This unfinished attempt will not be saved.")) return false;
+  clearInterval(examTimer);
+  examSession = null;
+  return true;
+}
+window.addEventListener("beforeunload", event => {
+  if (examSession) { event.preventDefault(); event.returnValue = ""; }
+});
 function show(name) {
+  if (examSession && name === "Exam") return;
+  if (!leaveExam()) return;
   tab = name;
   status.textContent = "";
   $("nav").replaceChildren();
@@ -108,6 +124,7 @@ function show(name) {
     "</h2>";
   if (tab === "Profile") return profile(main, docs, button);
   if (tab === "Planner") return renderPlanner();
+  if (tab === "Exam") return renderExam();
   if (tab === "Library") return renderLibrary();
   const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
   if (tab === "Overview") {
@@ -122,6 +139,7 @@ function show(name) {
       <div class="tools"></div>
       <div class=grid><article><h2>Study summary</h2><p class="muted">Key excerpts from your notes, with source pages.</p></article><aside></aside></div><article id=progress><h2>Revision history</h2></article>`;
     button("Start quiz  →", () => show("Quiz"), "primary", $(".actions"));
+    button("Timed exam", () => show("Exam"), "", $(".actions"));
     button("Read notes", () => reader(1), "", $(".actions"));
     button("Revision plan", () => show("Planner"), "", $(".actions"));
     for (const [title, desc, path] of [
@@ -289,7 +307,7 @@ function practice() {
             : "No suitable English passages") +
       "</h2>";
     if (quiz && total) {
-      d.history.push({ score, total, date: new Date().toLocaleDateString() });
+      d.history.push({ score, total, answered:total, mode:"practice", timestamp:Date.now(), date: new Date().toLocaleDateString() });
       save();
     }
     if (quiz) button("New quiz", () => show("Quiz"), "primary", el);
@@ -343,11 +361,13 @@ function practice() {
   else for (const option of r.options)
     button(option, () => reveal(option), "option", area);
 }
-$("#upload").onclick = () => $("#file").click();
+$("#upload").onclick = () => { if (leaveExam()) { if (tab === "Exam") renderExam(); $("#file").click(); } };
 $("#file").onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
   e.target.value = "";
+  if (!leaveExam()) return;
+  if (tab === "Exam") renderExam();
   $("#upload").disabled = true;
   try {
     if (f.size > 20000000) throw Error("Choose a file under 20 MB.");
@@ -594,3 +614,117 @@ function editLibraryDoc(doc) {
 }
 
 if (location.hash === '#library') show('Library');
+
+function renderExam() {
+  const goal = dailyGoal(localStorage.kaiVisionDailyGoal);
+  const activity = studyActivity(docs);
+  main.innerHTML = `<section class="exam-heading"><div><small>FOCUSED STUDY</small><h2>Exam & progress</h2><p class="muted">Test your knowledge without hints. Review the source after submission.</p></div></section>
+    <div class="exam-grid"><article>
+      <small>TIMED EXAM</small><h2>${esc(d.name)}</h2>
+      <p class="muted">Questions are generated from your current document. Choose a question limit and duration.</p>
+      <div class="exam-fields"><label>Question limit<select id="exam-count"><option>5</option><option selected>10</option><option>20</option></select></label>
+      <label>Time limit<select id="exam-minutes"><option value="2">2 minutes</option><option value="5" selected>5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option></select></label></div>
+      <div id="exam-start"></div><p class="muted" id="exam-availability"></p>
+    </article><article><small>DAILY GOAL</small><h2 class="exam-goal-value">${activity.today} / ${goal}</h2><p class="muted">Questions answered in completed attempts today, across your library.</p>
+      <progress aria-label="Daily question goal" max="${goal}" value="${Math.min(goal,activity.today)}"></progress>
+      <p class="muted">${activity.today >= goal ? "Daily goal reached." : (goal-activity.today)+" questions to go."}</p>
+      <div class="exam-goal-form"><label for="exam-goal">Daily target</label><input id="exam-goal" type="number" min="1" max="200" step="1" value="${goal}"><button id="exam-goal-save">Save goal</button></div>
+      <small>Target saved on this device.</small>
+    </article></div>
+    <article><small>LAST 7 DAYS</small><h2>Study activity</h2>
+      <div class="exam-metrics"><div><strong>${activity.answered}</strong><span>Answered</span></div><div><strong>${activity.accuracy===null?"—":activity.accuracy+"%"}</strong><span>Accuracy</span></div><div><strong>${activity.exams}</strong><span>Exams</span></div></div>
+      <div class="revision-chart" id="exam-chart" aria-label="Questions answered by day"></div>
+    </article>`;
+  const max = Math.max(1, ...activity.days.map(x=>x.answered));
+  for (const day of activity.days) {
+    const cell = document.createElement("div");
+    cell.className = "revision-day" + (day === activity.days[6] ? " today" : "");
+    cell.innerHTML = `<strong>${day.answered}</strong><div class="revision-track"><div class="revision-bar" style="height:${100*day.answered/max}%"></div></div><span>${esc(day.label)}</span>`;
+    $("#exam-chart").append(cell);
+  }
+  const available = quizQuestions(cards,d.misses,"mixed",20).length;
+  $("#exam-availability").textContent = available ? "Up to "+available+" questions available from these notes." : "Import notes containing at least two distinct terms to begin.";
+  const start = button("Start timed exam →", () => {
+    const questions = quizQuestions(cards,d.misses,"mixed",Number($("#exam-count").value));
+    if (!questions.length) return;
+    const duration = Number($("#exam-minutes").value)*60;
+    examSession = {doc:d,questions,answers:Array(questions.length).fill(null),position:0,deadline:Date.now()+duration*1000,duration};
+    renderExamQuestion();
+    examTimer = setInterval(tickExam,250);
+    tickExam();
+  },"primary",$("#exam-start"));
+  start.disabled = !available;
+  $("#exam-goal-save").onclick = () => {
+    const input = $("#exam-goal");
+    if (!input.reportValidity() || !input.value) return;
+    try { localStorage.kaiVisionDailyGoal = String(dailyGoal(input.value)); }
+    catch { status.textContent = "Could not save your goal."; return; }
+    renderExam();
+    status.textContent = "Daily goal saved.";
+  };
+}
+function tickExam() {
+  const s = examSession;
+  if (!s) return;
+  const left = remainingSeconds(s.deadline);
+  if (!left) { finishExam(true); return; }
+  const el = $("#exam-timer");
+  if (el) el.textContent = Math.floor(left/60)+":"+String(left%60).padStart(2,"0");
+}
+function renderExamQuestion() {
+  const s = examSession, q = s.questions[s.position];
+  main.innerHTML = `<article><div class="exam-timer-row"><small>EXAM • ${s.position+1} / ${s.questions.length}</small><strong id="exam-timer" aria-label="Time remaining"></strong></div>
+    <progress aria-label="Questions answered" max="${s.questions.length}" value="${s.answers.filter(Boolean).length}"></progress>
+    <h2>${esc(q.prompt)}</h2><div id="exam-options"></div><p class="muted" id="exam-answered"></p>
+    <div class="exam-navigation" id="exam-navigation"></div><div class="exam-number-grid" id="exam-numbers" aria-label="Jump to question"></div></article>`;
+  for (const option of q.options) {
+    const el = button(option, () => {
+      if (remainingSeconds(s.deadline) === 0) return finishExam(true);
+      s.answers[s.position] = option;
+      for (const b of $("#exam-options").children) b.setAttribute("aria-pressed",String(b===el));
+      updateExamNavigation();
+    },"option",$("#exam-options"));
+    el.setAttribute("aria-pressed",String(s.answers[s.position]===option));
+  }
+  const nav = $("#exam-navigation");
+  button("← Previous",()=>{s.position--;renderExamQuestion()},"",nav).disabled=s.position===0;
+  button("Next →",()=>{s.position++;renderExamQuestion()},"",nav).disabled=s.position===s.questions.length-1;
+  button("Submit exam",()=>{
+    if (s.answers.some(a=>a===null) && !confirm("Submit with unanswered questions? They will count as incorrect.")) return;
+    finishExam(remainingSeconds(s.deadline)===0);
+  },"primary",nav);
+  updateExamNavigation();
+  tickExam();
+}
+function updateExamNavigation() {
+  const s = examSession;
+  $("#exam-answered").textContent = s.answers.filter(Boolean).length+" of "+s.questions.length+" answered";
+  const numbers = $("#exam-numbers");
+  numbers.replaceChildren();
+  for (let i=0;i<s.questions.length;i++) {
+    const b=button(String(i+1),()=>{s.position=i;renderExamQuestion()},s.answers[i]!==null?"exam-answered":"",numbers);
+    b.setAttribute("aria-label","Question "+(i+1)+(s.answers[i]!==null?", answered":", unanswered"));
+    if(i===s.position)b.setAttribute("aria-current","step");
+  }
+}
+function finishExam(timedOut) {
+  const s = examSession;
+  if (!s) return;
+  clearInterval(examTimer);
+  examSession = null;
+  const result=examScore(s.questions,s.answers);
+  const now=Date.now();
+  s.doc.history.push({...result, mode:"exam", timestamp:now, date:new Date(now).toLocaleDateString(), elapsedSeconds:s.duration-remainingSeconds(s.deadline,now)});
+  for (const [i,q] of s.questions.entries()) if (s.answers[i]!==q.answer) s.doc.misses[q.term]=(s.doc.misses[q.term]||0)+1;
+  save();
+  main.innerHTML=`<article><small>${timedOut?"TIME EXPIRED":"EXAM COMPLETE"}</small><h2>Score • ${result.score} / ${result.total}</h2>
+    <p>${Math.round(100*result.score/result.total)}% accuracy · ${result.answered} answered · ${result.total-result.answered} unanswered</p>
+    <div id="exam-result-actions"></div></article><h2>Review answers</h2><section id="exam-review"></section>`;
+  button("Back to exam & progress",renderExam,"primary",$("#exam-result-actions"));
+  for (const [i,q] of s.questions.entries()) {
+    const el=document.createElement("article");
+    el.innerHTML=`<small>QUESTION ${i+1} · ${s.answers[i]===q.answer?"CORRECT":s.answers[i]===null?"UNANSWERED":"INCORRECT"}</small><h3>${esc(q.prompt)}</h3><p>Your answer: ${esc(s.answers[i] ?? "Not answered")}</p><p>Correct answer: <strong>${esc(q.answer)}</strong></p><p class="muted">${esc(q.text)} · p. ${q.page}</p>`;
+    $("#exam-review").append(el);
+  }
+}
+if (location.hash === '#exam') show('Exam');
