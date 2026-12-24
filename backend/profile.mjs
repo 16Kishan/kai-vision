@@ -91,6 +91,7 @@ export function profile(main, docs, button) {
       headers,
       body: JSON.stringify(body),
       cache: "no-store",
+      credentials: "same-origin",
     });
     if (response.status === 503) {
       cloud.textContent =
@@ -104,6 +105,12 @@ export function profile(main, docs, button) {
     const session = await api("auth/get-session");
     cloud.innerHTML = "<h2>Cloud backup</h2>";
     if (!session) {
+      if (new URLSearchParams(location.search).has("error")) {
+        const message = document.createElement("p");
+        message.setAttribute("role", "status");
+        message.textContent = "Sign-in did not complete. Start a fresh Google sign-in in this tab and finish within ten minutes.";
+        cloud.append(message);
+      }
       button(
         "Continue with Google",
         () =>

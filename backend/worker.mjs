@@ -69,13 +69,17 @@ export default {
     )
       return json({configured:false}, 503);
     const auth = betterAuth({
+      // Keep the signed state cookie alive for the full verification lifetime.
+      // State validation remains mandatory.
+      advanced: { cookies: { state: { attributes: { maxAge: 600 } } } },
+      onAPIError: { errorURL: url.origin + "/desk.html#profile" },
       baseURL: env.BETTER_AUTH_URL,
       secret: env.BETTER_AUTH_SECRET,
       database: env.DB,
       socialProviders: {
         google: {
-          clientId: env.GOOGLE_CLIENT_ID,
-          clientSecret: env.GOOGLE_CLIENT_SECRET,
+          clientId: env.GOOGLE_CLIENT_ID.trim(),
+          clientSecret: env.GOOGLE_CLIENT_SECRET.trim(),
         },
       },
     });

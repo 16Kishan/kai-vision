@@ -65,7 +65,7 @@ test("auth boundary and Google redirect", async (t) => {
     DB: proxy.env.DB,
     BETTER_AUTH_URL: origin,
     BETTER_AUTH_SECRET: crypto.randomUUID() + crypto.randomUUID(),
-    GOOGLE_CLIENT_ID: "test",
+    GOOGLE_CLIENT_ID: " test ",
     GOOGLE_CLIENT_SECRET: "test",
   };
   for (const sql of readFileSync("migrations/0001.sql", "utf8")
@@ -87,6 +87,28 @@ test("auth boundary and Google redirect", async (t) => {
   );
   const redirect = new URL((await login.json()).url);
   assert.equal(redirect.hostname, "accounts.google.com");
+  assert.equal(redirect.searchParams.get("client_id"), "test");
+  const cookie = login.headers.get("set-cookie");
+  assert.ok(cookie);
+  assert.match(cookie, /Max-Age=600/i);
+  assert.match(cookie, /HttpOnly/i);
+  assert.match(cookie, /Secure/i);
+  assert.match(cookie, /SameSite=Lax/i);
+  const state = redirect.searchParams.get("state");
+  const callback = (value, withCookie) => worker.fetch(
+    new Request(origin + "/api/auth/callback/google?error=access_denied&state=" + encodeURIComponent(value), {
+      headers: withCookie ? { cookie: cookie.split(";")[0] } : {},
+    }), env);
+  // A missing cookie must not be allowed through state validation.
+  const missing = await callback(state, false);
+  assert.match(missing.headers.get("location"), /error=state_mismatch/);
+  // The valid browser state reaches the provider's cancellation result.
+  const valid = await callback(state, true);
+  assert.match(valid.headers.get("location"), /error=access_denied/);
+  assert.match(valid.headers.get("location"), /#profile/);
+  // Replaying the consumed state must fail.
+  const replay = await callback(state, true);
+  assert.match(replay.headers.get("location"), /error=state_mismatch/);
   assert.equal(
     redirect.searchParams.get("redirect_uri"),
     origin + "/api/auth/callback/google",
