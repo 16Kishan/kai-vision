@@ -12,3 +12,6 @@ Use Node 24 in this directory. Run npm ci, node build.mjs, node --test worker.te
 4. Set BETTER_AUTH_URL to the exact HTTPS Worker origin without a trailing slash. Register a Google OAuth web client with that origin and the redirect URI ending in /api/auth/callback/google.
 5. Use Worker secrets for GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and BETTER_AUTH_SECRET (a randomly generated secret of at least 32 bytes). Never add values to source control. Publish the configured version.
 6. Check Profile → Continue with Google. Test sign-out, consent, backup and restore with sample notes before sharing. Backups are manual and limited to 1.5 MB. D1 stores extracted text and progress, not PDF binaries. Sign-out leaves the browser copy in place.
+
+## OAuth callback troubleshooting
+Start a fresh sign-in in the same browser tab and complete it within ten minutes. Avoid refreshing or reopening the provider callback URL. If a state error occurs, return to the Profile screen and begin a new flow. State and cookie verification must remain enabled; a repeated or missing state is rejected by the regression tests.
