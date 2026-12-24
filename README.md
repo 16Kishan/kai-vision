@@ -5,9 +5,11 @@
 <p align="center">An intelligent, local-first study workspace for students.</p>
 <p align="center">
   <a href="https://kai-vision.kishan0011sharma.workers.dev/">Live demo</a> ·
-  <a href="https://16kishan.github.io/kai-vision/">Offline-first edition</a> ·
+  <a href="https://16kishan.github.io/kai-vision/">Local-only edition</a> ·
   <a href="./docs/architecture.md">Architecture</a>
 </p>
+
+[![KAI Vision CI](https://github.com/16Kishan/kai-vision/actions/workflows/ci.yml/badge.svg)](https://github.com/16Kishan/kai-vision/actions/workflows/ci.yml)
 
 ## Overview
 
