@@ -114,3 +114,7 @@ Mozilla PDF.js is bundled under the Apache 2.0 license; see [PDFJS-LICENSE](PDFJ
 Open **Exam** in the study desk to choose a question count and time limit from the current notes. Answers can be changed until submission or time expiry. Results include the score, unanswered questions and the original source passage/page for each answer. Completed exams count toward quiz history and weak-topic practice.
 
 Set a daily answered-question goal and review seven days of activity across your library. Completed-attempt history is included in normal backups; the goal setting stays on the current browser. Leaving/reloading an unfinished exam discards that attempt (with a browser warning when supported). These tools work offline after the application cache is ready.
+
+### Adaptive flashcards
+
+The Flashcards tab has three queues: due reviews, weak terms (previous quiz misses or self-rated recall lapses), and all cards. Select a session length, reveal the original answer and source page, then rate **Again**, **Hard**, **Good**, or **Easy**. The next review interval adapts to the previous interval and rating; Again reschedules after ten minutes, and intervals are capped at 90 days. Each rating is saved immediately, including if a session is ended early. The planner displays library-wide review coverage, rating count and recall lapses. Latest self-ratings are not objective exam accuracy. Older review records remain compatible.

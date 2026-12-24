@@ -115,6 +115,21 @@ function syntheticPdf() {
     await page.getByText("1 / 15",{exact:true}).waitFor();
     await page.getByRole("button",{name:"Library",exact:true}).click();
     console.log("PASS timed exam, answer retention, review and daily goal");
+    await page.locator(".library-card").filter({hasText:"Operating Systems"}).getByRole("button",{name:"Open notes →"}).click();
+    await page.getByRole("button",{name:"Flashcards",exact:true}).first().click();
+    await page.locator("#flash-count").selectOption("5");
+    await page.getByRole("button",{name:"Review due cards →"}).click();
+    await page.getByRole("button",{name:"Reveal answer"}).click();
+    await page.getByRole("button",{name:/Good · 2 days/}).click();
+    await page.getByRole("button",{name:"Reveal answer"}).click();
+    await page.getByRole("button",{name:/Again · 10 min/}).click();
+    await page.getByRole("button",{name:"End session"}).click();
+    await page.getByText("2 ratings saved · 1 recall lapse since this upgrade.").waitFor();
+    await page.getByRole("button",{name:"Planner",exact:true}).click();
+    await page.getByRole("heading",{name:"Flashcard analytics"}).waitFor();
+    await page.getByRole("button",{name:"Library",exact:true}).click();
+    console.log("PASS adaptive flashcard rating, saved progress, and planner analytics");
+
 
     await page.waitForFunction(()=>navigator.serviceWorker.controller && document.querySelector("#pwa-status").textContent==="Offline ready");
     const manifest = await page.evaluate(async()=> (await fetch("manifest.webmanifest")).json());
@@ -128,6 +143,7 @@ function syntheticPdf() {
     assert.ok(cacheUrls.some(url=>url.endsWith("/pdf.worker.min.mjs")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/desk.html")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/exam.mjs")));
+    assert.ok(cacheUrls.some(url=>url.endsWith("/review.mjs")));
     await page.evaluate(async()=>{const r=await fetch("./api/test"); if(!r.ok) throw Error("Synthetic API fixture failed");});
     // Remove the actual origin as well as emulating a network outage.
     // This excludes any HTTP-cache or network fallback from the test.
@@ -150,6 +166,15 @@ function syntheticPdf() {
     await page.getByRole("button",{name:"Quiz",exact:true}).click();
     await page.getByRole("button",{name:"Mixed practice"}).click();
     await page.getByText(/QUIZ • 1/).waitFor();
+    await page.locator(".option").first().click();
+    await page.getByRole("button",{name:"Continue →"}).click();
+    await page.getByRole("button",{name:"Flashcards",exact:true}).click();
+    await page.getByRole("button",{name:"Review due cards →"}).click();
+    await page.getByRole("button",{name:"Reveal answer"}).click();
+    await page.getByRole("button",{name:/Easy · 4 days/}).click();
+    await page.getByRole("button",{name:"End session"}).click();
+    await page.getByText("1 rating saved · 0 recall lapses since this upgrade.").waitFor();
+
     await page.locator("#file").setInputFiles({name:"Offline.pdf",mimeType:"application/pdf",buffer:syntheticPdf()});
     await page.getByRole("heading",{name:"Offline.pdf",exact:true}).waitFor();
     await page.getByText(/Paging is a memory management technique/).first().waitFor();

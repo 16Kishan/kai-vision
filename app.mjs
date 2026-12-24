@@ -2,6 +2,7 @@ import { profile } from "./profile.mjs";
 import { index, search, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 import { studyPlan } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
+import { ratings, scheduleReview, reviewQueue, reviewStats } from "./review.mjs";
 let examSession = null, examTimer = null;
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -63,14 +64,6 @@ function button(label, fn, cls = "", parent = main) {
   parent.append(el);
   return el;
 }
-function shuffle(a) {
-  a = [...a];
-  for (let i = a.length - 1; i > 0; i--) {
-    let j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 function source(n) {
   $("aside").innerHTML =
     "<small>SOURCE • PAGE " + n + "</small><p>" + esc(d.pages[n - 1]) + "</p>";
@@ -126,6 +119,7 @@ function show(name) {
   if (tab === "Planner") return renderPlanner();
   if (tab === "Exam") return renderExam();
   if (tab === "Library") return renderLibrary();
+  if (tab === "Flashcards") return renderFlashcards();
   const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
   if (tab === "Overview") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
@@ -150,7 +144,7 @@ function show(name) {
       ],
       [
         "Flashcards",
-        "Review terms at your own pace",
+        "Adaptive intervals and recall ratings",
         "M3 7l14 -4 3 13 -14 4z M8 11l6 -1.7 M9 14l4 -1",
       ],
       [
@@ -281,85 +275,32 @@ function show(name) {
     button("Focus on weak topics", () => start("weak"), "", actions);
     if (!Object.keys(d.misses).length) actions.append(" Finish a quiz to build your weak-topic history.");
   }
-  if (tab === "Flashcards") {
-    queue = shuffle(due).slice(0, 10);
-    total = queue.length;
-    score = 0;
-    main.innerHTML += "<article></article>";
-    practice();
-  }
 }
 function practice() {
-  const el = $("article"),
-    r = queue[0],
-    quiz = tab === "Quiz";
+  const el = $("article"), r = queue[0];
   if (!r) {
-    el.innerHTML =
-      "<h2>" +
-      (total
-        ? quiz
-          ? "Score • " + score + " / " + total
-          : "Review complete"
-        : quiz
-          ? "Import at least two passages with distinct terms"
-          : cards.length
-            ? "All caught up"
-            : "No suitable English passages") +
-      "</h2>";
-    if (quiz && total) {
-      d.history.push({ score, total, answered:total, mode:"practice", timestamp:Date.now(), date: new Date().toLocaleDateString() });
+    el.innerHTML = "<h2>"+(total ? "Score • "+score+" / "+total : "Import at least two passages with distinct terms")+"</h2>";
+    if(total) {
+      d.history.push({score,total,answered:total,mode:"practice",timestamp:Date.now(),date:new Date().toLocaleDateString()});
       save();
     }
-    if (quiz) button("New quiz", () => show("Quiz"), "primary", el);
-    button("Back to overview", () => show("Overview"), quiz ? "" : "primary", el);
+    button("New quiz",()=>show("Quiz"),"primary",el);
+    button("Back to overview",()=>show("Overview"),"",el);
     return;
   }
-  el.innerHTML =
-    "<small>" +
-    tab.toUpperCase() +
-    " • " +
-    (total - queue.length + 1) +
-    " / " +
-    total +
-    '</small><progress max="' +
-    total +
-    '" value="' +
-    (total - queue.length) +
-    '"></progress><h2>' +
-    esc(quiz ? r.prompt : r.question) +
-    "</h2><div></div>";
-  const area = el.querySelector("div");
-  function next() {
-    queue.shift();
-    practice();
-  }
-  function reveal(choice) {
+  el.innerHTML = `<small>QUIZ • ${total-queue.length+1} / ${total}</small><progress max="${total}" value="${total-queue.length}"></progress><h2>${esc(r.prompt)}</h2><div></div>`;
+  const area=el.querySelector("div");
+  for(const option of r.options) button(option,()=>{
     area.replaceChildren();
-    if (quiz) {
-      const correct = choice === r.answer;
-      if (correct) score++;
-      else d.misses[r.term] = (d.misses[r.term] || 0) + 1;
-      area.append(correct ? "Correct!" : "Answer • " + r.answer);
-      save();
-    }
-    area.innerHTML += "<p>" + esc(r.text) + " · p. " + r.page + "</p>";
-    if (quiz) button("Continue →", next, "primary", area);
-    else
-      for (let days of [0, Math.min(30, (d.due[r.question]?.days || 0.5) * 2)])
-        button(
-          days ? "Got it · " + days + "d" : "Review again",
-          () => {
-            d.due[r.question] = { days, next: Date.now() + days * 86400000 };
-            save();
-            next();
-          },
-          days ? "primary" : "",
-          area,
-        );
-  }
-  if (!quiz) button("Reveal answer", () => reveal(), "primary", area);
-  else for (const option of r.options)
-    button(option, () => reveal(option), "option", area);
+    if(option===r.answer)score++;
+    else d.misses[r.term]=(d.misses[r.term]||0)+1;
+    area.append(option===r.answer?"Correct!":"Answer • "+r.answer);
+    save();
+    const passage=document.createElement("p");
+    passage.textContent=r.text+" · p. "+r.page;
+    area.append(passage);
+    button("Continue →",()=>{queue.shift();practice()},"primary",area);
+  },"option",area);
 }
 $("#upload").onclick = () => { if (leaveExam()) { if (tab === "Exam") renderExam(); $("#file").click(); } };
 $("#file").onchange = async (e) => {
@@ -494,8 +435,9 @@ function renderPlanner() {
         <div class="focus-list">${plan.weak.length?plan.weak.map(x=>`<div><span>${esc(x.term)}</span><strong>${x.count} missed</strong></div>`).join(""):"Complete a quiz to see which terms need more practice."}</div>
       </article>
     </div>
+    <article><h3>Flashcard analytics</h3><p class="muted">Coverage across your library; recall ratings since the adaptive review upgrade.</p><div class="exam-metrics"><div><strong>${plan.reviewedCards}/${plan.cards}</strong><span>Cards reviewed</span></div><div><strong>${plan.recallRatings}</strong><span>Recall ratings</span></div><div><strong>${plan.recallLapses}</strong><span>Rated Again</span></div></div></article>
     <article class="planner-queue"><h3>Suggested review order</h3>
-      <p class="muted">Start with documents that have the most due cards. Each review contains up to 10 cards.</p>
+      <p class="muted">Start with documents that have the most due cards. Choose a review session length in Smart flashcards.</p>
       <div id="revision-documents"></div>
     </article>`;
   const target = $("#revision-documents");
@@ -505,8 +447,8 @@ function renderPlanner() {
     row.innerHTML = `<div class="revision-title"><small>${esc(item.subject)}</small><strong>${esc(item.name)}</strong></div>
       <div class="revision-metric"><strong>${item.ready}</strong><span> due / ${item.total} cards</span></div>
       <div class="revision-metric"><strong>${item.accuracy===null?"—":item.accuracy+"%"}</strong><span> accuracy</span></div>`;
-    button(item.ready ? "Review now →" : item.total ? "Practice quiz" : "Open notes",
-      () => openDoc(docs[item.id], item.ready ? "Flashcards" : item.total ? "Quiz" : "Overview"),
+    button(item.ready ? "Review now →" : item.weak ? "Review weak terms" : item.total ? "Practice quiz" : "Open notes",
+      () => openDoc(docs[item.id], item.ready || item.weak ? "Flashcards" : item.total ? "Quiz" : "Overview"),
       item.ready ? "primary" : "", row);
     target.append(row);
   }
@@ -728,3 +670,55 @@ function finishExam(timedOut) {
   }
 }
 if (location.hash === '#exam') show('Exam');
+
+function renderFlashcards() {
+  const stats=reviewStats(cards,d);
+  const recommended=stats.due?"Start with due cards":stats.weak?"Revisit terms from missed quizzes or recall lapses":"You're caught up with scheduled reviews";
+  main.innerHTML=`<div class="planner-head"><div><h2>Smart flashcards</h2><p class="muted">${esc(d.name)} · Recall, rate and revisit.</p></div></div>
+    <section class="planner-stats flash-stats" aria-label="Flashcard metrics">
+      ${[[stats.due,"Due now"],[stats.scheduled,"Scheduled"],[stats.reviewed+"/"+stats.total,"Cards reviewed"],[stats.weak,"Weak terms"]].map(([value,label])=>`<article><small>${label}</small><strong>${value}</strong></article>`).join("")}
+    </section><div class="flash-layout"><article class="flash-start"><small>RECOMMENDED NEXT</small><h2>${recommended}</h2><p class="muted">Review cards with source passages, then choose how well you remembered. Your next review adapts to your rating.</p>
+    <label for="flash-count">Session length</label><select id="flash-count"><option value="5">5 cards</option><option value="10" selected>10 cards</option><option value="20">20 cards</option></select><div id="flash-modes"></div></article>
+    <article><small>RECALL RATINGS</small><h2>Review progress</h2><p class="muted">${stats.ratings} ${stats.ratings===1?"rating":"ratings"} saved · ${stats.again} recall ${stats.again===1?"lapse":"lapses"} since this upgrade.</p>
+    <div class="flash-breakdown">${ratings.map(r=>`<div><span>${r}</span><strong>${stats.lastRatings[r]}</strong><progress aria-label="${r} latest ratings" max="${Math.max(1,stats.total)}" value="${stats.lastRatings[r]}"></progress></div>`).join("")}</div><p class="muted">Latest rating per card, not test accuracy.</p></article></div>`;
+  for (const [mode,label,available,cls] of [["due","Review due cards →",stats.due,"primary"],["weak","Review weak terms",stats.weak,""],["all","Browse all cards",stats.total,""]]) {
+    const btn=button(label,()=>{
+      const q=reviewQueue(cards,d,mode,Number($("#flash-count").value));
+      if(q.length)renderFlashSession({queue:q,position:0,counts:{Again:0,Hard:0,Good:0,Easy:0}});
+    },cls,$("#flash-modes"));
+    btn.disabled=!available;
+  }
+}
+function intervalLabel(state) {
+  return state.days===0?"10 min":state.days===1?"1 day":state.days+" days";
+}
+function renderFlashSession(session) {
+  const card=session.queue[session.position];
+  if (!card) {
+    main.innerHTML=`<article class="flash-complete"><small>REVIEW COMPLETE</small><h2>${session.queue.length} cards reviewed</h2><p class="muted">Your next review times have been saved.</p><div class="flash-summary">${ratings.map(r=>`<div><strong>${session.counts[r]}</strong><span>${r}</span></div>`).join("")}</div><div id="flash-done"></div></article>`;
+    button("Back to flashcards",renderFlashcards,"primary",$("#flash-done"));
+    button("Revision planner",()=>show("Planner"),"",$("#flash-done"));
+    return;
+  }
+  main.innerHTML=`<article class="flash-study"><div class="flash-study-top"><small>FLASHCARD • ${session.position+1} / ${session.queue.length}</small><button class="ref" id="flash-exit">End session</button></div><progress aria-label="Session progress" max="${session.queue.length}" value="${session.position}"></progress>
+    <div class="flash-question"><small>RECALL THE MISSING TERM</small><h2>${esc(card.question)}</h2></div><div id="flash-answer"></div><div id="flash-controls"></div></article>`;
+  $("#flash-exit").onclick=renderFlashcards;
+  button("Reveal answer",()=>{
+    $("#flash-answer").innerHTML=`<div class="flash-reveal"><small>ANSWER</small><h3>${esc(card.term)}</h3><p>${esc(card.text)} · p. ${card.page}</p></div><p class="muted">How well did you recall this term?</p>`;
+    const controls=$("#flash-controls");
+    controls.replaceChildren();
+    controls.className="flash-ratings";
+    for(const rating of ratings) {
+      const preview=scheduleReview(d.due[card.question],rating);
+      const btn=button(rating+" · "+intervalLabel(preview),()=>{
+        d.due[card.question]=scheduleReview(d.due[card.question],rating);
+        session.counts[rating]++;
+        save();
+        session.position++;
+        renderFlashSession(session);
+      },rating==="Good"?"primary":"",controls);
+      btn.setAttribute("aria-label",rating+" · "+intervalLabel(preview));
+    }
+  },"primary",$("#flash-controls"));
+}
+if(location.hash==='#flashcards')show('Flashcards');

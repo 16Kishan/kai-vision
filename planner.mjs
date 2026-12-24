@@ -1,4 +1,5 @@
 import { deck, index } from "./engine.mjs";
+import { reviewStats } from "./review.mjs";
 
 // The planner reads existing study history, without creating synthetic scores
 // or changing the backup format. Calendar boundaries follow the device's time zone.
@@ -14,8 +15,11 @@ export function studyPlan(docs, now = Date.now()) {
   nextWeek.setDate(nextWeek.getDate() + days.length);
   let due = 0, scheduled = 0, cards = 0, attempts = 0, correct = 0, answered = 0, later = 0;
   const weak = new Map();
+  let reviewedCards = 0, recallRatings = 0, recallLapses = 0;
   const documents = docs.map((doc, id) => {
     const terms = deck(index(doc.pages));
+    const review = reviewStats(terms,doc,now);
+    reviewedCards += review.reviewed; recallRatings += review.ratings; recallLapses += review.again;
     let ready = 0, reviewed = 0, docCorrect = 0, docAnswered = 0;
     for (const card of terms) {
       const review = doc.due?.[card.question];
@@ -48,10 +52,10 @@ export function studyPlan(docs, now = Date.now()) {
     correct += docCorrect;
     answered += docAnswered;
     return {id, name: doc.name, subject: doc.subject, ready, total: terms.length,
-      reviewed, accuracy: docAnswered ? Math.round(docCorrect / docAnswered * 100) : null,
+      reviewed, weak:review.weak, accuracy: docAnswered ? Math.round(docCorrect / docAnswered * 100) : null,
       misses: misses.reduce((sum, [, count]) => sum + count, 0)};
   }).sort((a,b) => b.ready - a.ready || b.misses - a.misses || a.id - b.id);
-  return { days, documents, due, scheduled, cards, attempts, correct, answered, later,
+  return { days, documents, due, scheduled, cards, attempts, correct, answered, later, reviewedCards, recallRatings, recallLapses,
     accuracy: answered ? Math.round(correct / answered * 100) : null,
     weak: [...weak.values()].sort((a,b) => b.count - a.count || a.term.localeCompare(b.term)).slice(0,5) };
 }

@@ -1,6 +1,6 @@
 import { mkdirSync, copyFileSync } from "node:fs";
 mkdirSync("public", { recursive: true });
-for (const f of "index.html welcome.css welcome.js desk.html app.mjs desk.css backup.mjs engine.mjs planner.mjs exam.mjs cloud.mjs supabase.mjs pwa.js sw.js manifest.webmanifest icon-192.png icon-512.png kai.png pdf.min.mjs pdf.worker.min.mjs PDFJS-LICENSE".split(
+for (const f of "index.html welcome.css welcome.js desk.html app.mjs desk.css backup.mjs engine.mjs planner.mjs exam.mjs review.mjs cloud.mjs supabase.mjs pwa.js sw.js manifest.webmanifest icon-192.png icon-512.png kai.png pdf.min.mjs pdf.worker.min.mjs PDFJS-LICENSE".split(
   " ",
 ))
   copyFileSync("../" + f, "public/" + f);
