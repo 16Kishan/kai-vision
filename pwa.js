@@ -68,7 +68,20 @@
   });
   (async () => {
     try {
-      registration = await navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"});
+      // Reuse the already-installed worker offline. Calling register() again
+      // can attempt a script fetch that fails despite a valid cached shell.
+      registration = await navigator.serviceWorker.getRegistration("./");
+      if (!registration) {
+        if (!navigator.onLine) {
+          refreshStatus();
+          return;
+        }
+        registration = await navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"});
+      }
+      if (registration.active) {
+        ready = true;
+        refreshStatus();
+      }
       showUpdate();
       registration.addEventListener("updatefound", () => {
         registration.installing?.addEventListener("statechange", showUpdate);

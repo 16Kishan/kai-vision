@@ -109,6 +109,7 @@ function syntheticPdf() {
     await page.reload();
     await page.getByRole("heading",{name:"Java OOP"}).waitFor();
     assert.equal(await page.locator(".library-card").count(),3);
+    console.log("Offline reload: " + await page.locator("#pwa-status").innerText());
     await page.getByText("Offline · Local study available",{exact:true}).waitFor();
     assert.equal(await page.evaluate(async()=>{try{await fetch("./api/test");return false;}catch{return true;}}),true);
     await page.locator("#file").setInputFiles({name:"Offline.txt",mimeType:"text/plain",buffer:Buffer.from("Offline study is available without networking. Revision is the practice of recalling learned information.")});
