@@ -22,7 +22,7 @@ The project combines browser-side text processing with a serverless backend, foc
 | Feature | Description |
 | --- | --- |
 | Installable PWA | Install from compatible browsers; offline access after the first successful online visit. |
-| Document library | Import selectable-text PDFs and TXT files, search by titles or subjects, sort, edit note details and read extracted pages. |
+| Document library | Import selectable-text and scanned PDFs, TXT files and English scan images, search by titles or subjects, sort, edit note details and read extracted pages. |
 | Cited search | Rank matching excerpts by term relevance, rarity and phrase overlap; show best match and related passages. |
 | Study summary | Select diverse, important excerpts with original page citations and copy the summary. |
 | Local AI | Optional browser LanguageModel explanations when supported; always verify against the excerpts. |
@@ -94,7 +94,7 @@ The tests cover library filtering and sorting, calendar-based revision planning,
 
 ## Install and offline study
 
-Open the study desk online at least once and wait for **Offline ready** in the footer. Use **Install app** (or the browser’s install/Add to Home Screen option). Once ready, the library, search, quizzes, planner, PDF/TXT processing and local backup work offline. Sign-in, cloud backups and optional model downloads need connectivity. Browser storage may be evicted; keep backups.
+Open the study desk online at least once and wait for **Offline ready** in the footer. Use **Install app** (or the browser’s install/Add to Home Screen option). Once ready, the library, search, quizzes, planner, PDF/TXT/image processing and local backup work offline. Sign-in, cloud backups and optional model downloads need connectivity. Browser storage may be evicted; keep backups.
 
 For releases: bump the `RELEASE` constant in `sw.js` whenever changing a cached shell asset. Updates are activated through the footer or after all old tabs close.
 
@@ -102,7 +102,7 @@ For releases: bump the `RELEASE` constant in `sw.js` whenever changing a cached 
 
 - Text extraction and study progress stay in this browser by default, not on a server. The service worker caches only public application assets, never notes, authentication responses or cloud backups.
 - Google OAuth is optional. Cloud backup uploads extracted text, display name, annotations, bookmarks and progress only when requested, not original PDF binaries. Focus history, assignments and daily goals remain device-local.
-- Imported files are limited to 20 MB and 200 PDF pages, subject to browser storage capacity. Scan-only PDFs need OCR first.
+- Imported files are limited to 20 MB and 200 PDF pages, subject to browser storage capacity. Built-in English OCR recognizes scan-only pages and PNG/JPEG/WebP images, up to 20 scanned pages per import. Pages with selectable text keep that text. OCR can make mistakes, especially with handwriting, equations, small print and non-English content; verify against the original. The self-hosted OCR model adds about 5 MB to the offline shell.
 - A cloud backup is one manually managed snapshot per account, with a 1.5 MB limit; it is not automatic multi-device sync.
 - Rule-based quizzes may be imperfect. Optional local AI depends on browser and device support and can make mistakes.
 - Clearing browser storage removes local notes. Keep backups, and avoid confidential data on shared devices.
@@ -115,7 +115,7 @@ See [SECURITY.md](SECURITY.md) for the security model, recovery guidance and rep
 
 ## Credits
 
-Mozilla PDF.js is bundled under the Apache 2.0 license; see [PDFJS-LICENSE](PDFJS-LICENSE). The legacy local-only edition includes the Supabase SDK under its accompanying [license](SUPABASE-LICENSE). The live cloud edition uses Cloudflare D1 and Better Auth.
+Tesseract.js and English language data are bundled with [licenses and attribution](ocr-assets/README.md); OCR runs locally without an API key. Mozilla PDF.js is bundled under the Apache 2.0 license; see [PDFJS-LICENSE](PDFJS-LICENSE). The legacy local-only edition includes the Supabase SDK under its accompanying [license](SUPABASE-LICENSE). The live cloud edition uses Cloudflare D1 and Better Auth.
 
 ### Timed exams and study goals
 

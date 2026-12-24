@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { rasterSize, cleanText, isImage, MAX_PIXELS, MAX_EDGE } from "./ocr.mjs";
+test("OCR increases PDF resolution within its budget", () => {
+  assert.deepEqual(rasterSize(600, 800, 2.5), {width:1500,height:2000,scale:2.5});
+});
+test("OCR caps both memory and raster dimensions", () => {
+  for (const [w,h] of [[12000,8000],[100,80000],[9000,9000],[1e9,1e9]]) {
+    const size = rasterSize(w,h,2.5);
+    assert.ok(size.width * size.height <= MAX_PIXELS);
+    assert.ok(Math.max(size.width,size.height) <= MAX_EDGE);
+  }
+});
+test("OCR rejects invalid dimensions", () => {
+  for (const n of [0,-1,NaN,Infinity]) assert.throws(()=>rasterSize(n,100));
+});
+test("OCR normalizes extracted whitespace and recognizes image formats", () => {
+  assert.equal(cleanText("   CPU\n\t scheduling. "), "CPU scheduling.");
+  assert.equal(cleanText(null), "");
+  assert.equal(isImage({name:"lecture.JPG"}), true);
+  assert.equal(isImage({name:"lecture.pdf"}), false);
+});

@@ -4,6 +4,7 @@ import { studyPlan } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats } from "./review.mjs";
 import { loadLibrary, recordMiss } from "./integrity.mjs";
+import { createLocalOCR, imageCanvas, pdfCanvas, cleanText, isImage, MAX_SCAN_PAGES } from "./ocr.mjs";
 import { focusDashboard } from "./focus-ui.mjs";
 import { NOTE_LIMIT, bookmarkPages, toggleBookmark, annotation, updateAnnotation, notebookEntries, revisionReport } from "./notebook.mjs";
 let examSession = null, examTimer = null, noteDraft = null;
@@ -328,49 +329,79 @@ function practice() {
   },"option",area);
 }
 $("#upload").onclick = () => { if (leaveExam()) { if (tab === "Exam") renderExam(); $("#file").click(); } };
+let importController = null;
+$("#cancel-import").onclick = () => importController?.abort();
 $("#file").onchange = async (e) => {
   const f = e.target.files[0];
-  if (!f) return;
   e.target.value = "";
-  if (!leaveExam()) return;
+  if (!f || importController || !leaveExam()) return;
   if (tab === "Exam") renderExam();
+  importController = new AbortController();
+  const signal = importController.signal;
   $("#upload").disabled = true;
+  $("#cancel-import").hidden = false;
+  main.inert = true;
+  $("nav").inert = true;
+  let ocr, scanned = 0, empty = 0, label = "";
+  async function recognize(canvas) {
+    try {
+      signal.throwIfAborted();
+      if (++scanned > MAX_SCAN_PAGES) throw Error("OCR supports up to 20 scanned pages per import. Split the PDF and retry.");
+      ocr ??= await createLocalOCR((stage, fraction) => {
+        if (!signal.aborted) status.textContent = label + " · " + stage + " " + Math.round((fraction || 0)*100) + "%";
+      }, signal);
+      const result = await ocr.recognize(canvas);
+      signal.throwIfAborted();
+      if (!result) empty++;
+      return result;
+    } finally { canvas.width = canvas.height = 1; }
+  }
   try {
     if (f.size > 20000000) throw Error("Choose a file under 20 MB.");
     const pages = [];
     if (/\.pdf$/i.test(f.name)) {
       const pdf = await import("./pdf.min.mjs");
       pdf.GlobalWorkerOptions.workerSrc = "./pdf.worker.min.mjs";
-      const doc = await pdf.getDocument({
-        data: await f.arrayBuffer(),
-        isEvalSupported: false,
-      }).promise;
+      const doc = await pdf.getDocument({data: await f.arrayBuffer(), isEvalSupported: false}).promise;
       try {
         if (doc.numPages > 200) throw Error("Choose up to 200 pages.");
         for (let i = 1; i <= doc.numPages; i++) {
+          signal.throwIfAborted();
           status.textContent = "Reading page " + i + " / " + doc.numPages;
           const page = await doc.getPage(i);
-          pages.push(
-            (await page.getTextContent()).items
-              .map((x) => x.str)
-              .join(" ")
-              .replace(/\s+/g, " "),
-          );
+          try {
+            const text = cleanText((await page.getTextContent()).items.map(x => x.str).join(" "));
+            if (text) pages.push(text);
+            else {
+              label = "OCR page " + i + " / " + doc.numPages;
+              status.textContent = label;
+              if (scanned >= MAX_SCAN_PAGES) throw Error("OCR supports up to 20 scanned pages per import. Split the PDF and retry.");
+              pages.push(await recognize(await pdfCanvas(page)));
+            }
+          } finally { page.cleanup(); }
         }
-      } finally {
-        await doc.destroy();
-      }
-    } else pages.push(await f.text());
-    if (!pages.join("").trim())
-      throw Error("No selectable text found. Scans need OCR first.");
+      } finally { await doc.destroy(); }
+    } else if (isImage(f)) {
+      label = "OCR image";
+      status.textContent = label;
+      pages.push(await recognize(await imageCanvas(f)));
+    } else if (/\.txt$/i.test(f.name)) pages.push(await f.text());
+    else throw Error("Choose a PDF, TXT, PNG, JPEG, or WebP file.");
+    signal.throwIfAborted();
+    if (!pages.join("").trim()) throw Error("No readable text found. Try a clearer English scan or a selectable-text PDF.");
     const doc = { name: f.name, subject: "My notes", pages };
     docs.unshift(doc);
     openDoc(doc);
-    save();
+    if (save() && scanned) status.textContent = "OCR complete · " + scanned + " scanned page(s). Review recognition against the original." + (empty ? " " + empty + " page(s) yielded no text." : "");
   } catch (err) {
-    status.textContent = err.message;
+    status.textContent = signal.aborted ? "Import cancelled. No notes added." : (err?.message || String(err));
   } finally {
+    try { await ocr?.close(); } catch {}
+    importController = null;
     $("#upload").disabled = false;
+    $("#cancel-import").hidden = true;
+    main.inert = false;
+    $("nav").inert = false;
   }
 };
 const seed = structuredClone(sample);
