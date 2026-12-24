@@ -1,0 +1,12 @@
+import { mkdirSync, copyFileSync } from "node:fs";
+mkdirSync("public", { recursive: true });
+for (const f of "index.html welcome.css welcome.js desk.html app.mjs desk.css backup.mjs engine.mjs kai.png pdf.min.mjs pdf.worker.min.mjs PDFJS-LICENSE".split(
+  " ",
+))
+  copyFileSync("../" + f, "public/" + f);
+copyFileSync("profile.mjs", "public/profile.mjs");
+import { appendFileSync } from "node:fs";
+appendFileSync(
+  "public/app.mjs",
+  "\nif(location.hash==='#profile')show('Profile')\n",
+);

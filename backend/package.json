@@ -1,0 +1,9 @@
+{
+  "name": "kai-vision-worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "better-auth": "^1.7.32",
+    "wrangler": "^4.177.0"
+  }
+}
