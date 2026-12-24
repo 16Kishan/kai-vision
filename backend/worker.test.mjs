@@ -114,3 +114,71 @@ test("auth boundary and Google redirect", async (t) => {
     origin + "/api/auth/callback/google",
   );
 });
+
+test("authenticated cloud backup and restore round trip", async (t) => {
+  // Privileged fixture helpers exist only in this isolated test instance.
+  const { betterAuth } = await import("better-auth");
+  const { testUtils } = await import("better-auth/plugins");
+  const proxy = await getPlatformProxy({ persist: false });
+  t.after(() => proxy.dispose());
+  const origin = "https://kai.example.com";
+  const env = {
+    DB: proxy.env.DB,
+    BETTER_AUTH_URL: origin,
+    BETTER_AUTH_SECRET: crypto.randomUUID() + crypto.randomUUID(),
+    GOOGLE_CLIENT_ID: "local-fixture",
+    GOOGLE_CLIENT_SECRET: "local-fixture",
+  };
+  for (const sql of readFileSync("migrations/0001.sql", "utf8")
+    .split(";").filter((x) => x.trim()))
+    await env.DB.prepare(sql).run();
+  const fixture = betterAuth({
+    database: env.DB,
+    secret: env.BETTER_AUTH_SECRET,
+    baseURL: origin,
+    plugins: [testUtils()],
+  });
+  const helpers = (await fixture.$context).test;
+  const a = await helpers.saveUser(helpers.createUser({email: "a@example.test", name: "Fixture A"}));
+  const b = await helpers.saveUser(helpers.createUser({email: "b@example.test", name: "Fixture B"}));
+  const headersA = (await helpers.login({ userId: a.id })).headers;
+  const headersB = (await helpers.login({ userId: b.id })).headers;
+  const sample = {
+    format: 1, name: "Sample",
+    docs: [{ name: "Sample notes", subject: "Operating systems",
+      pages: ["A process is a running program."],
+      history: [{date: "2026-12-24", score: 2, total: 3}],
+      misses: {process: 1}, due: {process: {days: 1, next: 1800000000000}} }],
+  };
+  const send = (headers, path = "/api/backup", method = "GET", revision, data) => {
+    const h = new Headers(headers);
+    h.set("origin", origin);
+    if (revision) h.set("if-match", revision);
+    const body = data === undefined ? undefined : JSON.stringify(data);
+    if (body !== undefined) {
+      h.set("content-type", "application/json");
+      h.set("content-length", String(Buffer.byteLength(body)));
+    }
+    return worker.fetch(new Request(origin + path, { method, headers: h, body }), env);
+  };
+  assert.equal(await (await send(headersA)).json(), null);
+  assert.equal((await send(headersA, "/api/backup", "PUT", "new", sample)).status, 200);
+  const meta = await (await send(headersA)).json();
+  assert.ok(meta.revision);
+  assert.ok(meta.saved);
+  assert.equal(meta.payload, undefined);
+  const restored = await (await send(headersA, "/api/backup?download", "GET", meta.revision)).json();
+  assert.deepEqual(restored.payload, sample);
+  assert.equal(await (await send(headersB, "/api/backup?download")).json(), null);
+  assert.equal((await send(headersB, "/api/backup", "DELETE", meta.revision)).status, 409);
+  assert.equal((await send(headersA, "/api/backup", "PUT", "new", sample)).status, 409);
+  assert.equal((await send(headersA, "/api/backup", "PUT", meta.revision, {...sample, name: "Updated"})).status, 200);
+  assert.equal((await send(headersA, "/api/backup?download", "GET", meta.revision)).status, 409);
+  const current = await (await send(headersA, "/api/backup?download")).json();
+  assert.equal(current.payload.name, "Updated");
+  assert.equal((await send(headersA, "/api/backup", "DELETE", current.revision)).status, 200);
+  assert.equal(await (await send(headersA)).json(), null);
+  const signout = await send(headersA, "/api/auth/sign-out", "POST", undefined, {});
+  assert.equal(signout.status, 200);
+  assert.equal((await send(headersA)).status, 401);
+});
