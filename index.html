@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>KAI Vision · Study desk</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6fb;
+      color: #20243e;
+      font: 16px/1.6 system-ui;
+      --paper: white;
+      --line: #e4e6ef;
+      --accent: #5844d8;
+      --soft: #efecff;
+      --muted: #656982;
+    }
+    body.dark {
+      background: #121425;
+      color: #f6f5ff;
+      --paper: #1e2136;
+      --line: #373953;
+      --soft: #393062;
+      --accent: #b9afff;
+      --muted: #b3b7cc;
+    }
+    header,
+    nav,
+    main,
+    footer {
+      max-width: 1130px;
+      margin: auto;
+      padding: 20px 4%;
+    }
+    header,
+    nav,
+    form,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header b {
+      margin-right: auto;
+      font-size: 22px;
+      letter-spacing: -1px;
+    }
+    b span,
+    small {
+      color: var(--accent);
+    }
+    button,
+    input,
+    select {
+      background: var(--paper);
+      color: inherit;
+      border: 1px solid var(--line);
+      padding: 11px 15px;
+      border-radius: 12px;
+      font: 600 14px system-ui;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: var(--accent);
+    }
+    .primary {
+      background: #604be3;
+      color: white;
+      border-color: transparent;
+    }
+    nav {
+      padding-block: 6px;
+    }
+    nav button {
+      background: transparent;
+      border-color: transparent;
+    }
+    .active,
+    .ref {
+      background: var(--soft);
+      color: var(--accent);
+    }
+    article,
+    aside {
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 22px;
+      padding: clamp(17px, 3vw, 34px);
+      margin-bottom: 16px;
+      overflow-wrap: anywhere;
+    }
+    .hero {
+      color: white;
+      background:
+        repeating-radial-gradient(
+          ellipse at 104% 120%,
+          transparent 0 15px,
+          #ffffff20 16px 17px
+        ),
+        linear-gradient(115deg, #26205c, #6651db);
+      border: 0;
+      padding: 34px;
+    }
+    h1,
+    h2,
+    h3 {
+      margin: 5px 0 14px;
+      line-height: 1.25;
+      letter-spacing: -0.04em;
+    }
+    h1 {
+      font-size: clamp(27px, 4vw, 42px);
+    }
+    small {
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+    footer,
+    .muted {
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    aside {
+      max-height: 65vh;
+      overflow: auto;
+    }
+    input {
+      flex: 1;
+      min-width: 120px;
+    }
+    .option {
+      display: block;
+      width: 100%;
+      margin: 10px 0;
+      text-align: left;
+    }
+    .ref {
+      padding: 5px 9px;
+      margin: 4px;
+    }
+    progress {
+      width: 100%;
+      accent-color: #755afa;
+    }
+    #status {
+      text-align: center;
+      color: var(--accent);
+    }
+    @media (max-width: 700px) {
+      .grid {
+        display: block;
+      }
+      nav {
+        gap: 2px;
+      }
+      button {
+        padding: 10px;
+      }
+      header b {
+        width: 100%;
+      }
+    }
+  </style>
+  <header>
+    <b><span>✦</span> KAI Vision</b
+    ><button id="theme" aria-label="Toggle theme">◐</button
+    ><button id="upload" class="primary">＋ Import notes</button
+    ><input hidden id="file" type="file" accept=".pdf,.txt" />
+  </header>
+  <nav></nav>
+  <div role="status" id="status"></div>
+  <main></main>
+  <footer>
+    Stored in this browser · Import a text PDF or TXT · Keep your original files
+  </footer>
+  <script type="module" src="./app.mjs"></script>
+</html>
