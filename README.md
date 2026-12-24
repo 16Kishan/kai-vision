@@ -122,3 +122,7 @@ The Flashcards tab has three queues: due reviews, weak terms (previous quiz miss
 ### Notebook and revision reports
 
 The **Notebook** lets you create text documents, bookmark any source page, and write editable personal annotations beside extracted notes. Annotations save when leaving the editor or using Save notes. Imported and typed source pages remain unchanged to preserve citations and existing review history. Bookmarks and annotations are included in the existing manual JSON/cloud backups. The Planner's **Download report** exports a plain-text revision report with actual library, practice and review metrics, without source passages or personal annotation contents. These features work offline when the app shell is cached.
+
+### Study space
+
+Open **Study space** for a configurable focus timer with pause, resume and reset, an optional five-minute break, a monthly calendar and assignment tracking. The timer uses an absolute deadline rather than counting browser ticks; completed focus sessions contribute to the day's total, while breaks do not. It continues while browsing the app and recovers on reload. Calendar dates use the device's local time. Assignments can be added, completed, reopened or removed. These features work offline; their timer history and assignments are local to this browser and not included in library backups. No reminders or background notifications are sent.

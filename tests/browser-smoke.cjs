@@ -83,7 +83,7 @@ function syntheticPdf() {
     await page.locator("#library-reset").click();
     for (const width of [320,360,390,768,1024,1440]) {
       await page.setViewportSize({width,height:844});
-      for (const name of ["Overview","Ask notes","Quiz","Exam","Flashcards","Notebook","Planner","Library"]) {
+      for (const name of ["Overview","Ask notes","Quiz","Exam","Flashcards","Notebook","Study space","Planner","Library"]) {
         await page.getByRole("button",{name,exact:true}).first().click();
         const size = await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth}));
         assert.ok(size.width<=size.viewport+1,name+" overflows at "+width+": "+JSON.stringify(size));
@@ -153,6 +153,24 @@ function syntheticPdf() {
     assert.doesNotMatch(reportText,/Synthetic revision annotation/);
     await page.getByRole("button",{name:"Library",exact:true}).click();
     console.log("PASS notebook annotations, bookmarks, page navigation, and report download");
+    await page.getByRole("button",{name:"Study space",exact:true}).click();
+    await page.locator("#task-title").fill("Synthetic lab assignment");
+    await page.locator("#task-subject").fill("CSE");
+    await page.getByRole("button",{name:"Add assignment"}).click();
+    await page.locator("#assignment-list").getByText("Synthetic lab assignment").waitFor();
+    await page.locator("#focus-minutes").fill("1");
+    await page.getByRole("button",{name:"Start focus",exact:true}).click();
+    await page.getByRole("button",{name:"Pause",exact:true}).click();
+    await page.getByText("Paused",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Planner",exact:true}).click();
+    await page.getByRole("button",{name:"Study space",exact:true}).click();
+    await page.getByRole("button",{name:"Resume",exact:true}).click();
+    await page.getByRole("button",{name:"Reset timer",exact:true}).click();
+    await page.locator("#assignment-list").getByRole("button",{name:"Complete",exact:true}).click();
+    await page.locator("#assignment-list").getByRole("button",{name:"Reopen",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Library",exact:true}).click();
+    console.log("PASS assignment tracker, calendar, focus pause/resume and completion");
+
 
 
 
@@ -170,6 +188,7 @@ function syntheticPdf() {
     assert.ok(cacheUrls.some(url=>url.endsWith("/exam.mjs")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/review.mjs")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/notebook.mjs")));
+    assert.ok(cacheUrls.some(url=>url.endsWith("/focus-ui.mjs")));
     await page.evaluate(async()=>{const r=await fetch("./api/test"); if(!r.ok) throw Error("Synthetic API fixture failed");});
     // Remove the actual origin as well as emulating a network outage.
     // This excludes any HTTP-cache or network fallback from the test.
@@ -183,6 +202,13 @@ function syntheticPdf() {
     // network request below is the independent offline check.
     await page.waitForFunction(()=>["Offline ready","Offline · Local study available"].includes(document.querySelector("#pwa-status").textContent));
     assert.equal(await page.evaluate(async()=>{try{await fetch("./api/test");return false;}catch{return true;}}),true);
+    await page.getByRole("button",{name:"Study space",exact:true}).click();
+    await page.locator("#assignment-list").getByRole("button",{name:"Reopen",exact:true}).waitFor();
+    await page.locator("#assignment-list").getByRole("button",{name:"Reopen",exact:true}).click();
+    await page.locator("#assignment-list").getByRole("button",{name:"Complete",exact:true}).waitFor();
+    await page.getByRole("button",{name:"5-minute break",exact:true}).click();
+    await page.getByRole("button",{name:"Pause",exact:true}).click();
+    await page.getByRole("button",{name:"Reset timer",exact:true}).click();
     await page.getByRole("button",{name:"Notebook",exact:true}).click();
     await page.getByText("Synthetic revision annotation",{exact:true}).waitFor();
     await page.locator(".saved-passage").getByRole("button",{name:"Open",exact:true}).click();

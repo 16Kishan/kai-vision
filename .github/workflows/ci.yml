@@ -24,7 +24,7 @@ jobs:
         run: npm ci
       - name: Run study engine and local D1 integration tests
         working-directory: backend
-        run: node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs ../planner.test.mjs ../exam.test.mjs ../review.test.mjs ../notebook.test.mjs
+        run: node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs ../planner.test.mjs ../exam.test.mjs ../review.test.mjs ../notebook.test.mjs ../focus.test.mjs
       - name: Assemble Worker assets
         working-directory: backend
         run: node build.mjs

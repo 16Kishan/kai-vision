@@ -3,6 +3,7 @@ import { index, search, deck, summarize, quizQuestions, libraryView } from "./en
 import { studyPlan } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats } from "./review.mjs";
+import { focusDashboard } from "./focus-ui.mjs";
 import { NOTE_LIMIT, bookmarkPages, toggleBookmark, annotation, updateAnnotation, notebookEntries, revisionReport } from "./notebook.mjs";
 let examSession = null, examTimer = null, noteDraft = null;
 const $ = (s) => document.querySelector(s),
@@ -57,6 +58,7 @@ const tabs = [
   "Exam",
   "Flashcards",
   "Notebook",
+  "Study space",
   "Planner",
   "Library",
   "Profile",
@@ -129,6 +131,7 @@ function show(name) {
   if (tab === "Library") return renderLibrary();
   if (tab === "Flashcards") return renderFlashcards();
   if (tab === "Notebook") return renderNotebook();
+  if (tab === "Study space") return focusDashboard(main,()=>tab==="Study space");
   const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
   if (tab === "Overview") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
@@ -813,3 +816,5 @@ function renderFlashSession(session) {
 if(location.hash==='#flashcards')show('Flashcards');
 
 if(location.hash==='#notebook')show('Notebook');
+
+if(location.hash==="#study")show("Study space");
