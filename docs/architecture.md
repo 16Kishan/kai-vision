@@ -13,8 +13,9 @@
 2. The engine indexes sentences and ranks results by keyword overlap.
 3. Source excerpts link back to extracted pages. The optional browser model uses the excerpts to draft explanations.
 4. Practice generates questions from definition patterns and tracks quiz attempts, missed terms and flashcard due dates.
-5. Local study data persists in browser storage. JSON export/restore offers portability.
-6. In the Cloudflare edition, Better Auth handles Google OAuth. Authenticated backup operations are scoped to the signed-in user.
+5. The planner aggregates actual quiz results and flashcard due dates across all documents; its seven-day calendar uses local day boundaries.
+6. Local study data persists in browser storage. JSON export/restore offers portability.
+7. In the Cloudflare edition, Better Auth handles Google OAuth. Authenticated backup operations are scoped to the signed-in user.
 
 ## Backend API
 

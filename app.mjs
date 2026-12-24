@@ -1,5 +1,6 @@
 import { profile } from "./profile.mjs";
 import { index, search, deck } from "./engine.mjs";
+import { studyPlan } from "./planner.mjs";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   status = $("#status");
@@ -32,20 +33,21 @@ function save() {
     status.textContent = "Browser storage full. Changes are temporary.";
   }
 }
-function openDoc(doc) {
+function openDoc(doc, view = "Overview") {
   d = doc;
   d.history ??= [];
   d.due ??= {};
   d.misses ??= {};
   rows = index(d.pages);
   cards = deck(rows);
-  show("Overview");
+  show(view);
 }
 const tabs = [
   "Overview",
   "Ask notes",
   "Quiz",
   "Flashcards",
+  "Planner",
   "Library",
   "Profile",
 ];
@@ -100,6 +102,7 @@ function show(name) {
     esc(d.name) +
     "</h2>";
   if (tab === "Profile") return profile(main, docs, button);
+  if (tab === "Planner") return renderPlanner();
   const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
   if (tab === "Overview") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
@@ -114,6 +117,7 @@ function show(name) {
       <div class=grid><article><h2>Key passages</h2></article><aside></aside></div><article id=progress><h2>Revision history</h2></article>`;
     button("Start quiz  →", () => show("Quiz"), "primary", $(".actions"));
     button("Read notes", () => reader(1), "", $(".actions"));
+    button("Revision plan", () => show("Planner"), "", $(".actions"));
     for (const [title, desc, path] of [
       [
         "Ask notes",
@@ -124,6 +128,11 @@ function show(name) {
         "Flashcards",
         "Review terms at your own pace",
         "M3 7l14 -4 3 13 -14 4z M8 11l6 -1.7 M9 14l4 -1",
+      ],
+      [
+        "Planner",
+        "See due reviews and quiz performance",
+        "M4 6h16v14H4z M7 3v6 M17 3v6 M4 11h16 M8 15h3 M13 15h3",
       ],
       [
         "Library",
@@ -431,3 +440,54 @@ function drawSculpture() {
   }
 }
 window.addEventListener("resize", drawSculpture);
+
+function renderPlanner() {
+  const plan = studyPlan(docs);
+  const stats = [
+    [plan.due, "Cards due now"],
+    [plan.accuracy === null ? "—" : plan.accuracy + "%", "Quiz accuracy"],
+    [plan.attempts, "Quizzes completed"],
+    [plan.scheduled + "/" + plan.cards, "Cards scheduled"],
+  ];
+  const max = Math.max(1, ...plan.days.map(x => x.count));
+  main.innerHTML = `
+    <div class="planner-head"><div><h2>Revision planner</h2>
+      <p class="muted">Your entire library, prioritised by due flashcards and missed terms.</p></div>
+      <span class="planner-date">${esc(new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</span>
+    </div>
+    <section class="planner-stats" aria-label="Study performance">
+      ${stats.map(([value,label]) => `<article><small>${label}</small><strong>${value}</strong></article>`).join("")}
+    </section>
+    <div class="planner-grid">
+      <article class="schedule"><h3>Next 7 days</h3>
+        <p class="muted">Due and scheduled cards · ${plan.later} after this week</p>
+        <div class="revision-chart" role="group" aria-label="Cards scheduled by day">
+        ${plan.days.map((day,i) => `<div class="revision-day ${i===0?"today":""}">
+          <strong>${day.count}</strong><div class="revision-track"><div class="revision-bar" style="height:${Math.round(day.count/max*100)}%"></div></div>
+          <span>${i===0?"Today":esc(day.date.toLocaleDateString(undefined,{weekday:"short",day:"numeric"}))}</span></div>`).join("")}
+        </div>
+      </article>
+      <article><h3>Focus areas</h3>
+        <p class="muted">Terms missed in your quizzes</p>
+        <div class="focus-list">${plan.weak.length?plan.weak.map(x=>`<div><span>${esc(x.term)}</span><strong>${x.count} missed</strong></div>`).join(""):"Complete a quiz to see which terms need more practice."}</div>
+      </article>
+    </div>
+    <article class="planner-queue"><h3>Suggested review order</h3>
+      <p class="muted">Start with documents that have the most due cards. Each review contains up to 10 cards.</p>
+      <div id="revision-documents"></div>
+    </article>`;
+  const target = $("#revision-documents");
+  for (const item of plan.documents) {
+    const row = document.createElement("div");
+    row.className = "revision-row";
+    row.innerHTML = `<div class="revision-title"><small>${esc(item.subject)}</small><strong>${esc(item.name)}</strong></div>
+      <div class="revision-metric"><strong>${item.ready}</strong><span> due / ${item.total} cards</span></div>
+      <div class="revision-metric"><strong>${item.accuracy===null?"—":item.accuracy+"%"}</strong><span> accuracy</span></div>`;
+    button(item.ready ? "Review now →" : item.total ? "Practice quiz" : "Open notes",
+      () => openDoc(docs[item.id], item.ready ? "Flashcards" : item.total ? "Quiz" : "Overview"),
+      item.ready ? "primary" : "", row);
+    target.append(row);
+  }
+}
+
+if (location.hash === '#planner') show('Planner');

@@ -26,6 +26,7 @@ The project combines browser-side text processing with a serverless backend, foc
 | Local AI | Optional browser LanguageModel explanations when supported; always verify against the excerpts. |
 | Practice quizzes | Automatically generate English definition and keyword-based questions. |
 | Spaced repetition | Review cards on an expanding schedule and track missed terms. |
+| Revision planner | Seven-day review schedule, due cards, document priority, and weak topics across the entire library. |
 | Study progress | Track quiz scores, accuracy and due cards per document. |
 | Cloud backup | Google OAuth sign-in, isolated D1 storage, manual save, restore and delete. |
 | Portable data | Export and restore a JSON file without an account. |
@@ -77,11 +78,11 @@ Open `http://127.0.0.1:8000`. Local study works without secrets. Do not open the
 ```bash
 cd backend
 npm ci
-node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs
+node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs ../planner.test.mjs
 node build.mjs
 ```
 
-The tests cover citation page numbers, unknown queries, flashcard generation, backup validation, OAuth state and replay protection, cross-user access isolation, authenticated backup/restore, revision conflicts and sign-out. Tests use synthetic data and temporary D1, never the production database.
+The tests cover calendar-based revision planning, performance aggregation, citation page numbers, unknown queries, flashcard generation, backup validation, OAuth state and replay protection, cross-user access isolation, authenticated backup/restore, revision conflicts and sign-out. Tests use synthetic data and temporary D1, never the production database.
 
 ## Privacy and limitations
 
