@@ -2,7 +2,7 @@
   <img src="./kai.png" width="108" alt="KAI Vision logo">
 </p>
 <h1 align="center">KAI Vision</h1>
-<p align="center">An intelligent, local-first study workspace for students.</p>
+<p align="center">A local-first study workspace for students · v1.0.0</p>
 <p align="center">
   <a href="https://kai-vision.kishan0011sharma.workers.dev/">Live demo</a> ·
   <a href="https://16kishan.github.io/kai-vision/">Local-only edition</a> ·
@@ -27,7 +27,11 @@ The project combines browser-side text processing with a serverless backend, foc
 | Study summary | Select diverse, important excerpts with original page citations and copy the summary. |
 | Local AI | Optional browser LanguageModel explanations when supported; always verify against the excerpts. |
 | Practice quizzes | Mixed fill-in and description questions, adjustable length and priority for previously missed terms. |
-| Spaced repetition | Review cards on an expanding schedule and track missed terms. |
+| Adaptive flashcards | Due, weak-term and all-card queues; four recall ratings and adaptive intervals. |
+| Timed exams | Answer review, deadline-based submission and daily question goals. |
+| Notebook | Page-linked annotations, bookmarks and text document creation. |
+| Study space | Focus timer, break mode, monthly calendar and assignment tracking. |
+| Revision report | Download a plain-text report of actual library and practice metrics. |
 | Revision planner | Seven-day review schedule, due cards, document priority, and weak topics across the entire library. |
 | Study progress | Track quiz scores, accuracy and due cards per document. |
 | Cloud backup | Google OAuth sign-in, isolated D1 storage, manual save, restore and delete. |
@@ -80,11 +84,11 @@ Open `http://127.0.0.1:8000`. Local study works without secrets. Do not open the
 ```bash
 cd backend
 npm ci
-node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs ../planner.test.mjs
+node --test worker.test.mjs ../*.test.mjs
 node build.mjs
 ```
 
-The browser CI job checks synthetic note import, editing, sorting, filtering, reload persistence, and horizontal overflow across six viewport widths.
+Browser CI checks both editions, six viewport widths, synthetic PDF/TXT import, notebook and assignment persistence, timed exams, adaptive flashcards, report download, recovery and offline operation with the test origin disconnected.
 
 The tests cover library filtering and sorting, calendar-based revision planning, performance aggregation, citation page numbers, unknown queries, flashcard generation, backup validation, OAuth state and replay protection, cross-user access isolation, authenticated backup/restore, revision conflicts and sign-out. Tests use synthetic data and temporary D1, never the production database.
 
@@ -97,13 +101,17 @@ For releases: bump the `RELEASE` constant in `sw.js` whenever changing a cached 
 ## Privacy and limitations
 
 - Text extraction and study progress stay in this browser by default, not on a server. The service worker caches only public application assets, never notes, authentication responses or cloud backups.
-- Google OAuth is optional. Cloud backup uploads extracted text, display name and progress only when requested, not original PDF binaries.
+- Google OAuth is optional. Cloud backup uploads extracted text, display name, annotations, bookmarks and progress only when requested, not original PDF binaries. Focus history, assignments and daily goals remain device-local.
 - Imported files are limited to 20 MB and 200 PDF pages, subject to browser storage capacity. Scan-only PDFs need OCR first.
 - A cloud backup is one manually managed snapshot per account, with a 1.5 MB limit; it is not automatic multi-device sync.
 - Rule-based quizzes may be imperfect. Optional local AI depends on browser and device support and can make mistakes.
 - Clearing browser storage removes local notes. Keep backups, and avoid confidential data on shared devices.
 
 The [backend guide](backend/README.md) explains deployment, environment variables and OAuth troubleshooting. Never commit secrets or personal notes.
+
+## Security and release
+
+See [SECURITY.md](SECURITY.md) for the security model, recovery guidance and reporting. See [CHANGELOG.md](CHANGELOG.md) for the v1.0.0 release notes. The project has automated checks, not a third-party security audit.
 
 ## Credits
 

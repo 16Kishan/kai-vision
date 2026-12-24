@@ -3,6 +3,7 @@ import { index, search, deck, summarize, quizQuestions, libraryView } from "./en
 import { studyPlan } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats } from "./review.mjs";
+import { loadLibrary, recordMiss } from "./integrity.mjs";
 import { focusDashboard } from "./focus-ui.mjs";
 import { NOTE_LIMIT, bookmarkPages, toggleBookmark, annotation, updateAnnotation, notebookEntries, revisionReport } from "./notebook.mjs";
 let examSession = null, examTimer = null, noteDraft = null;
@@ -23,7 +24,8 @@ const sample = {
     "Paging is a technique that divides virtual memory into fixed-size pages. A page fault occurs when a requested page is absent from physical memory. Least recently used replacement evicts the page whose last access was furthest in the past.",
   ],
 };
-let docs = JSON.parse(localStorage.kaiVisionV1 || "null") || [sample],
+const libraryLoad=loadLibrary(localStorage.getItem("kaiVisionV1"),sample);
+let docs = libraryLoad.docs,
   d,
   rows,
   cards,
@@ -32,6 +34,7 @@ let docs = JSON.parse(localStorage.kaiVisionV1 || "null") || [sample],
   score,
   total;
 function save() {
+  if(libraryLoad.recovery!==null){status.textContent="Recovery mode: the original library is preserved. Export it before restoring a valid backup.";return false;}
   try {
     localStorage.kaiVisionV1 = JSON.stringify(docs);
     return true;
@@ -165,6 +168,16 @@ function show(name) {
         "M4 6h16v14H4z M7 3v6 M17 3v6 M4 11h16 M8 15h3 M13 15h3",
       ],
       [
+        "Notebook",
+        "Annotate and bookmark source pages",
+        "M4 4h7v16H4z M13 4h7v16h-7 M6 8h3 M15 8h3 M6 12h3 M15 12h3",
+      ],
+      [
+        "Study space",
+        "Focus timer, calendar and assignments",
+        "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2",
+      ],
+      [
         "Library",
         "Browse and organise your notes",
         "M3 4h4v16H3z M10 4v16 M13 5l4 -1 4 15 -4 1z",
@@ -207,7 +220,7 @@ function show(name) {
   }
   if (tab === "Ask notes") {
     main.innerHTML +=
-      '<div class=grid><article><h2>Ask your notes</h2><form><input required placeholder="What is deadlock?" aria-label="Question"><button class=primary>Ask ↑</button></form><p class=muted>Answers use relevance-ranked excerpts from this document. Optional local AI is an experimental explanation, not a verified source.</p><div id=answers></div></article><aside></aside></div>';
+      '<div class=grid><article><h2>Ask your notes</h2><form><input required placeholder="What is deadlock?" maxlength="1000" aria-label="Question"><button class=primary>Ask ↑</button></form><p class=muted>Answers use relevance-ranked excerpts from this document. Optional local AI is an experimental explanation, not a verified source.</p><div id=answers></div></article><aside></aside></div>';
     source(1);
     $("form").onsubmit = (e) => {
       e.preventDefault();
@@ -305,7 +318,7 @@ function practice() {
   for(const option of r.options) button(option,()=>{
     area.replaceChildren();
     if(option===r.answer)score++;
-    else d.misses[r.term]=(d.misses[r.term]||0)+1;
+    else recordMiss(d.misses,r.term);
     area.append(option===r.answer?"Correct!":"Answer • "+r.answer);
     save();
     const passage=document.createElement("p");
@@ -367,6 +380,17 @@ $("#theme").onclick = () =>
     : "light");
 document.body.classList.toggle("dark", localStorage.theme !== "light");
 openDoc(docs[0]);
+if(libraryLoad.recovery!==null){
+  const recovery=document.createElement("section");
+  recovery.className="recovery-notice";
+  recovery.setAttribute("role","alert");
+  recovery.innerHTML="<strong>Library recovery mode</strong><p>Your existing browser data could not be read. It has not been changed. Sample notes are available, but edits will not be saved until you restore a valid backup in Profile.</p>";
+  main.before(recovery);
+  button("Export original data",()=>{
+    const url=URL.createObjectURL(new Blob([libraryLoad.recovery],{type:"text/plain;charset=utf-8"}));
+    const link=document.createElement("a");link.href=url;link.download="kai-vision-recovery.txt";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  },"primary",recovery);
+}
 
 function flushNote() {
   if (!noteDraft) return true;
@@ -493,7 +517,8 @@ function drawSculpture() {
     ctx.stroke();
   }
 }
-window.addEventListener("resize", drawSculpture);
+let resizeFrame;
+window.addEventListener("resize",()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(drawSculpture)});
 
 function renderPlanner() {
   const plan = studyPlan(docs);
@@ -749,7 +774,7 @@ function finishExam(timedOut) {
   const result=examScore(s.questions,s.answers);
   const now=Date.now();
   s.doc.history.push({...result, mode:"exam", timestamp:now, date:new Date(now).toLocaleDateString(), elapsedSeconds:s.duration-remainingSeconds(s.deadline,now)});
-  for (const [i,q] of s.questions.entries()) if (s.answers[i]!==q.answer) s.doc.misses[q.term]=(s.doc.misses[q.term]||0)+1;
+  for (const [i,q] of s.questions.entries()) if (s.answers[i]!==q.answer) recordMiss(s.doc.misses,q.term);
   save();
   main.innerHTML=`<article><small>${timedOut?"TIME EXPIRED":"EXAM COMPLETE"}</small><h2>Score • ${result.score} / ${result.total}</h2>
     <p>${Math.round(100*result.score/result.total)}% accuracy · ${result.answered} answered · ${result.total-result.answered} unanswered</p>

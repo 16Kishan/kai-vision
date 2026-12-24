@@ -49,7 +49,20 @@ test("D1 isolation and version checks", async (t) => {
     (await send("a", "PUT", "new", "https://other.test")).status,
     403,
   );
-  assert.equal((await send("a", "PUT", "new")).status, 200);
+  // Content-Length is only a hint; validate actual streamed UTF-8 bytes.
+  const maliciousLength = await backup(new Request("https://app.test/api/backup",{
+    method:"PUT",headers:{origin:"https://app.test","content-type":"application/json","content-length":"1","if-match":"new"},
+    body:JSON.stringify({...JSON.parse(body),name:"é".repeat(760000)})
+  }),db,"a");
+  assert.equal(maliciousLength.status,413);
+  assert.equal(maliciousLength.headers.get("x-content-type-options"),"nosniff");
+  assert.equal(maliciousLength.headers.get("cache-control"),"private, no-store");
+  assert.equal(await (await send("a")).json(),null);
+  const noLength=await backup(new Request("https://app.test/api/backup",{
+    method:"PUT",headers:{origin:"https://app.test","content-type":"application/json","if-match":"new"},body
+  }),db,"a");
+  assert.equal(noLength.status,200);
+
   assert.equal(await (await send("b")).json(), null);
   const row = await (await send("a")).json();
   assert.equal(row.payload.name, "A");

@@ -697,3 +697,18 @@ footer {display:flex;justify-content:space-between;align-items:center;gap:12px;f
 .task-actions button {margin:0;padding:7px 10px;min-height:40px}
 .task-done {text-decoration:line-through;color:var(--sub)}
 @media(max-width:720px){.study-grid{grid-template-columns:1fr;gap:0}.study-calendar{gap:3px}.study-calendar button{min-height:42px}.assignment-form input{font-size:16px}.task-actions button{min-height:44px}}
+
+/* Release polish: predictable keyboard focus, readable long content and
+   an always-visible recovery warning without covering the study tools. */
+textarea:focus-visible,select:focus-visible,a:focus-visible {outline:2px solid var(--tone);outline-offset:3px}
+button:disabled {cursor:not-allowed;opacity:.5;transform:none}
+.recovery-notice {width:min(90%,1170px);margin:18px auto 0;padding:16px 20px;background:var(--tint);color:var(--ink);border:1px solid var(--tone);border-radius:12px}
+.recovery-notice p {margin:4px 0 12px}
+.tools {grid-template-columns:repeat(3,minmax(0,1fr))}
+.tool {min-height:160px}
+.tool strong {overflow-wrap:anywhere}
+nav {min-width:0;overscroll-behavior-x:contain;scrollbar-width:thin}
+nav button {flex-shrink:0}
+#status {width:min(90%,1170px);margin:auto;overflow-wrap:anywhere}
+@media(max-width:960px){.tools{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.tools{grid-template-columns:1fr}.tool{min-height:0}}

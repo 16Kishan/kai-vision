@@ -3,7 +3,7 @@ import { validate } from "../backup.mjs";
 const json = (value, status = 200) =>
   Response.json(value, {
     status,
-    headers: { "Cache-Control": "private, no-store" },
+    headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" },
   });
 export async function backup(req, db, user) {
   const url = new URL(req.url);
@@ -33,11 +33,27 @@ export async function backup(req, db, user) {
   if (req.method !== "PUT" || !revision) return json(null, 405);
   if (req.headers.get("content-type") !== "application/json")
     return json(null, 415);
-  const size = Number(req.headers.get("content-length") ?? Infinity);
-  if (size > 1500000) return json(null, 413);
+  const limit = 1500000;
+  const size = Number(req.headers.get("content-length") ?? 0);
+  if (size > limit) return json(null, 413);
   let data;
   try {
-    data = JSON.stringify(validate(await req.json()));
+    if(!req.body)return json(null,400);
+    const reader=req.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+    let bytes=0,raw="";
+    try{
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)break;
+        bytes+=value.byteLength;
+        if(bytes>limit){await reader.cancel();return json(null,413)}
+        raw+=decoder.decode(value,{stream:true});
+      }
+      raw+=decoder.decode();
+    }finally{reader.releaseLock()}
+    data = JSON.stringify(validate(JSON.parse(raw)));
+    // Canonical serialization can be longer than the incoming encoding.
+    if(new TextEncoder().encode(data).byteLength>limit)return json(null,413);
   } catch {
     return json(null, 400);
   }

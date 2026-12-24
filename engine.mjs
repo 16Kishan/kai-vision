@@ -1,3 +1,4 @@
+import {missCount} from "./integrity.mjs";
 const stop = new Set(
   "this that with from what when where which how why does are the and for into can have has its using explain about your these their will also give tell used use".split(
     " ",
@@ -31,7 +32,7 @@ export function index(pages) {
   return rows;
 }
 export function search(rows, q) {
-  const keys = [...new Set(words(q))];
+  const keys = [...new Set(words(q.slice(0,1000)))].slice(0,100);
   if (!keys.length) return [];
   const df = new Map(keys.map(k => [k, rows.filter(r => r.tokens.includes(k)).length]));
   const phrase = keys.join(" ");
@@ -62,14 +63,19 @@ export function summarize(rows, limit = 5) {
   while (chosen.length < limit && remaining.length) {
     const similarity = (a, b) => a.tokens.filter(t => b.tokens.includes(t)).length /
       Math.max(1, Math.min(a.tokens.length, b.tokens.length));
-    remaining.sort((a,b) => rank(b) - rank(a));
+    let bestIndex=-1,bestRank=-Infinity;
+    for(let i=0;i<remaining.length;i++){
+      if(chosen.some(c=>similarity(c,remaining[i])>=.85))continue;
+      const value=rank(remaining[i]);
+      if(value>bestRank){bestRank=value;bestIndex=i}
+    }
+    if(bestIndex<0)break;
     function rank(r) {
       const overlap = Math.max(0, ...chosen.map(c => similarity(c,r)));
       const samePage = chosen.filter(c => c.page === r.page).length;
       return r.weight / (1 + samePage * .35) * (1 - overlap * .85);
     }
-    const best = remaining.shift();
-    if (chosen.some(c => similarity(c,best) >= .85)) continue;
+    const [best] = remaining.splice(bestIndex,1);
     chosen.push(best);
   }
   return chosen.sort((a,b) => a.page - b.page || rows.indexOf(a) - rows.indexOf(b));
@@ -77,18 +83,27 @@ export function summarize(rows, limit = 5) {
 
 // Build two question formats, preserving the underlying flashcard key and term.
 export function quizQuestions(cards, misses = {}, mode = 'mixed', limit = 10, random = Math.random) {
-  const unique = cards.filter((c,i) => cards.findIndex(x => x.term.toLowerCase() === c.term.toLowerCase()) === i);
+  const seen = new Set();
+  const unique = cards.filter(c=>{const key=c.term.toLowerCase();if(seen.has(key))return false;seen.add(key);return true});
   if (unique.length < 2) return [];
-  const shuffle = items => [...items].map(item => ({item, key:random()})).sort((a,b)=>a.key-b.key).map(x=>x.item);
+  const shuffle = items => {
+    const out=[...items];
+    for(let i=out.length-1;i>0;i--){const j=Math.min(i,Math.floor(random()*(i+1)));[out[i],out[j]]=[out[j],out[i]]}
+    return out;
+  };
   const ordered = shuffle(unique);
-  if (mode === 'weak') ordered.sort((a,b) => (misses[b.term] || 0) - (misses[a.term] || 0));
+  if (mode === 'weak') ordered.sort((a,b) => missCount(misses,b.term)-missCount(misses,a.term));
   return ordered.slice(0,limit).map((card,i) => {
     const reverse = i % 2 === 1;
     // Reverse questions use the exact original source sentence with its term masked.
     const display = c => reverse ? c.question : c.term;
     const answer = display(card);
-    const distractors = shuffle(unique.filter(c => c !== card))
-      .map(display).filter((v,j,all)=>v !== answer && all.indexOf(v) === j).slice(0,3);
+    const distractors=[], used=new Set([answer]);
+    // Reuse the shuffled pool, rotating the starting position per question.
+    for(let k=1;k<=ordered.length&&distractors.length<3;k++){
+      const value=display(ordered[(i+k)%ordered.length]);
+      if(!used.has(value)){used.add(value);distractors.push(value)}
+    }
     return {...card, prompt: reverse ? 'Which description matches “' + card.term + '”?' : card.question,
       answer, options: shuffle([answer, ...distractors])};
   }).filter(q => q.options.length >= 2);

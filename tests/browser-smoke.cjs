@@ -56,6 +56,17 @@ function syntheticPdf() {
     page.on("pageerror",err=>errors.push(err.message));
     await page.goto(base+"desk.html#library");
     await page.getByRole("heading",{name:"Your library"}).waitFor();
+    const policy=await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+    assert.match(policy,/script-src 'self'/);
+    const recovery=await browser.newPage({viewport:{width:390,height:844}});
+    await recovery.addInitScript(()=>localStorage.setItem("kaiVisionV1","{malformed fixture"));
+    await recovery.goto(base+"desk.html");
+    await recovery.getByText("Library recovery mode",{exact:true}).waitFor();
+    await recovery.getByRole("button",{name:"Export original data"}).waitFor();
+    assert.equal(await recovery.evaluate(()=>localStorage.getItem("kaiVisionV1")),"{malformed fixture");
+    await recovery.close();
+    console.log("PASS malformed library recovery and restrictive script policy");
+
     for (const [name,text] of [
       ["Java.txt","Java is an object-oriented programming language. Inheritance allows a class to reuse behavior."],
       ["Math.txt","Algebra studies symbols. Matrices represent rectangular arrays."]
@@ -189,6 +200,7 @@ function syntheticPdf() {
     assert.ok(cacheUrls.some(url=>url.endsWith("/review.mjs")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/notebook.mjs")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/focus-ui.mjs")));
+    assert.ok(cacheUrls.some(url=>url.endsWith("/integrity.mjs")));
     await page.evaluate(async()=>{const r=await fetch("./api/test"); if(!r.ok) throw Error("Synthetic API fixture failed");});
     // Remove the actual origin as well as emulating a network outage.
     // This excludes any HTTP-cache or network fallback from the test.

@@ -1,3 +1,4 @@
+import {missCount} from "./integrity.mjs";
 // Deterministic adaptive intervals for a self-rated study session.
 const DAY = 86400000;
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
@@ -14,7 +15,7 @@ export function scheduleReview(previous = {}, rating, now = Date.now()) {
 }
 export function cardPriority(card, doc, now = Date.now()) {
   const state = doc.due?.[card.question];
-  const missed = count(doc.misses?.[card.term]);
+  const missed = missCount(doc.misses,card.term);
   const lapses = count(state?.lapses);
   return {card, due:!(state?.next > now), weak:missed + lapses,
     next:count(state?.next), state};
