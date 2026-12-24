@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KAI Vision · Study desk</title>
+    <link rel="icon" href="kai.png" />
+    <link rel="stylesheet" href="desk.css?v=2" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a href="./" class="brand"
+          ><img alt="" src="kai.png" />KAI <em>Vision</em></a
+        >
+        <nav aria-label="Study tools"></nav>
+        <button id="theme" aria-label="Toggle theme" title="Toggle theme">
+          ◐
+        </button>
+        <button id="upload" class="primary">＋ Import notes</button>
+        <input hidden id="file" type="file" accept=".pdf,.txt" />
+      </div>
+    </header>
+    <div role="status" id="status"></div>
+    <main></main>
+    <footer>Saved in this browser &nbsp; / &nbsp; PDF & TXT supported</footer>
+    <script type="module" src="./app.mjs?v=2"></script>
+  </body>
+</html>
