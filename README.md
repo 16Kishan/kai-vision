@@ -1,4 +1,4 @@
-# ✦ KAI Vision
+# KAI Vision
 
 A browser-based study desk for turning lecture notes into cited passages, practice quizzes and scheduled reviews. No account, paid API, analytics or build step.
 

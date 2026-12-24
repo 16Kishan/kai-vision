@@ -95,17 +95,37 @@ function show(name) {
   if (tab === "Overview") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
       hits = d.history.reduce((a, h) => a + h.score, 0);
-    main.innerHTML +=
-      "<article class=hero><h1>Ready for revision?</h1>" +
-      due.length +
-      " cards due &nbsp; · &nbsp; " +
-      d.history.length +
-      " quizzes completed &nbsp; · &nbsp; " +
-      (tries
-        ? Math.round((hits / tries) * 100) + "% accuracy"
-        : "No scores yet") +
-      "<p></p></article><div class=grid><article><h2>Key passages</h2></article><aside></aside></div><article id=progress><h2>Revision history</h2></article>";
-    button("Start quiz →", () => show("Quiz"), "primary", $(".hero"));
+    main.innerHTML = `<article class="hero">
+      <canvas aria-hidden="true"></canvas>
+      <small>${esc(d.subject)} &nbsp; / &nbsp; ${d.pages.length} pages</small>
+      <h1>${esc(d.name)}</h1>
+      <div class="stats"><span>${due.length} cards due</span><span>${d.history.length} ${d.history.length === 1 ? "quiz" : "quizzes"} completed</span><span>${tries ? Math.round((hits / tries) * 100) + "% accuracy" : "No scores yet"}</span></div>
+      <div class="actions"></div></article>
+      <div class="tools"></div>
+      <div class=grid><article><h2>Key passages</h2></article><aside></aside></div><article id=progress><h2>Revision history</h2></article>`;
+    button("Start quiz  →", () => show("Quiz"), "primary", $(".actions"));
+    button("Read notes", () => reader(1), "", $(".actions"));
+    for (const [title, desc, path] of [
+      [
+        "Ask notes",
+        "Find answers with page references",
+        "M4 4h16v13H9l-5 4z M8 9h8M8 13h5",
+      ],
+      [
+        "Flashcards",
+        "Review terms at your own pace",
+        "M3 7l14 -4 3 13 -14 4z M8 11l6 -1.7 M9 14l4 -1",
+      ],
+      [
+        "Library",
+        "Browse and organise your notes",
+        "M3 4h4v16H3z M10 4v16 M13 5l4 -1 4 15 -4 1z",
+      ],
+    ]) {
+      const tile = button("", () => show(title), "tool", $(".tools"));
+      tile.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg><strong>${title}</strong><span>${desc}</span>`;
+    }
+    drawSculpture();
     const top = [...rows].sort((a, b) => b.weight - a.weight).slice(0, 5);
     top.forEach((r) => cite(r, $(".grid article")));
     source(top[0]?.page || 1);
@@ -352,5 +372,53 @@ $("#theme").onclick = () =>
   (localStorage.theme = document.body.classList.toggle("dark")
     ? "dark"
     : "light");
-document.body.classList.toggle("dark", localStorage.theme === "dark");
+document.body.classList.toggle("dark", localStorage.theme !== "light");
 openDoc(docs[0]);
+
+function reader(page) {
+  main.innerHTML =
+    "<article><small>Page " +
+    page +
+    " / " +
+    d.pages.length +
+    "</small><h2>" +
+    esc(d.name) +
+    "</h2><p>" +
+    esc(d.pages[page - 1] || "No selectable text on this page.") +
+    "</p></article>";
+  const panel = $("article");
+  if (page > 1) button("← Previous", () => reader(page - 1), "", panel);
+  if (page < d.pages.length)
+    button("Next page →", () => reader(page + 1), "primary", panel);
+  button("Close reader", () => show("Overview"), "", panel);
+  window.scrollTo(0, 0);
+}
+
+function drawSculpture() {
+  const canvas = $(".hero canvas");
+  if (!canvas) return;
+  const w = (canvas.width = canvas.clientWidth * 2),
+    h = (canvas.height = canvas.clientHeight * 2);
+  const ctx = canvas.getContext("2d"),
+    s = Math.min(w / 4.65, h / 3.4);
+  ctx.translate(w * 0.49, h * 0.52);
+  ctx.rotate(-0.42);
+  ctx.scale(s, s);
+  const { sin, cos, PI } = Math;
+  for (let i = 0; i < 154; i++) {
+    const t = (i * 2 * PI) / 154;
+    ctx.beginPath();
+    for (let j = 0; j <= 126; j++) {
+      const u = (j * 2 * PI) / 126,
+        r = 1.17 + 0.63 * cos(u) + 0.13 * sin(3 * t);
+      const x = r * cos(t),
+        y = 0.49 * r * sin(t) + 0.57 * sin(u) + 0.39 * sin(2 * t + 0.6);
+      ctx[j ? "lineTo" : "moveTo"](x, y);
+    }
+    ctx.strokeStyle =
+      "rgba(246,213,164," + (0.22 + 0.58 * (0.5 + 0.5 * sin(t * 3))) + ")";
+    ctx.lineWidth = 1.35 / s;
+    ctx.stroke();
+  }
+}
+window.addEventListener("resize", drawSculpture);
