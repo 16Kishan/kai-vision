@@ -519,3 +519,5 @@ nav {
 .revision-row button {white-space:nowrap}
 @media(max-width:1050px){.tools{grid-template-columns:repeat(2,minmax(0,1fr))}.actions{flex-wrap:wrap}.bar{gap:9px} nav{min-width:0;flex:1}}
 @media(max-width:720px){.planner-head{align-items:flex-start;flex-direction:column}.planner-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.planner-stats article{padding:14px;margin-bottom:0}.planner-grid{grid-template-columns:1fr;gap:0;margin-top:15px}.revision-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.revision-title{grid-column:1/-1}.revision-row button{grid-column:1/-1}.revision-chart{gap:4px}.revision-day span{font-size:10px}.tools{grid-template-columns:1fr}.bar nav{flex:0 0 100%;justify-content:flex-start;gap:14px;overflow-x:auto}.bar nav button{flex:0 0 auto;padding:0 3px}}
+
+.revision-track {align-self:stretch;height:100%;min-height:0}
