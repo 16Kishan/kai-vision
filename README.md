@@ -18,10 +18,16 @@ Try **Ask notes** → “What is deadlock?” → **p. 2**. Check the original p
 
 ## Storage and limits
 
-Extracted text and scores live in localStorage on the same browser profile and origin. Clearing site data removes them. Avoid confidential files on shared devices. Keep backups. The importer accepts up to 20 MB and 200 PDF pages, subject to browser storage. No OCR, cloud sync or account system.
+Extracted text and scores live in localStorage on the same browser profile and origin. Clearing site data removes them. Avoid confidential files on shared devices. Keep backups. The importer accepts up to 20 MB and 200 PDF pages, subject to browser storage. Profile supports JSON backup and restore. Cloud features are disabled by default.
 
 ## Tests and publishing
 
 Run `node --test engine.test.mjs` with Node 22+. For GitHub Pages, put these files at the root of a public repository. Select Settings → Pages → Deploy from a branch → main → / (root). Keep personal notes outside the repository.
 
 Bundled PDF.js modules are distributed under Apache 2.0. See PDFJS-LICENSE.
+
+## Optional manual cloud backups
+
+Use a dedicated Supabase project. Apply schema.sql once, enable Google in Authentication and allow the exact HTTPS desk.html redirect. Configure the Google web client with the Supabase callback and keep its client secret in the provider settings only. Set projectURL and publishableKey in cloud.mjs. Never commit a privileged key. The browser SDK bundle uses @supabase/supabase-js 2.121.0.
+
+Before enabling for users, verify that anonymous reads fail and two test users cannot read or modify one another's backup. A manual upload replaces one snapshot per user, with a revision check to catch stale writes. Device data persists after sign-out. Use separate browser profiles on shared machines.

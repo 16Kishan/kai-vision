@@ -451,5 +451,39 @@ progress {
   width: 16px;
   height: 16px;
   background: var(--sub);
-  clip-path: polygon(15% 78%, 73% 20%, 23% 20%, 23% 10%, 90% 10%, 90% 77%, 80% 77%, 80% 27%, 22% 85%);
+  clip-path: polygon(
+    15% 78%,
+    73% 20%,
+    23% 20%,
+    23% 10%,
+    90% 10%,
+    90% 77%,
+    80% 77%,
+    80% 27%,
+    22% 85%
+  );
+}
+nav {
+  overflow-x: auto;
+}
+@media (max-width: 1100px) {
+  nav button {
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 760px) {
+  nav {
+    gap: 9px;
+  }
+  nav button {
+    padding: 0;
+    font-size: 12px;
+  }
+}
+#files,
+#cloud {
+  overflow-wrap: anywhere;
+}
+#notice {
+  color: var(--tone);
 }

@@ -1,3 +1,4 @@
+import { profile } from "./profile.mjs";
 import { index, search, deck } from "./engine.mjs";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -40,7 +41,14 @@ function openDoc(doc) {
   cards = deck(rows);
   show("Overview");
 }
-const tabs = ["Overview", "Ask notes", "Quiz", "Flashcards", "Library"];
+const tabs = [
+  "Overview",
+  "Ask notes",
+  "Quiz",
+  "Flashcards",
+  "Library",
+  "Profile",
+];
 function button(label, fn, cls = "", parent = main) {
   const el = document.createElement("button");
   el.textContent = label;
@@ -91,6 +99,7 @@ function show(name) {
     " PAGES</small><h2>" +
     esc(d.name) +
     "</h2>";
+  if (tab === "Profile") return profile(main, docs, button);
   const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
   if (tab === "Overview") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
