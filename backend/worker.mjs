@@ -67,7 +67,7 @@ export default {
       !env.BETTER_AUTH_SECRET ||
       url.origin !== env.BETTER_AUTH_URL
     )
-      return json(null, 503);
+      return json({configured:false}, 503);
     const auth = betterAuth({
       baseURL: env.BETTER_AUTH_URL,
       secret: env.BETTER_AUTH_SECRET,

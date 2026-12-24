@@ -1,6 +1,9 @@
 {
   "name": "kai-vision",
   "main": "worker.mjs",
+  "vars": {
+    "BETTER_AUTH_URL": "https://kai-vision.kishan0011sharma.workers.dev",
+  },
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
@@ -13,7 +16,7 @@
     {
       "binding": "DB",
       "database_name": "kai-vision-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d09282df-466d-44d0-aac0-3e36130ba280",
     },
   ],
 }

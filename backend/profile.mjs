@@ -62,7 +62,7 @@ export function profile(main, docs, button) {
       if (!f) return;
       if (f.size > 16000000) throw Error();
       restore(JSON.parse(await f.text()));
-    } catch {
+    } catch (err) {
       notice.textContent =
         "Restore failed. Check your backup format and available browser storage.";
     } finally {
@@ -74,7 +74,11 @@ export function profile(main, docs, button) {
       notice.textContent = "Connecting…";
       await fn();
       notice.textContent = "";
-    } catch {
+    } catch (err) {
+      if (err.message === "setup") {
+        notice.textContent = "";
+        return;
+      }
       notice.textContent =
         "Cloud action failed. Reopen Profile to refresh before retrying.";
     }
@@ -88,6 +92,11 @@ export function profile(main, docs, button) {
       body: JSON.stringify(body),
       cache: "no-store",
     });
+    if (response.status === 503) {
+      cloud.textContent =
+        "Cloud sign-in is being configured. You can still export or restore a local backup.";
+      return Promise.reject(new Error("setup"));
+    }
     if (!response.ok) throw Error();
     return response.json();
   }
