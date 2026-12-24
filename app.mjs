@@ -1,5 +1,5 @@
 import { profile } from "./profile.mjs";
-import { index, search, deck, summarize, quizQuestions } from "./engine.mjs";
+import { index, search, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 import { studyPlan } from "./planner.mjs";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -90,9 +90,14 @@ function show(name) {
   tab = name;
   status.textContent = "";
   $("nav").replaceChildren();
-  tabs.forEach((t) =>
-    button(t, () => show(t), t === tab ? "active" : "", $("nav")),
-  );
+  tabs.forEach((t) => {
+    const navButton = button(t, () => show(t), t === tab ? "active" : "", $("nav"));
+    if (t === tab) navButton.setAttribute("aria-current", "page");
+  });
+  const active = $("nav .active");
+  if (active && $("nav").scrollWidth > $("nav").clientWidth) {
+    $("nav").scrollLeft = Math.max(0, active.offsetLeft - $("nav").offsetLeft - 12);
+  }
   main.innerHTML =
     "<small>" +
     esc(d.subject) +
@@ -103,6 +108,7 @@ function show(name) {
     "</h2>";
   if (tab === "Profile") return profile(main, docs, button);
   if (tab === "Planner") return renderPlanner();
+  if (tab === "Library") return renderLibrary();
   const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
   if (tab === "Overview") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
@@ -174,41 +180,6 @@ function show(name) {
         '" value="' +
         h.score +
         '"></progress>';
-  }
-  if (tab === "Library") {
-    docs.forEach((doc) => {
-      let el = document.createElement("article");
-      main.append(el);
-      el.innerHTML =
-        "<small>" + esc(doc.subject) + "</small><h2>" + esc(doc.name) + "</h2>";
-      button("Open", () => openDoc(doc), "primary", el);
-      button(
-        "Edit subject",
-        () => {
-          let s = prompt("Semester / subject", doc.subject);
-          if (s?.trim()) {
-            doc.subject = s;
-            show(tab);
-            save();
-          }
-        },
-        "",
-        el,
-      );
-      button(
-        "Remove",
-        () => {
-          if (confirm("Remove this document and its progress?")) {
-            docs = docs.filter((x) => x !== doc);
-            if (!docs.length) docs = [structuredClone(seed)];
-            openDoc(docs[0]);
-            save();
-          }
-        },
-        "",
-        el,
-      );
-    });
   }
   if (tab === "Ask notes") {
     main.innerHTML +=
@@ -522,3 +493,104 @@ function renderPlanner() {
 }
 
 if (location.hash === '#planner') show('Planner');
+
+const libraryState = {query:"", subject:"", sort:"recent"};
+function renderLibrary() {
+  const view = libraryView(docs, libraryState);
+  if (libraryState.subject && !view.subjects.some(s => s.toLocaleLowerCase() === libraryState.subject.toLocaleLowerCase())) libraryState.subject = "";
+  main.innerHTML = `<section class="library-heading">
+    <div><h2>Your library</h2><p class="muted">Organise your notes and return to any study session.</p></div>
+    <button class="primary" id="library-import">＋ Import notes</button>
+  </section>
+  <section class="library-stats" aria-label="Library totals">
+    <div><strong>${docs.length}</strong><span>Documents</span></div>
+    <div><strong>${view.subjects.length}</strong><span>Subjects</span></div>
+    <div><strong>${view.pages}</strong><span>Pages</span></div>
+  </section>
+  <section class="library-toolbar" aria-label="Filter documents">
+    <label class="search-field"><span>Search library</span><input id="library-query" type="search" placeholder="Search titles or subjects"></label>
+    <label><span>Subject</span><select id="library-subject"><option value="">All subjects</option></select></label>
+    <label><span>Sort by</span><select id="library-sort"><option value="recent">Recently imported</option><option value="title">Title A–Z</option><option value="pages">Most pages</option></select></label>
+  </section>
+  <div class="library-results-head"><span class="muted" id="library-count" role="status"></span><button id="library-reset" class="ref">Clear filters</button></div>
+  <section id="library-results" aria-label="Documents"></section>`;
+  const query = $("#library-query"), subject = $("#library-subject"), sort = $("#library-sort");
+  for (const value of view.subjects) subject.add(new Option(value, value));
+  query.value = libraryState.query;
+  subject.value = libraryState.subject;
+  sort.value = libraryState.sort;
+  function renderResults() {
+    const list = libraryView(docs, libraryState).items;
+    $("#library-count").textContent = list.length + " of " + docs.length + " documents";
+    $("#library-reset").hidden = !libraryState.query && !libraryState.subject && libraryState.sort === "recent";
+    const target = $("#library-results");
+    target.replaceChildren();
+    if (!list.length) {
+      const empty = document.createElement("article");
+      empty.className = "library-empty";
+      empty.innerHTML = "<h3>No matching notes</h3><p class=muted>Try another title or clear your filters.</p>";
+      button("Clear filters", reset, "primary", empty);
+      target.append(empty);
+      return;
+    }
+    for (const {doc} of list) {
+      const card = document.createElement("article");
+      card.className = "library-card";
+      const tries = (doc.history ?? []).length;
+      card.innerHTML = `<div class="library-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6"/></svg></div>
+      <div class="library-info"><small>${esc(doc.subject)}</small><h3>${esc(doc.name)}</h3><p class="muted">${doc.pages.length} ${doc.pages.length===1?"page":"pages"} · ${tries} ${tries===1?"quiz":"quizzes"} completed</p></div>
+      <div class="library-card-actions"></div>`;
+      const actions = card.querySelector(".library-card-actions");
+      button("Open notes →", () => openDoc(doc), "primary", actions);
+      button("Edit details", () => editLibraryDoc(doc), "", actions);
+      button("Remove", () => {
+        if (!confirm("Remove this document and its progress?")) return;
+        docs = docs.filter(x => x !== doc);
+        if (!docs.length) docs=[structuredClone(seed)];
+        if (d === doc) openDoc(docs[0], "Library");
+        else renderLibrary();
+        save();
+      }, "library-remove", actions);
+      target.append(card);
+    }
+  }
+  function reset() {
+    Object.assign(libraryState,{query:"",subject:"",sort:"recent"});
+    query.value = ""; subject.value = ""; sort.value = "recent";
+    renderResults();
+    query.focus();
+  }
+  query.addEventListener("input",()=>{libraryState.query=query.value;renderResults()});
+  subject.addEventListener("change",()=>{libraryState.subject=subject.value;renderResults()});
+  sort.addEventListener("change",()=>{libraryState.sort=sort.value;renderResults()});
+  $("#library-reset").onclick=reset;
+  $("#library-import").onclick=()=>$("#file").click();
+  renderResults();
+}
+function editLibraryDoc(doc) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "edit-library-dialog";
+  dialog.setAttribute("aria-labelledby", "edit-note-heading");
+  dialog.innerHTML = `<form><h2 id="edit-note-heading">Edit note details</h2>
+    <label>Title<input required maxlength="250" name="title"></label>
+    <label>Subject<input required maxlength="120" name="subject"></label>
+    <div class="dialog-actions"><button type="button" id="edit-cancel">Cancel</button><button class="primary" type="submit">Save details</button></div></form>`;
+  main.append(dialog);
+  const form = dialog.querySelector("form");
+  form.elements.title.value=doc.name;
+  form.elements.subject.value=doc.subject;
+  dialog.querySelector("#edit-cancel").onclick=()=>dialog.close();
+  form.onsubmit = e => {
+    e.preventDefault();
+    const title=form.elements.title.value.trim(), subject=form.elements.subject.value.trim();
+    if (!title || !subject) return;
+    doc.name=title; doc.subject=subject;
+    dialog.close();
+    save();
+    renderLibrary();
+  };
+  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  dialog.showModal();
+}
+
+if (location.hash === '#library') show('Library');

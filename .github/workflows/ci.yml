@@ -28,3 +28,17 @@ jobs:
       - name: Assemble Worker assets
         working-directory: backend
         run: node build.mjs
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install browser test runner
+        run: npm install --prefix "$RUNNER_TEMP/kai-browser" --no-save --package-lock=false playwright@1.62.1
+      - name: Install Chromium
+        run: '"$RUNNER_TEMP/kai-browser/node_modules/.bin/playwright" install --with-deps chromium'
+      - name: Exercise library and responsive layout
+        run: NODE_PATH="$RUNNER_TEMP/kai-browser/node_modules" node tests/browser-smoke.cjs

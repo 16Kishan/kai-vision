@@ -93,3 +93,19 @@ export function quizQuestions(cards, misses = {}, mode = 'mixed', limit = 10, ra
       answer, options: shuffle([answer, ...distractors])};
   }).filter(q => q.options.length >= 2);
 }
+
+
+// Metadata-only filtering keeps the library quick, even for large PDFs.
+// Results retain their original document references; no stored records are mutated.
+export function libraryView(docs, {query = "", subject = "", sort = "recent"} = {}) {
+  const normalize = value => String(value ?? "").normalize("NFKC").trim().toLocaleLowerCase();
+  const terms = normalize(query).split(/\s+/).filter(Boolean);
+  const subjects = [...new Map(docs.map(doc => [normalize(doc.subject), doc.subject])).values()]
+    .filter(Boolean).sort((a,b) => a.localeCompare(b));
+  const items = docs.map((doc, position) => ({doc, position}))
+    .filter(({doc}) => (!subject || normalize(doc.subject) === normalize(subject)) &&
+      terms.every(term => normalize(doc.name + " " + doc.subject).includes(term)));
+  if (sort === "title") items.sort((a,b) => a.doc.name.localeCompare(b.doc.name) || a.position-b.position);
+  if (sort === "pages") items.sort((a,b) => b.doc.pages.length-a.doc.pages.length || a.position-b.position);
+  return {subjects, items, pages:docs.reduce((sum,doc)=>sum+doc.pages.length,0)};
+}

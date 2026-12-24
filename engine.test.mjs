@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { index, search, deck, summarize, quizQuestions } from "./engine.mjs";
+import { index, search, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 
 const rows = index(["Paging is a memory management technique.", "Deadlock is an indefinite wait for resources."]);
 test("page numbers survive extraction", () => assert.equal(search(rows,"What is deadlock?")[0].page,2));
@@ -37,4 +37,27 @@ test("weak quiz prioritizes previously missed terms", () => {
 });
 test("quiz handles insufficient notes", () => {
   assert.deepEqual(quizQuestions(deck(rows).slice(0,1)),[]);
+});
+
+const library = [
+ {name:"Java OOP",subject:"CSE",pages:["a","b"]},
+ {name:"Data Structures",subject:"cse",pages:["a"]},
+ {name:"Linear Algebra",subject:"Math",pages:["a","b","c"]},
+];
+test("library terms are case insensitive and combine title and subject", () => {
+ const view = libraryView(library,{query:"java CSE",subject:"cse"});
+ assert.equal(view.items.length,1);
+ assert.equal(view.items[0].doc,library[0]);
+ assert.equal(view.subjects.length,2);
+ assert.equal(view.pages,6);
+});
+test("library sort preserves source order and references", () => {
+ assert.deepEqual(libraryView(library,{sort:"pages"}).items.map(x=>x.position),[2,0,1]);
+ assert.deepEqual(libraryView(library,{sort:"title"}).items.map(x=>x.position),[1,0,2]);
+ assert.equal(library[0].name,"Java OOP");
+});
+test("library returns empty results and filters by exact subject", () => {
+ assert.equal(libraryView(library,{query:"unknown"}).items.length,0);
+ assert.equal(libraryView(library,{subject:"math"}).items[0].position,2);
+ assert.equal(libraryView([]).pages,0);
 });

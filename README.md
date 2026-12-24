@@ -21,7 +21,7 @@ The project combines browser-side text processing with a serverless backend, foc
 
 | Feature | Description |
 | --- | --- |
-| Document library | Import selectable-text PDFs and TXT files, organise subjects and read extracted pages. |
+| Document library | Import selectable-text PDFs and TXT files, search by titles or subjects, sort, edit note details and read extracted pages. |
 | Cited search | Rank matching excerpts by term relevance, rarity and phrase overlap; show best match and related passages. |
 | Study summary | Select diverse, important excerpts with original page citations and copy the summary. |
 | Local AI | Optional browser LanguageModel explanations when supported; always verify against the excerpts. |
@@ -83,7 +83,9 @@ node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs ../planner.tes
 node build.mjs
 ```
 
-The tests cover calendar-based revision planning, performance aggregation, citation page numbers, unknown queries, flashcard generation, backup validation, OAuth state and replay protection, cross-user access isolation, authenticated backup/restore, revision conflicts and sign-out. Tests use synthetic data and temporary D1, never the production database.
+The browser CI job checks synthetic note import, editing, sorting, filtering, reload persistence, and horizontal overflow across six viewport widths.
+
+The tests cover library filtering and sorting, calendar-based revision planning, performance aggregation, citation page numbers, unknown queries, flashcard generation, backup validation, OAuth state and replay protection, cross-user access isolation, authenticated backup/restore, revision conflicts and sign-out. Tests use synthetic data and temporary D1, never the production database.
 
 ## Privacy and limitations
 
