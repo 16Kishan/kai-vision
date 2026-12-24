@@ -47,13 +47,14 @@ function syntheticPdf() {
 
 (async () => {
   await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
+  const base = "http://127.0.0.1:" + server.address().port + prefix;
   let browser;
   try {
     browser = await chromium.launch();
     const page = await browser.newPage({viewport:{width:390,height:844}});
     const errors = [];
     page.on("pageerror",err=>errors.push(err.message));
-    await page.goto("http://127.0.0.1:"+server.address().port+prefix+"desk.html#library");
+    await page.goto(base+"desk.html#library");
     await page.getByRole("heading",{name:"Your library"}).waitFor();
     for (const [name,text] of [
       ["Java.txt","Java is an object-oriented programming language. Inheritance allows a class to reuse behavior."],
@@ -105,12 +106,17 @@ function syntheticPdf() {
     assert.ok(cacheUrls.some(url=>url.endsWith("/pdf.worker.min.mjs")));
     assert.ok(cacheUrls.some(url=>url.endsWith("/desk.html")));
     await page.evaluate(async()=>{const r=await fetch("./api/test"); if(!r.ok) throw Error("Synthetic API fixture failed");});
+    // Remove the actual origin as well as emulating a network outage.
+    // This excludes any HTTP-cache or network fallback from the test.
+    await new Promise(resolve => {server.close(resolve);server.closeAllConnections();});
     await page.context().setOffline(true);
     await page.reload();
     await page.getByRole("heading",{name:"Java OOP"}).waitFor();
     assert.equal(await page.locator(".library-card").count(),3);
-    console.log("Offline reload: " + await page.locator("#pwa-status").innerText());
-    await page.getByText("Offline · Local study available",{exact:true}).waitFor();
+    // Chromium network emulation may leave navigator.onLine true after a
+    // service-worker navigation. Either ready label is valid; a real failed
+    // network request below is the independent offline check.
+    await page.waitForFunction(()=>["Offline ready","Offline · Local study available"].includes(document.querySelector("#pwa-status").textContent));
     assert.equal(await page.evaluate(async()=>{try{await fetch("./api/test");return false;}catch{return true;}}),true);
     await page.locator("#file").setInputFiles({name:"Offline.txt",mimeType:"text/plain",buffer:Buffer.from("Offline study is available without networking. Revision is the practice of recalling learned information.")});
     await page.getByRole("heading",{name:"Offline.txt",exact:true}).waitFor();
@@ -126,7 +132,7 @@ function syntheticPdf() {
     await page.getByText(/Paging is a memory management technique/).first().waitFor();
     const urlsAfter = await page.evaluate(async()=> (await Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>r.url)))).flat());
     assert.ok(!urlsAfter.some(url=>url.includes("/api/") || url.includes("Offline.txt") || url.includes("Offline.pdf")));
-    await page.goto("http://127.0.0.1:"+server.address().port+prefix);
+    await page.goto(base);
     await page.getByRole("heading",{name:"Study with clarity."}).waitFor();
     assert.deepEqual(errors,[]);
     console.log("PASS manifest, offline reload, offline import and practice, private API bypass, and offline landing page");
