@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { index, search, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
+import { index, search, searchLibrary, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 
 const rows = index(["Paging is a memory management technique.", "Deadlock is an indefinite wait for resources."]);
 test("page numbers survive extraction", () => assert.equal(search(rows,"What is deadlock?")[0].page,2));
@@ -60,4 +60,17 @@ test("library returns empty results and filters by exact subject", () => {
  assert.equal(libraryView(library,{query:"unknown"}).items.length,0);
  assert.equal(libraryView(library,{subject:"math"}).items[0].position,2);
  assert.equal(libraryView([]).pages,0);
+});
+
+
+test("library search ranks across documents and preserves exact document and page identity", () => {
+  const a = {name:"Same title", pages:["A short unrelated passage.", "Paging is a memory management technique."]};
+  const b = {name:"Same title", pages:["Memory management uses paging in operating systems."]};
+  const result = searchLibrary([a,b],"paging memory management");
+  assert.equal(result.length,2);
+  assert.ok(result.some(r => r.doc === a && r.page === 2 && r.text === a.pages[1]));
+  assert.ok(result.some(r => r.doc === b && r.page === 1 && r.text === b.pages[0]));
+  assert.equal(searchLibrary([a],"paging").length,1);
+  assert.deepEqual(searchLibrary([a,b],"unmatched topic"),[]);
+  assert.deepEqual(searchLibrary([],"paging"),[]);
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 — Library-wide cited search
+
+- Search all locally available documents or just the current document.
+- Rank exact excerpts across the selected corpus, with document names and page references.
+- Open source pages directly in the notebook; no new cloud requests or paid APIs.
+
+
 ## 1.2.0 — Cloud library sync
 
 - Explicit opt-in automatic uploads of saved notes, annotations, bookmarks and study progress to the signed-in account.
