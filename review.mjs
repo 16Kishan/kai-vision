@@ -1,4 +1,5 @@
 import {missCount} from "./integrity.mjs";
+import {reviewDayKey,REVIEW_DAYS_LIMIT,REVIEW_DAY_COUNT_LIMIT} from "./backup.mjs";
 // Deterministic adaptive intervals for a self-rated study session.
 const DAY = 86400000;
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
@@ -43,4 +44,16 @@ export function reviewStats(cards, doc, now=Date.now()) {
     if(ratings.includes(state?.lastRating))result.lastRatings[state.lastRating]++;
   }
   return result;
+}
+
+
+// Store daily counts, not a list of timestamped prompts or source text.
+// Retain the latest 366 recorded dates; do not backfill older review state.
+export function recordReviewDay(log={},rating,now=Date.now()) {
+  const index=ratings.indexOf(rating);
+  if(index<0)throw Error("Unknown review rating");
+  const key=reviewDayKey(now);
+  const next=[...(log[key]??[0,0,0,0])];
+  next[index]=Math.min(REVIEW_DAY_COUNT_LIMIT,count(next[index])+1);
+  return Object.fromEntries(Object.entries({...log,[key]:next}).sort(([a],[b])=>a.localeCompare(b)).slice(-REVIEW_DAYS_LIMIT));
 }

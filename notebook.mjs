@@ -51,6 +51,12 @@ export function revisionReport(plan,activity,now=new Date(),performance=null) {
     "Longest streak: "+performance.longest,"Questions answered: "+performance.answered,
     "", "SUBJECT PERFORMANCE",
     ...performance.subjects.map(s=>clean(s.name)+" | "+s.attempts+" attempts | accuracy: "+accuracy(s.accuracy)+" | "+s.due+" cards due"),
-    "Practice streaks use saved answered questions only; flashcards are excluded.");
+    "Practice streaks use saved answered questions only.",
+    "", "LAST 30 DAYS — FLASHCARD ACTIVITY",
+    "Flashcard ratings: "+performance.flashcards.reviews,
+    "Active flashcard days: "+performance.flashcards.activeDays+"/30",
+    "All recorded study days: "+performance.combined.activeDays+"/30",
+    "All recorded study current streak: "+performance.combined.streak,
+    "Flashcard daily history starts with the logging update; prior activity is not reconstructed.");
   return lines.join("\n")+"\n";
 }

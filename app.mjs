@@ -2,7 +2,7 @@ import { profile } from "./profile.mjs";
 import { index, searchLibrary, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 import { studyPlan, performanceDashboard } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
-import { ratings, scheduleReview, reviewQueue, reviewStats } from "./review.mjs";
+import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } from "./review.mjs";
 import { loadLibrary, recordMiss } from "./integrity.mjs";
 import { createLocalOCR, imageCanvas, pdfCanvas, cleanText, isImage, MAX_SCAN_PAGES } from "./ocr.mjs";
 import { focusDashboard } from "./focus-ui.mjs";
@@ -605,13 +605,12 @@ function renderPlanner() {
       </article>
     </div>
     <section class="performance-grid" aria-label="Practice dashboard">
-      <article class="consistency-panel"><h3>Practice consistency</h3><p class="muted">Last 30 days · completed quizzes and exams with at least one answer.</p>
-        <div class="consistency-metrics">${[[performance.activeDays+"/30","Active days"],[performance.streak,"Current streak"],[performance.longest,"Longest streak"],[performance.answered,"Questions answered"]].map(([value,label])=>`<div><strong>${value}</strong><span>${label}</span></div>`).join("")}</div>
-        <div class="consistency-calendar" role="list" aria-label="Daily practice activity">${performance.days.map((day,i)=>`<div role="listitem" class="consistency-day ${day.answered?"practiced":""} ${i===29?"current":""}" aria-label="${esc(day.date.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}: ${day.answered} answered"><small>${esc(day.date.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}</small><strong>${day.answered}</strong></div>`).join("")}</div>
-        <p class="muted">Highlighted days have saved practice. Streaks are limited to this window; flashcard-only activity is not counted.</p>
+      <article class="consistency-panel"><h3>Practice consistency</h3>
+        <label for="activity-scope">Activity</label> <select id="activity-scope"><option value="practice">Quizzes &amp; exams</option><option value="flashcards">Flashcard reviews</option><option value="combined">All recorded study</option></select>
+        <div id="consistency-details"></div>
       </article>
       <article class="subject-panel"><h3>Subject performance</h3><p class="muted">All saved quiz and exam attempts by subject. Due cards reflect your current library.</p>
-        <div id="subject-performance">${performance.subjects.length?performance.subjects.map(subject=>`<div class="subject-entry"><div class="subject-title"><strong>${esc(subject.name)}</strong><span>${subject.documents} ${subject.documents===1?"document":"documents"}</span></div><div class="subject-numbers"><span><strong>${subject.accuracy===null?"—":subject.accuracy+"%"}</strong> accuracy</span><span><strong>${subject.attempts}</strong> attempts</span><span><strong>${subject.due}</strong> due</span></div>${subject.accuracy===null?`<p class="muted">No scored practice yet.</p>`:`<progress max="100" value="${subject.accuracy}" aria-label="Practice accuracy"></progress><p class="muted">${subject.correct}/${subject.total} correct · ${subject.activeDays} active days in the last 30</p>`}</div>`).join(""):"Import notes to view subject performance."}</div>
+        <div id="subject-performance">${performance.subjects.length?performance.subjects.map(subject=>`<div class="subject-entry"><div class="subject-title"><strong>${esc(subject.name)}</strong><span>${subject.documents} ${subject.documents===1?"document":"documents"}</span></div><div class="subject-numbers"><span><strong>${subject.accuracy===null?"—":subject.accuracy+"%"}</strong> accuracy</span><span><strong>${subject.attempts}</strong> attempts</span><span><strong>${subject.due}</strong> due</span></div>${subject.accuracy===null?`<p class="muted">No scored practice yet.</p>`:`<progress max="100" value="${subject.accuracy}" aria-label="Practice accuracy"></progress><p class="muted">${subject.correct}/${subject.total} correct · ${subject.activeDays} quiz/exam days in the last 30</p>`}</div>`).join(""):"Import notes to view subject performance."}</div>
       </article>
     </section>
     <article class="recall-analytics"><h3>Flashcard analytics</h3><p class="muted">Coverage and latest self-rated recall across your library.</p><div class="exam-metrics"><div><strong>${plan.reviewedCards}/${plan.cards}</strong><span>Cards reviewed</span></div><div><strong>${plan.returningDue}</strong><span>Previously reviewed · due</span></div><div><strong>${plan.newDue}</strong><span>New cards · due</span></div><div><strong>${recallLabel}</strong><span>Good or Easy · latest ratings</span></div></div><div class="recall-distribution">${ratings.map(r=>`<div><span>${r}</span><progress aria-label="Library latest ${r} ratings" max="${Math.max(1,plan.ratedCards)}" value="${plan.lastRatings[r]}"></progress><strong>${plan.lastRatings[r]}</strong></div>`).join("")}</div><p class="muted">${plan.ratedCards} cards with a latest rating · ${plan.recallRatings} total ratings · ${plan.recallLapses} Again ratings. Self-ratings are not measured exam accuracy.</p></article>
@@ -619,6 +618,22 @@ function renderPlanner() {
       <p class="muted">Documents are listed by due-card count. Open any deck for a custom session.</p>
       <div id="revision-documents"></div>
     </article>`;
+  function renderConsistency(scope) {
+    const flash=scope==="flashcards", both=scope==="combined";
+    const summary=flash?performance.flashcards:both?performance.combined:performance;
+    const metrics=[[summary.activeDays+"/30","Active days"],[summary.streak,"Current streak"],[summary.longest,"Longest streak"]];
+    if(!flash) metrics.push([performance.answered,"Questions answered"]);
+    if(flash||both) metrics.push([performance.flashcards.reviews,"Flashcard ratings"]);
+    const active=day=>flash?day.reviews>0:both?day.answered>0||day.reviews>0:day.answered>0;
+    $("#consistency-details").innerHTML=`
+      <p class="muted">Last 30 days · ${flash?"recorded flashcard ratings":both?"answered questions and recorded flashcard ratings":"completed quizzes and exams with at least one answer"}.</p>
+      <div class="consistency-metrics">${metrics.map(([value,label])=>`<div><strong>${value}</strong><span>${label}</span></div>`).join("")}</div>
+      <div class="consistency-calendar" role="list" aria-label="Daily study activity">${performance.days.map((day,i)=>`<div role="listitem" class="consistency-day ${active(day)?"practiced":""} ${i===29?"current":""}" aria-label="${esc(day.date.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}: ${day.answered} answered, ${day.reviews} flashcard ratings"><small>${esc(day.date.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}</small><strong>${both?day.answered+"Q · "+day.reviews+"R":flash?day.reviews:day.answered}</strong></div>`).join("")}</div>
+      ${flash?`<p class="muted">${ratings.map((r,i)=>r+" "+performance.flashcards.reviewRatings[i]).join(" · ")}</p>`:""}
+      <p class="muted">${both?"Q = questions · R = flashcard ratings. ":""}Streaks are limited to this window. ${flash||both?"Flashcard history begins with the activity logging update; earlier ratings cannot be reconstructed.":"Flashcard reviews are available in the other activity views."}</p>`;
+  }
+  $("#activity-scope").onchange=e=>renderConsistency(e.currentTarget.value);
+  renderConsistency("practice");
   $("#revision-report").onclick=downloadRevisionReport;
   if (rec.mode==="returning" || rec.mode==="new") button("Start recommended review →",()=>{
     openDoc(recDoc,"Flashcards");
@@ -897,7 +912,9 @@ function renderFlashSession(session) {
     for(const rating of ratings) {
       const preview=scheduleReview(d.due[card.question],rating);
       const btn=button(rating+" · "+intervalLabel(preview),()=>{
-        d.due[card.question]=scheduleReview(d.due[card.question],rating);
+        const now=Date.now();
+        d.due[card.question]=scheduleReview(d.due[card.question],rating,now);
+        d.reviewDaily=recordReviewDay(d.reviewDaily,rating,now);
         session.counts[rating]++;
         save();
         session.position++;

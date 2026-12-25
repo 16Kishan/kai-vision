@@ -90,3 +90,16 @@ test("consistency ignores unanswered attempts, future timestamps and activity ou
  assert.equal(p.answered,5);
  assert.deepEqual(performanceDashboard([],studyPlan([],now),date).subjects,[]);
 });
+
+
+test("daily flashcard counts and combined streaks remain distinct from practice and older ratings",()=>{
+ const date=new Date(now);
+ const docs=[doc("OS",{history:[{date:date.toLocaleDateString(),timestamp:+date,score:1,total:1,answered:1}],
+   reviewDaily:{"2026-12-22":[0,0,2,0],"2026-12-23":[1,0,0,0],"2026-12-24":[0,1,0,0],"2026-11-01":[9,0,0,0]}}),
+   doc("Other",{due:{[cards[0].question]:{days:1,next:now+10000,reviews:50,lapses:4}},reviewDaily:{"2026-12-24":[0,0,0,2]}})];
+ const p=performanceDashboard(docs,studyPlan(docs,now),date);
+ assert.equal(p.answered,1);assert.equal(p.activeDays,1);
+ assert.deepEqual(p.flashcards,{reviews:6,reviewRatings:[1,1,2,2],activeDays:3,streak:3,longest:3});
+ assert.deepEqual(p.combined,{answered:1,reviews:6,activeDays:3,streak:3,longest:3});
+ assert.equal(p.days.at(-1).reviews,3);
+});

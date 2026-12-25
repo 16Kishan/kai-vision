@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {scheduleReview,reviewQueue,reviewStats} from "./review.mjs";
+import {scheduleReview,reviewQueue,reviewStats,recordReviewDay} from "./review.mjs";
 const NOW = 1690000000000, DAY = 86400000;
 const cards=[{question:"A",term:"Alpha",page:1},{question:"B",term:"Beta",page:2},{question:"C",term:"Gamma",page:3}];
 test("four ratings use bounded adaptive intervals and preserve counters",()=>{
@@ -33,4 +33,22 @@ test("recommended queues never mix returning cards with new ones or review futur
   assert.equal(stats.returningDue,1);
   assert.equal(stats.nextReview,NOW+600000);
   assert.equal(stats.weakReturningDue,0);
+});
+
+test("daily review counts are immutable, locale-independent and bucketed by rating",()=>{
+  const day=new Date(2026,11,24,23,59);
+  const initial=recordReviewDay(undefined,"Good",+day);
+  const same=recordReviewDay(initial,"Again",+day);
+  const next=recordReviewDay(same,"Easy",+day+120000);
+  assert.deepEqual(initial,{"2026-12-24":[0,0,1,0]});
+  assert.deepEqual(next,{"2026-12-24":[1,0,1,0],"2026-12-25":[0,0,0,1]});
+  assert.throws(()=>recordReviewDay(next,"unknown",+day));
+});
+test("retains at most 366 recorded days without inventing missed days",()=>{
+  let log={};
+  const start=new Date(2025,0,1,12);
+  for(let i=0;i<370;i++){const day=new Date(start);day.setDate(day.getDate()+i);log=recordReviewDay(log,"Hard",+day);}
+  assert.equal(Object.keys(log).length,366);
+  assert.equal(log["2025-01-01"],undefined);
+  assert.deepEqual(log["2025-01-05"],[0,1,0,0]);
 });

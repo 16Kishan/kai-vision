@@ -161,7 +161,7 @@ test("authenticated cloud backup and restore round trip", async (t) => {
     docs: [{ name: "Sample notes", subject: "Operating systems",
       pages: ["A process is a running program."],
       history: [{date: "2026-12-24", score: 2, total: 3}],
-      misses: {process: 1}, due: {process: {days: 1, next: 1800000000000}} }],
+      misses: {process: 1}, due: {process: {days: 1, next: 1800000000000}}, reviewDaily:{"2026-12-24":[0,1,2,0]} }],
   };
   const send = (headers, path = "/api/backup", method = "GET", revision, data, expectedOwner) => {
     const h = new Headers(headers);

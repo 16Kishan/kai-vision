@@ -2,7 +2,7 @@
   <img src="./kai.png" width="108" alt="KAI Vision logo">
 </p>
 <h1 align="center">KAI Vision</h1>
-<p align="center">A local-first study workspace for students · v1.5.0</p>
+<p align="center">A local-first study workspace for students · v1.6.0</p>
 <p align="center">
   <a href="https://kai-vision.kishan0011sharma.workers.dev/">Live demo</a> ·
   <a href="https://16kishan.github.io/kai-vision/">Local-only edition</a> ·
@@ -32,7 +32,7 @@ The project combines browser-side text processing with a serverless backend, foc
 
 ![Practice consistency calendar and subject performance dashboard](docs/screenshots/performance.jpg)
 
-*Screenshots were captured from the running application in CI. The populated dashboard uses synthetic demo data, not actual learner records.*
+*Screenshots were captured from the v1.5.0 application in CI. The populated dashboard uses synthetic demo data, not actual learner records.*
 
 ## Features
 
@@ -146,7 +146,7 @@ Set a daily answered-question goal and review seven days of activity across your
 
 ### Adaptive flashcards
 
-The Flashcards tab has three queues: due reviews, weak terms (previous quiz misses or self-rated recall lapses), and all cards. Select a session length, reveal the original answer and source page, then rate **Again**, **Hard**, **Good**, or **Easy**. The next review interval adapts to the previous interval and rating; Again reschedules after ten minutes, and intervals are capped at 90 days. Each rating is saved immediately, including if a session is ended early. The planner displays library-wide review coverage, new versus returning due cards, latest self-rating distribution and a recommended session of up to 10 cards. Due returning cards are prioritized before new material; when caught up the planner shows the next scheduled review time. Latest self-ratings are not objective exam accuracy. The planner also shows all-time subject-level quiz/exam accuracy, due cards and a 30-day calendar of completed practice with active days and streaks. Flashcard-only activity is excluded because review state retains only the latest rating, not a daily event log. Legacy dated attempts are matched against the current device locale. Older review records remain compatible.
+The Flashcards tab has three queues: due reviews, weak terms (previous quiz misses or self-rated recall lapses), and all cards. Select a session length, reveal the original answer and source page, then rate **Again**, **Hard**, **Good**, or **Easy**. The next review interval adapts to the previous interval and rating; Again reschedules after ten minutes, and intervals are capped at 90 days. Each rating is saved immediately, including if a session is ended early. The planner displays library-wide review coverage, new versus returning due cards, latest self-rating distribution and a recommended session of up to 10 cards. Due returning cards are prioritized before new material; when caught up the planner shows the next scheduled review time. Latest self-ratings are not objective exam accuracy. The planner also shows all-time subject-level quiz/exam accuracy, due cards and a 30-day calendar of completed practice with active days and streaks. Switch the calendar between completed quizzes/exams, recorded flashcard ratings and combined study activity. Daily flashcard counts are saved from v1.6.0 onward (up to 366 recorded dates per document); earlier ratings are not reconstructed. Original quiz accuracy remains separate. Legacy dated attempts are matched against the current device locale. Older review records remain compatible.
 
 ### Notebook and revision reports
 
