@@ -73,3 +73,54 @@ export function studyPlan(docs, now = Date.now()) {
     accuracy: answered ? Math.round(correct / answered * 100) : null,
     weak: [...weak.values()].sort((a,b) => b.count - a.count || a.term.localeCompare(b.term)).slice(0,5) };
 }
+
+// Derive practice consistency from saved completed quiz/exam attempts.
+// Flashcard state stores only the latest review, not a daily event history.
+export function performanceDashboard(docs, plan, now = new Date()) {
+  const days = Array.from({length:30}, (_, i) => {
+    const date = new Date(now);
+    date.setHours(0,0,0,0);
+    date.setDate(date.getDate() - (29-i));
+    return {date, label:date.toLocaleDateString(), answered:0, attempts:0};
+  });
+  const byDate = new Map(days.map(day=>[day.label,day]));
+  const groups = new Map();
+  const byId = new Map(plan.documents.map(item=>[item.id,item]));
+  for (const [id,doc] of docs.entries()) {
+    const name = doc.subject.trim() || "Uncategorised";
+    const key = name.normalize("NFKC").toLocaleLowerCase();
+    const group = groups.get(key) ?? {name,documents:0,attempts:0,correct:0,total:0,answered:0,due:0,activeDays:0,days:new Set()};
+    groups.set(key,group);
+    group.documents++;
+    group.due += byId.get(id)?.ready ?? 0;
+    for (const h of doc.history ?? []) {
+      const answered = Number.isSafeInteger(h.answered) && h.answered >= 0 && h.answered <= h.total ? h.answered : h.total;
+      group.attempts++;
+      group.correct += h.score;
+      group.total += h.total;
+      group.answered += answered;
+      if (!answered || (Number.isFinite(h.timestamp) && h.timestamp > +now)) continue;
+      const date = Number.isFinite(h.timestamp) ? new Date(h.timestamp).toLocaleDateString() : h.date;
+      const day = byDate.get(date);
+      if (!day) continue;
+      day.answered += answered;
+      day.attempts++;
+      group.days.add(date);
+    }
+  }
+  const subjects = [...groups.values()].map(({days,...group})=>({...group,activeDays:days.size,
+    accuracy:group.total ? Math.round(group.correct/group.total*100) : null}))
+    .sort((a,b)=>b.due-a.due || a.name.localeCompare(b.name));
+  let run=0,longest=0;
+  for (const day of days) {
+    run = day.answered ? run+1 : 0;
+    longest=Math.max(longest,run);
+  }
+  // If today is still inactive, yesterday's streak is still current.
+  let last=days.length-1;
+  if (!days[last].answered) last--;
+  let streak=0;
+  while(last>=0 && days[last].answered) { streak++; last--; }
+  return {days,subjects,activeDays:days.filter(day=>day.answered>0).length,
+    answered:days.reduce((sum,day)=>sum+day.answered,0),streak,longest};
+}

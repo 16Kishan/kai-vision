@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { studyPlan } from "./planner.mjs";
+import { studyPlan, performanceDashboard } from "./planner.mjs";
 import { deck,index } from "./engine.mjs";
 
 const now = new Date(2026,11,24,12).getTime();
@@ -64,4 +64,29 @@ test("caught-up recommendation points to earliest review without scheduling new 
   assert.deepEqual(p.recommendation,{mode:"wait",id:0,next:first});
   assert.equal(p.ratedCards,0);
   assert.equal(JSON.stringify(a),before);
+});
+
+test("subject performance aggregates weighted accuracy and counts each practice date once",()=>{
+ const date=new Date(now);
+ const yesterday=new Date(date);yesterday.setDate(yesterday.getDate()-1);
+ const docs=[doc("A",{subject:" OS ",history:[{date:date.toLocaleDateString(),timestamp:+date,score:2,total:4,answered:3},{date:date.toLocaleDateString(),score:1,total:1}]}),
+  doc("B",{subject:"os",history:[{date:yesterday.toLocaleDateString(),timestamp:+yesterday,score:6,total:6,answered:6}]}),
+  doc("C",{subject:"Networks"})];
+ const p=performanceDashboard(docs,studyPlan(docs,now),date);
+ const os=p.subjects.find(s=>s.name==="OS");
+ assert.deepEqual([os.documents,os.attempts,os.correct,os.total,os.accuracy,os.activeDays,os.due],[2,3,9,11,82,2,4]);
+ assert.equal(p.activeDays,2);assert.equal(p.streak,2);assert.equal(p.longest,2);assert.equal(p.answered,10);
+ assert.equal(p.subjects.find(s=>s.name==="Networks").accuracy,null);
+});
+
+test("consistency ignores unanswered attempts, future timestamps and activity outside the window",()=>{
+ const date=new Date(now);
+ const day=(n)=>{const d=new Date(date);d.setDate(d.getDate()-n);return d;};
+ const entry=(n,answered=1)=>({date:day(n).toLocaleDateString(),timestamp:+day(n),score:answered,total:1,answered});
+ const docs=[doc("OS",{history:[entry(0,0),entry(1),entry(2),entry(4),entry(5),entry(6),entry(30),entry(-1)]})];
+ const p=performanceDashboard(docs,studyPlan(docs,now),date);
+ assert.equal(p.days.length,30);assert.equal(p.days[29].answered,0);
+ assert.equal(p.activeDays,5);assert.equal(p.streak,2);assert.equal(p.longest,3);
+ assert.equal(p.answered,5);
+ assert.deepEqual(performanceDashboard([],studyPlan([],now),date).subjects,[]);
 });

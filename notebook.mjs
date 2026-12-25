@@ -33,7 +33,7 @@ export function notebookEntries(docs) {
 }
 
 // Plain text, not HTML, and only aggregate metrics (no source text or notes).
-export function revisionReport(plan,activity,now=new Date()) {
+export function revisionReport(plan,activity,now=new Date(),performance=null) {
   const accuracy=value=>value===null?"Not yet measured":value+"%";
   const clean=value=>String(value).replace(/[\r\n\t]+/g," ").trim();
   const lines=["KAI Vision — Revision report","Generated: "+now.toLocaleString(),"",
@@ -46,5 +46,11 @@ export function revisionReport(plan,activity,now=new Date()) {
     "DOCUMENTS",...plan.documents.map(item=>clean(item.name)+" | "+clean(item.subject)+" | "+item.ready+" due / "+item.total+" cards | accuracy: "+accuracy(item.accuracy)),"",
     "NEXT 7 DAYS",...plan.days.map(day=>day.date.toLocaleDateString()+": "+day.count+" cards"),
     "", "Recall ratings are self-assessments, not exam accuracy. This report excludes source passages and personal annotations."];
+  if(performance) lines.push("", "LAST 30 DAYS — QUIZ AND EXAM PRACTICE",
+    "Active days: "+performance.activeDays+"/30","Current streak: "+performance.streak,
+    "Longest streak: "+performance.longest,"Questions answered: "+performance.answered,
+    "", "SUBJECT PERFORMANCE",
+    ...performance.subjects.map(s=>clean(s.name)+" | "+s.attempts+" attempts | accuracy: "+accuracy(s.accuracy)+" | "+s.due+" cards due"),
+    "Practice streaks use saved answered questions only; flashcards are excluded.");
   return lines.join("\n")+"\n";
 }

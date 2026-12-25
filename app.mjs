@@ -1,6 +1,6 @@
 import { profile } from "./profile.mjs";
 import { index, searchLibrary, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
-import { studyPlan } from "./planner.mjs";
+import { studyPlan, performanceDashboard } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats } from "./review.mjs";
 import { loadLibrary, recordMiss } from "./integrity.mjs";
@@ -522,7 +522,8 @@ function createTextNotes(){
   dialog.showModal();
 }
 function downloadRevisionReport(){
-  const report=revisionReport(studyPlan(docs),studyActivity(docs));
+  const plan=studyPlan(docs);
+  const report=revisionReport(plan,studyActivity(docs),new Date(),performanceDashboard(docs,plan));
   const url=URL.createObjectURL(new Blob([report],{type:"text/plain;charset=utf-8"}));
   const link=document.createElement("a");
   link.href=url;
@@ -564,6 +565,7 @@ window.addEventListener("resize",()=>{cancelAnimationFrame(resizeFrame);resizeFr
 
 function renderPlanner() {
   const plan = studyPlan(docs);
+  const performance = performanceDashboard(docs,plan);
   const stats = [
     [plan.due, "Cards due now"],
     [plan.accuracy === null ? "—" : plan.accuracy + "%", "Quiz accuracy"],
@@ -602,6 +604,16 @@ function renderPlanner() {
         <div class="focus-list">${plan.weak.length?plan.weak.map(x=>`<div><span>${esc(x.term)}</span><strong>${x.count} missed</strong></div>`).join(""):"Complete a quiz to see which terms need more practice."}</div>
       </article>
     </div>
+    <section class="performance-grid" aria-label="Practice dashboard">
+      <article class="consistency-panel"><h3>Practice consistency</h3><p class="muted">Last 30 days · completed quizzes and exams with at least one answer.</p>
+        <div class="consistency-metrics">${[[performance.activeDays+"/30","Active days"],[performance.streak,"Current streak"],[performance.longest,"Longest streak"],[performance.answered,"Questions answered"]].map(([value,label])=>`<div><strong>${value}</strong><span>${label}</span></div>`).join("")}</div>
+        <div class="consistency-calendar" role="list" aria-label="Daily practice activity">${performance.days.map((day,i)=>`<div role="listitem" class="consistency-day ${day.answered?"practiced":""} ${i===29?"current":""}" aria-label="${esc(day.date.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}: ${day.answered} answered"><small>${esc(day.date.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}</small><strong>${day.answered}</strong></div>`).join("")}</div>
+        <p class="muted">Highlighted days have saved practice. Streaks are limited to this window; flashcard-only activity is not counted.</p>
+      </article>
+      <article class="subject-panel"><h3>Subject performance</h3><p class="muted">All saved quiz and exam attempts by subject. Due cards reflect your current library.</p>
+        <div id="subject-performance">${performance.subjects.length?performance.subjects.map(subject=>`<div class="subject-entry"><div class="subject-title"><strong>${esc(subject.name)}</strong><span>${subject.documents} ${subject.documents===1?"document":"documents"}</span></div><div class="subject-numbers"><span><strong>${subject.accuracy===null?"—":subject.accuracy+"%"}</strong> accuracy</span><span><strong>${subject.attempts}</strong> attempts</span><span><strong>${subject.due}</strong> due</span></div>${subject.accuracy===null?`<p class="muted">No scored practice yet.</p>`:`<progress max="100" value="${subject.accuracy}" aria-label="Practice accuracy"></progress><p class="muted">${subject.correct}/${subject.total} correct · ${subject.activeDays} active days in the last 30</p>`}</div>`).join(""):"Import notes to view subject performance."}</div>
+      </article>
+    </section>
     <article class="recall-analytics"><h3>Flashcard analytics</h3><p class="muted">Coverage and latest self-rated recall across your library.</p><div class="exam-metrics"><div><strong>${plan.reviewedCards}/${plan.cards}</strong><span>Cards reviewed</span></div><div><strong>${plan.returningDue}</strong><span>Previously reviewed · due</span></div><div><strong>${plan.newDue}</strong><span>New cards · due</span></div><div><strong>${recallLabel}</strong><span>Good or Easy · latest ratings</span></div></div><div class="recall-distribution">${ratings.map(r=>`<div><span>${r}</span><progress aria-label="Library latest ${r} ratings" max="${Math.max(1,plan.ratedCards)}" value="${plan.lastRatings[r]}"></progress><strong>${plan.lastRatings[r]}</strong></div>`).join("")}</div><p class="muted">${plan.ratedCards} cards with a latest rating · ${plan.recallRatings} total ratings · ${plan.recallLapses} Again ratings. Self-ratings are not measured exam accuracy.</p></article>
     <article class="planner-queue"><h3>Suggested review order</h3>
       <p class="muted">Documents are listed by due-card count. Open any deck for a custom session.</p>
