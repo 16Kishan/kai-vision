@@ -20,6 +20,20 @@ The project combines browser-side text processing with a serverless backend, foc
 
 **Portfolio engineering:** explainable retrieval, local OCR, adaptive scheduling, a service-worker offline shell, revision-safe sync, Google OAuth and automated testing.
 
+## Product preview
+
+![KAI Vision landing page with the original metallic brand mark](docs/screenshots/landing.jpg)
+
+**Cited retrieval** — ask a question, review an exact source excerpt, and open the referenced page.
+
+![Search results and source page panel](docs/screenshots/cited-search.jpg)
+
+**Revision intelligence** — subject-level practice performance and a 30-day activity calendar.
+
+![Practice consistency calendar and subject performance dashboard](docs/screenshots/performance.jpg)
+
+*Screenshots were captured from the running application in CI. The populated dashboard uses synthetic demo data, not actual learner records.*
+
 ## Features
 
 | Feature | Description |
@@ -92,6 +106,8 @@ npm ci
 node --test worker.test.mjs ../*.test.mjs
 node build.mjs
 ```
+
+Browser CI also generates a downloadable screenshot artifact from an isolated synthetic demo fixture. To reproduce screenshots, use the Playwright version in CI and run `node tests/portfolio-screenshots.cjs` with Playwright available via `NODE_PATH` or local installation.
 
 Browser CI checks both editions, six viewport widths, synthetic PDF/TXT import, notebook and assignment persistence, timed exams, adaptive flashcards, report download, recovery and offline operation with the test origin disconnected.
 
