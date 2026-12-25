@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0 — Subject performance and practice consistency
+
+- Subject-level practice accuracy, attempts, due cards and recent active days.
+- Thirty-day practice calendar, answered questions, and current/longest streaks.
+- Expanded offline revision report; no new storage schema or analytics service.
+
+
 ## 1.4.0 — Adaptive revision recommendations
 
 - Show new and returning due cards separately and aggregate the latest self-ratings across documents.

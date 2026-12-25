@@ -156,6 +156,13 @@ function syntheticPdf() {
     await page.getByText("2 ratings saved · 1 recall lapse since this upgrade.").waitFor();
     await page.getByRole("button",{name:"Planner",exact:true}).click();
     await page.getByRole("heading",{name:"Flashcard analytics"}).waitFor();
+    await page.getByRole("heading",{name:"Practice consistency"}).waitFor();
+    await page.getByRole("heading",{name:"Subject performance"}).waitFor();
+    assert.equal(await page.locator(".consistency-day").count(),30);
+    assert.equal(await page.locator(".consistency-day.practiced").count(),1);
+    assert.ok(await page.locator("#subject-performance .subject-entry").count()>=2);
+    const sampleSubject=page.locator(".subject-entry").filter({hasText:"Sample notes"});
+    assert.equal(await sampleSubject.locator(".subject-numbers strong").nth(1).innerText(),"1");
     await page.locator(".revision-next").getByRole("heading",{name:"Learn new flashcards"}).waitFor();
     assert.equal(await page.getByLabel("Library latest Good ratings").getAttribute("value"),"1");
     assert.equal(await page.getByLabel("Library latest Again ratings").getAttribute("value"),"1");
@@ -186,6 +193,8 @@ function syntheticPdf() {
     const reportText=await readFile(await reportFile.path(),"utf8");
     assert.match(reportText,/KAI Vision — Revision report/);
     assert.match(reportText,/Latest ratings: Again 1, Hard 0, Good 1, Easy 0/);
+    assert.match(reportText,/Active days: 1\/30/);
+    assert.match(reportText,/SUBJECT PERFORMANCE/);
     assert.doesNotMatch(reportText,/Synthetic revision annotation/);
     await page.getByRole("button",{name:"Library",exact:true}).click();
     console.log("PASS notebook annotations, bookmarks, page navigation, and report download");
@@ -239,6 +248,10 @@ function syntheticPdf() {
     // network request below is the independent offline check.
     await page.waitForFunction(()=>["Offline ready","Offline · Local study available"].includes(document.querySelector("#pwa-status").textContent));
     assert.equal(await page.evaluate(async()=>{try{await fetch("./api/test");return false;}catch{return true;}}),true);
+    await page.getByRole("button",{name:"Planner",exact:true}).click();
+    await page.getByRole("heading",{name:"Practice consistency"}).waitFor();
+    assert.equal(await page.locator(".consistency-day.practiced").count(),1);
+    assert.ok(await page.locator("#subject-performance .subject-entry").count()>=2);
     await page.getByRole("button",{name:"Study space",exact:true}).click();
     await page.locator("#assignment-list").getByRole("button",{name:"Reopen",exact:true}).waitFor();
     await page.locator("#assignment-list").getByRole("button",{name:"Reopen",exact:true}).click();

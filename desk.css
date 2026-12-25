@@ -733,3 +733,27 @@ nav button {flex-shrink:0}
 .recall-distribution>div {display:grid;grid-template-columns:70px minmax(0,1fr) 38px;gap:12px;align-items:center}
 .recall-distribution progress {margin:0}
 @media(max-width:720px){.revision-next{align-items:flex-start;flex-direction:column;margin-top:14px}.revision-next #recommended-action{width:100%}.revision-next button{width:100%}.recall-analytics .exam-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.performance-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px}
+.performance-grid h3{margin:0 0 8px;font-size:27px}
+.consistency-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:20px 0}
+.consistency-metrics div{display:grid;gap:5px}
+.consistency-metrics strong{font:normal 26px Georgia,serif}
+.consistency-metrics span,.subject-title span,.subject-numbers{font-size:12px;color:var(--sub)}
+.consistency-calendar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:15px 0}
+.consistency-day{min-width:0;display:grid;gap:5px;padding:8px 3px;text-align:center;border:1px solid var(--hair);border-radius:6px;background:var(--bg)}
+.consistency-day small{font-size:10px;letter-spacing:0;color:var(--sub);text-transform:none}
+.consistency-day strong{font-size:15px;color:var(--sub)}
+.consistency-day.practiced{border-color:var(--tone);background:var(--tint)}
+.consistency-day.practiced strong{color:var(--tone)}
+.consistency-day.current{outline:1px solid var(--tone);outline-offset:1px}
+.subject-entry{padding:15px 0;border-top:1px solid var(--hair)}
+.subject-title{display:flex;justify-content:space-between;align-items:baseline;gap:12px;overflow-wrap:anywhere}
+.subject-title strong{font-size:16px}
+.subject-title span{flex-shrink:0}
+.subject-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.subject-numbers strong{display:block;font:normal 23px Georgia,serif;color:var(--ink)}
+.subject-entry progress{margin:12px 0 0}
+.subject-entry p{margin:6px 0 0;font-size:12px}
+@media(max-width:850px){.performance-grid{grid-template-columns:1fr;gap:0}}
+@media(max-width:480px){.consistency-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.consistency-day{padding:7px 1px}.consistency-day small{font-size:9px}}
