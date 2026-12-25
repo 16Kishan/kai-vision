@@ -15,11 +15,14 @@ export function studyPlan(docs, now = Date.now()) {
   nextWeek.setDate(nextWeek.getDate() + days.length);
   let due = 0, scheduled = 0, cards = 0, attempts = 0, correct = 0, answered = 0, later = 0;
   const weak = new Map();
-  let reviewedCards = 0, recallRatings = 0, recallLapses = 0;
+  let reviewedCards = 0, recallRatings = 0, recallLapses = 0, newDue = 0, returningDue = 0;
+  const lastRatings = {Again:0,Hard:0,Good:0,Easy:0};
   const documents = docs.map((doc, id) => {
     const terms = deck(index(doc.pages));
     const review = reviewStats(terms,doc,now);
     reviewedCards += review.reviewed; recallRatings += review.ratings; recallLapses += review.again;
+    newDue += review.newDue; returningDue += review.returningDue;
+    for (const rating of Object.keys(lastRatings)) lastRatings[rating] += review.lastRatings[rating];
     let ready = 0, reviewed = 0, docCorrect = 0, docAnswered = 0;
     for (const card of terms) {
       const review = doc.due?.[card.question];
@@ -52,10 +55,21 @@ export function studyPlan(docs, now = Date.now()) {
     correct += docCorrect;
     answered += docAnswered;
     return {id, name: doc.name, subject: doc.subject, ready, total: terms.length,
-      reviewed, weak:review.weak, accuracy: docAnswered ? Math.round(docCorrect / docAnswered * 100) : null,
+      reviewed, weak:review.weak, newDue:review.newDue, returningDue:review.returningDue,
+      weakReturningDue:review.weakReturningDue, nextReview:review.nextReview, accuracy: docAnswered ? Math.round(docCorrect / docAnswered * 100) : null,
       misses: misses.reduce((sum, [, count]) => sum + count, 0)};
   }).sort((a,b) => b.ready - a.ready || b.misses - a.misses || a.id - b.id);
-  return { days, documents, due, scheduled, cards, attempts, correct, answered, later, reviewedCards, recallRatings, recallLapses,
+  // Prioritize already-learned cards that have reached their review time.
+  // New cards are next; never suggest an early scheduled review automatically.
+  const returning = documents.filter(x=>x.returningDue).sort((a,b)=>
+    b.weakReturningDue-a.weakReturningDue || b.returningDue-a.returningDue || a.id-b.id)[0];
+  const fresh = documents.filter(x=>x.newDue).sort((a,b)=>b.newDue-a.newDue || a.id-b.id)[0];
+  const upcoming = documents.filter(x=>x.nextReview!==null).sort((a,b)=>a.nextReview-b.nextReview || a.id-b.id)[0];
+  const recommendation = returning ? {mode:"returning",id:returning.id,count:Math.min(10,returning.returningDue)} :
+    fresh ? {mode:"new",id:fresh.id,count:Math.min(10,fresh.newDue)} :
+    upcoming ? {mode:"wait",id:upcoming.id,next:upcoming.nextReview} : {mode:"empty"};
+  const ratedCards=Object.values(lastRatings).reduce((sum,n)=>sum+n,0);
+  return { days, documents, newDue, returningDue, lastRatings, ratedCards, recommendation, due, scheduled, cards, attempts, correct, answered, later, reviewedCards, recallRatings, recallLapses,
     accuracy: answered ? Math.round(correct / answered * 100) : null,
     weak: [...weak.values()].sort((a,b) => b.count - a.count || a.term.localeCompare(b.term)).slice(0,5) };
 }

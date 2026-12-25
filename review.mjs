@@ -22,17 +22,21 @@ export function cardPriority(card, doc, now = Date.now()) {
 }
 export function reviewQueue(cards, doc, mode="due", limit=10, now=Date.now()) {
   const entries = cards.map(card=>cardPriority(card,doc,now));
-  return entries.filter(x=>mode==="all" || (mode==="weak" ? x.weak>0 : x.due))
+  return entries.filter(x=>mode==="all" || (mode==="weak" ? x.weak>0 : mode==="returning" ? x.due && Boolean(x.state) : mode==="new" ? x.due && !x.state : x.due))
     .sort((a,b)=>Number(b.due)-Number(a.due) || b.weak-a.weak || a.next-b.next || a.card.page-b.card.page)
     .slice(0,limit).map(x=>x.card);
 }
 export function reviewStats(cards, doc, now=Date.now()) {
-  const result={total:cards.length,due:0,scheduled:0,reviewed:0,weak:0,ratings:0,again:0,lastRatings:{Again:0,Hard:0,Good:0,Easy:0}};
+  const result={total:cards.length,due:0,scheduled:0,reviewed:0,weak:0,ratings:0,again:0,newDue:0,returningDue:0,weakReturningDue:0,nextReview:null,lastRatings:{Again:0,Hard:0,Good:0,Easy:0}};
   for(const card of cards) {
     const {state,due,weak}=cardPriority(card,doc,now);
     result.due+=Number(due);
     result.scheduled+=Number(!due);
     result.reviewed+=Number(Boolean(state));
+    if (due) {
+      if (state) { result.returningDue++; result.weakReturningDue+=Number(weak>0); }
+      else result.newDue++;
+    } else if (result.nextReview === null || state.next < result.nextReview) result.nextReview=state.next;
     result.weak+=Number(weak>0);
     result.ratings+=count(state?.reviews);
     result.again+=count(state?.lapses);

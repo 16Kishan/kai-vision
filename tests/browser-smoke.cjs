@@ -156,6 +156,12 @@ function syntheticPdf() {
     await page.getByText("2 ratings saved · 1 recall lapse since this upgrade.").waitFor();
     await page.getByRole("button",{name:"Planner",exact:true}).click();
     await page.getByRole("heading",{name:"Flashcard analytics"}).waitFor();
+    await page.locator(".revision-next").getByRole("heading",{name:"Learn new flashcards"}).waitFor();
+    assert.equal(await page.getByLabel("Library latest Good ratings").getAttribute("value"),"1");
+    assert.equal(await page.getByLabel("Library latest Again ratings").getAttribute("value"),"1");
+    await page.getByRole("button",{name:"Start recommended review →"}).click();
+    await page.getByText(/FLASHCARD • 1 \/ /).waitFor();
+    await page.getByRole("button",{name:"End session"}).click();
     await page.getByRole("button",{name:"Library",exact:true}).click();
     console.log("PASS adaptive flashcard rating, saved progress, and planner analytics");
     await page.locator(".library-card").filter({hasText:"Operating Systems"}).getByRole("button",{name:"Open notes →"}).click();
@@ -179,6 +185,7 @@ function syntheticPdf() {
     assert.equal(reportFile.suggestedFilename(),"kai-vision-revision-report.txt");
     const reportText=await readFile(await reportFile.path(),"utf8");
     assert.match(reportText,/KAI Vision — Revision report/);
+    assert.match(reportText,/Latest ratings: Again 1, Hard 0, Good 1, Easy 0/);
     assert.doesNotMatch(reportText,/Synthetic revision annotation/);
     await page.getByRole("button",{name:"Library",exact:true}).click();
     console.log("PASS notebook annotations, bookmarks, page navigation, and report download");

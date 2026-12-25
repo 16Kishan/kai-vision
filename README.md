@@ -125,7 +125,7 @@ Set a daily answered-question goal and review seven days of activity across your
 
 ### Adaptive flashcards
 
-The Flashcards tab has three queues: due reviews, weak terms (previous quiz misses or self-rated recall lapses), and all cards. Select a session length, reveal the original answer and source page, then rate **Again**, **Hard**, **Good**, or **Easy**. The next review interval adapts to the previous interval and rating; Again reschedules after ten minutes, and intervals are capped at 90 days. Each rating is saved immediately, including if a session is ended early. The planner displays library-wide review coverage, rating count and recall lapses. Latest self-ratings are not objective exam accuracy. Older review records remain compatible.
+The Flashcards tab has three queues: due reviews, weak terms (previous quiz misses or self-rated recall lapses), and all cards. Select a session length, reveal the original answer and source page, then rate **Again**, **Hard**, **Good**, or **Easy**. The next review interval adapts to the previous interval and rating; Again reschedules after ten minutes, and intervals are capped at 90 days. Each rating is saved immediately, including if a session is ended early. The planner displays library-wide review coverage, new versus returning due cards, latest self-rating distribution and a recommended session of up to 10 cards. Due returning cards are prioritized before new material; when caught up the planner shows the next scheduled review time. Latest self-ratings are not objective exam accuracy. Older review records remain compatible.
 
 ### Notebook and revision reports
 

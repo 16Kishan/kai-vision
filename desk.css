@@ -723,3 +723,13 @@ nav button {flex-shrink:0}
 /* Search scope and long document citations */
 #search-scope { max-width:100%; margin:0 0 12px 8px; padding:8px 12px; background:var(--bg); color:var(--ink); border:1px solid var(--hair); border-radius:7px; }
 #answers .ref { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+
+.revision-next {display:flex;align-items:center;justify-content:space-between;gap:18px;border-left:3px solid var(--tone)}
+.revision-next h3 {font-size:27px;margin:9px 0}
+.revision-next p {margin:8px 0}
+.revision-next #recommended-action {flex-shrink:0}
+.recall-analytics .exam-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.recall-distribution {display:grid;gap:10px;margin:22px 0}
+.recall-distribution>div {display:grid;grid-template-columns:70px minmax(0,1fr) 38px;gap:12px;align-items:center}
+.recall-distribution progress {margin:0}
+@media(max-width:720px){.revision-next{align-items:flex-start;flex-direction:column;margin-top:14px}.revision-next #recommended-action{width:100%}.revision-next button{width:100%}.recall-analytics .exam-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

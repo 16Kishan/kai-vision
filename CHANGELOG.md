@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 — Adaptive revision recommendations
+
+- Show new and returning due cards separately and aggregate the latest self-ratings across documents.
+- Recommend a one-click session of up to ten cards, prioritizing due returning material and weaker decks.
+- Show the next scheduled review when caught up; include new recall metrics in offline reports.
+
+
 ## 1.3.0 — Library-wide cited search
 
 - Search all locally available documents or just the current document.
