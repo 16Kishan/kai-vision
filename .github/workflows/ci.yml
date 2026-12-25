@@ -49,3 +49,12 @@ jobs:
         run: KAI_TEST_ROOT=backend/public NODE_PATH="$RUNNER_TEMP/kai-browser/node_modules" node tests/browser-smoke.cjs
       - name: Verify opt-in multi-device sync, offline changes and conflicts
         run: NODE_PATH="$RUNNER_TEMP/kai-browser/node_modules" node tests/sync-browser.cjs
+      - name: Capture reproducible demo screenshots
+        run: NODE_PATH="$RUNNER_TEMP/kai-browser/node_modules" node tests/portfolio-screenshots.cjs
+      - name: Upload demo screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: portfolio-screenshots
+          path: portfolio-screenshots/*.jpg
+          retention-days: 7
+          if-no-files-found: error

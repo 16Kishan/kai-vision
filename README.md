@@ -2,11 +2,12 @@
   <img src="./kai.png" width="108" alt="KAI Vision logo">
 </p>
 <h1 align="center">KAI Vision</h1>
-<p align="center">A local-first study workspace for students · v1.0.0</p>
+<p align="center">A local-first study workspace for students · v1.5.0</p>
 <p align="center">
   <a href="https://kai-vision.kishan0011sharma.workers.dev/">Live demo</a> ·
   <a href="https://16kishan.github.io/kai-vision/">Local-only edition</a> ·
-  <a href="./docs/architecture.md">Architecture</a>
+  <a href="./docs/architecture.md">Architecture</a> ·
+  <a href="./CHANGELOG.md">Changelog</a>
 </p>
 
 [![KAI Vision CI](https://github.com/16Kishan/kai-vision/actions/workflows/ci.yml/badge.svg)](https://github.com/16Kishan/kai-vision/actions/workflows/ci.yml)
@@ -15,7 +16,9 @@
 
 KAI Vision turns lecture notes into searchable, page-cited passages, practice quizzes and scheduled flashcards. It works without an account for local study. Optional Google sign-in enables manual cloud backup and opt-in library synchronization across devices.
 
-The project combines browser-side text processing with a serverless backend, focusing on source traceability, privacy and low operating cost.
+The project combines browser-side text processing with a serverless backend, focusing on source traceability, privacy and low operating cost. No paid AI service is required; optional cloud features use the configured Cloudflare free plan within its limits.
+
+**Portfolio engineering:** explainable retrieval, local OCR, adaptive scheduling, a service-worker offline shell, revision-safe sync, Google OAuth and automated testing.
 
 ## Features
 
@@ -33,7 +36,7 @@ The project combines browser-side text processing with a serverless backend, foc
 | Study space | Focus timer, break mode, monthly calendar and assignment tracking. |
 | Revision report | Download a plain-text report of actual library and practice metrics. |
 | Revision planner | Seven-day review schedule, due cards, document priority, and weak topics across the entire library. |
-| Study progress | Track quiz scores, accuracy and due cards per document. |
+| Practice dashboard | Subject-wise weighted accuracy, due cards, answered questions, and a 30-day practice calendar. |
 | Cloud backup & sync | Google OAuth, isolated D1 storage, optional automatic uploads, cloud updates with explicit approval, manual backup and restore. |
 | Portable data | Export and restore a JSON file without an account. |
 
@@ -49,7 +52,7 @@ The project combines browser-side text processing with a serverless backend, foc
 
 ```mermaid
 flowchart LR
-    PDF[PDF or TXT] --> Browser[Browser extraction and study engine]
+    PDF[PDF / TXT / scan images] --> Browser[PDF.js / local OCR + study engine]
     Browser --> Local[(Local browser storage)]
     Browser --> Search[Page-cited search and practice]
     Browser -->|Optional backup or sync| Worker[Cloudflare Worker]
@@ -60,12 +63,12 @@ flowchart LR
 | Layer | Technology |
 | --- | --- |
 | Frontend | HTML, CSS, JavaScript ES modules |
-| PDF processing | Mozilla PDF.js |
+| PDF and image processing | Mozilla PDF.js, Tesseract.js English OCR |
 | Study engine | Relevance-ranked retrieval, extractive summaries, rule-based questions, spaced repetition |
 | Optional AI | Browser LanguageModel API |
 | Backend | Cloudflare Workers, Better Auth |
 | Storage | localStorage and Cloudflare D1 |
-| Testing | Node.js test runner, local D1 simulation via Wrangler |
+| Testing | Node.js test runner, Wrangler local D1, Playwright Chromium, GitHub Actions |
 
 See [system design and API details](docs/architecture.md) and [backend setup](backend/README.md).
 
@@ -74,6 +77,8 @@ See [system design and API details](docs/architecture.md) and [backend setup](ba
 Requires Python 3 for the static server and Node.js 24 for the backend tests.
 
 ```bash
+git clone https://github.com/16Kishan/kai-vision.git
+cd kai-vision
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
@@ -111,7 +116,7 @@ The [backend guide](backend/README.md) explains deployment, environment variable
 
 ## Security and release
 
-See [SECURITY.md](SECURITY.md) for the security model, recovery guidance and reporting. See [CHANGELOG.md](CHANGELOG.md) for the v1.0.0 release notes. The project has automated checks, not a third-party security audit.
+See [SECURITY.md](SECURITY.md) for the security model, recovery guidance and reporting. See [CHANGELOG.md](CHANGELOG.md) for version history and [GitHub releases](https://github.com/16Kishan/kai-vision/releases) for tagged builds. The project has automated checks, not a third-party security audit.
 
 ## Credits
 
