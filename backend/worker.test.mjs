@@ -163,10 +163,11 @@ test("authenticated cloud backup and restore round trip", async (t) => {
       history: [{date: "2026-12-24", score: 2, total: 3}],
       misses: {process: 1}, due: {process: {days: 1, next: 1800000000000}} }],
   };
-  const send = (headers, path = "/api/backup", method = "GET", revision, data) => {
+  const send = (headers, path = "/api/backup", method = "GET", revision, data, expectedOwner) => {
     const h = new Headers(headers);
     h.set("origin", origin);
     if (revision) h.set("if-match", revision);
+    if (expectedOwner) h.set("x-kai-sync-owner", expectedOwner);
     const body = data === undefined ? undefined : JSON.stringify(data);
     if (body !== undefined) {
       h.set("content-type", "application/json");
@@ -175,9 +176,13 @@ test("authenticated cloud backup and restore round trip", async (t) => {
     return worker.fetch(new Request(origin + path, { method, headers: h, body }), env);
   };
   assert.equal(await (await send(headersA)).json(), null);
-  assert.equal((await send(headersA, "/api/backup", "PUT", "new", sample)).status, 200);
+  assert.equal((await send(headersB, "/api/backup", "PUT", "new", sample, a.id)).status, 403);
+  const committed=await send(headersA, "/api/backup", "PUT", "new", sample, a.id);
+  assert.equal(committed.status,200);
+  const committedRevision=(await committed.json()).revision;
+  assert.ok(committedRevision);
   const meta = await (await send(headersA)).json();
-  assert.ok(meta.revision);
+  assert.equal(meta.revision,committedRevision);
   assert.ok(meta.saved);
   assert.equal(meta.payload, undefined);
   const restored = await (await send(headersA, "/api/backup?download", "GET", meta.revision)).json();

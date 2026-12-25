@@ -13,7 +13,7 @@
 
 ## Overview
 
-KAI Vision turns lecture notes into searchable, page-cited passages, practice quizzes and scheduled flashcards. It works without an account for local study. Optional Google sign-in enables manual cloud backup across devices.
+KAI Vision turns lecture notes into searchable, page-cited passages, practice quizzes and scheduled flashcards. It works without an account for local study. Optional Google sign-in enables manual cloud backup and opt-in library synchronization across devices.
 
 The project combines browser-side text processing with a serverless backend, focusing on source traceability, privacy and low operating cost.
 
@@ -34,7 +34,7 @@ The project combines browser-side text processing with a serverless backend, foc
 | Revision report | Download a plain-text report of actual library and practice metrics. |
 | Revision planner | Seven-day review schedule, due cards, document priority, and weak topics across the entire library. |
 | Study progress | Track quiz scores, accuracy and due cards per document. |
-| Cloud backup | Google OAuth sign-in, isolated D1 storage, manual save, restore and delete. |
+| Cloud backup & sync | Google OAuth, isolated D1 storage, optional automatic uploads, cloud updates with explicit approval, manual backup and restore. |
 | Portable data | Export and restore a JSON file without an account. |
 
 ## Try it
@@ -52,7 +52,7 @@ flowchart LR
     PDF[PDF or TXT] --> Browser[Browser extraction and study engine]
     Browser --> Local[(Local browser storage)]
     Browser --> Search[Page-cited search and practice]
-    Browser -->|Optional manual backup| Worker[Cloudflare Worker]
+    Browser -->|Optional backup or sync| Worker[Cloudflare Worker]
     Google[Google OAuth] -->|Authentication| Worker
     Worker --> D1[(Cloudflare D1)]
 ```
@@ -101,9 +101,9 @@ For releases: bump the `RELEASE` constant in `sw.js` whenever changing a cached 
 ## Privacy and limitations
 
 - Text extraction and study progress stay in this browser by default, not on a server. The service worker caches only public application assets, never notes, authentication responses or cloud backups.
-- Google OAuth is optional. Cloud backup uploads extracted text, display name, annotations, bookmarks and progress only when requested, not original PDF binaries. Focus history, assignments and daily goals remain device-local.
+- Google OAuth is optional. Cloud backup and opt-in sync upload extracted text, display name, annotations, bookmarks and progress only when requested, not original PDF binaries. Focus history, assignments and daily goals remain device-local.
 - Imported files are limited to 20 MB and 200 PDF pages, subject to browser storage capacity. Built-in English OCR recognizes scan-only pages and PNG/JPEG/WebP images, up to 20 scanned pages per import. Pages with selectable text keep that text. OCR can make mistakes, especially with handwriting, equations, small print and non-English content; verify against the original. The self-hosted OCR model adds about 5 MB to the offline shell.
-- A cloud backup is one manually managed snapshot per account, with a 1.5 MB limit; it is not automatic multi-device sync.
+- A cloud library is one revisioned snapshot per account, limited to 1.5 MB. In Profile, explicitly enable automatic sync to upload saved changes while online. Updates from another device are detected and require confirmation before replacing the local copy. If both devices have edited or the remote copy was deleted, sync pauses; export a local backup and choose which copy to keep. No automatic merges, background uploads after the browser closes, or synchronization of focus history, assignments and goals. Sign-out disables sync on this device. A server-side owner precondition blocks writes if the signed-in account changes.
 - Rule-based quizzes may be imperfect. Optional local AI depends on browser and device support and can make mistakes.
 - Clearing browser storage removes local notes. Keep backups, and avoid confidential data on shared devices.
 

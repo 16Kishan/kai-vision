@@ -715,3 +715,7 @@ nav button {flex-shrink:0}
 
 #cancel-import {display:block;margin:8px auto 14px}
 #cancel-import[hidden] {display:none}
+
+.sync-panel {padding:16px 0;margin:14px 0;border-block:1px solid var(--line,#514b41)}
+.sync-panel button {margin:4px 6px 4px 0}
+#sync-status {max-width:100%;overflow-wrap:anywhere;font-size:12px}
