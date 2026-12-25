@@ -8,6 +8,8 @@ const json = (value, status = 200) =>
 export async function backup(req, db, user) {
   const url = new URL(req.url);
   const revision = req.headers.get("if-match");
+  const expectedOwner = req.headers.get("x-kai-sync-owner");
+  if (expectedOwner !== null && expectedOwner !== user) return json({error:"Account changed."}, 403);
   const conflict = () =>
     json({ error: "Refresh your profile before retrying." }, 409);
   if (req.method === "GET") {
@@ -70,7 +72,7 @@ export async function backup(req, db, user) {
             "UPDATE backups SET revision=?,saved=?,payload=? WHERE owner=? AND revision=?",
           )
           .bind(...args, revision);
-  return (await query.run()).meta.changes ? json(true) : conflict();
+  return (await query.run()).meta.changes ? json({revision:args[0],saved:args[1]}) : conflict();
 }
 export default {
   async fetch(req, env) {

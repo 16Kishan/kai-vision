@@ -24,7 +24,7 @@ jobs:
         run: npm ci
       - name: Run study engine and local D1 integration tests
         working-directory: backend
-        run: node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs ../planner.test.mjs ../exam.test.mjs ../review.test.mjs ../notebook.test.mjs ../focus.test.mjs ../integrity.test.mjs ../ocr.test.mjs
+        run: node --test worker.test.mjs ../backup.test.mjs ../engine.test.mjs ../planner.test.mjs ../exam.test.mjs ../review.test.mjs ../notebook.test.mjs ../focus.test.mjs ../integrity.test.mjs ../ocr.test.mjs ../sync.test.mjs
       - name: Assemble Worker assets
         working-directory: backend
         run: node build.mjs
@@ -47,3 +47,5 @@ jobs:
         run: node build.mjs
       - name: Exercise Cloudflare edition and offline mode
         run: KAI_TEST_ROOT=backend/public NODE_PATH="$RUNNER_TEMP/kai-browser/node_modules" node tests/browser-smoke.cjs
+      - name: Verify opt-in multi-device sync, offline changes and conflicts
+        run: NODE_PATH="$RUNNER_TEMP/kai-browser/node_modules" node tests/sync-browser.cjs

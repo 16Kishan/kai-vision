@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 — Cloud library sync
+
+- Explicit opt-in automatic uploads of saved notes, annotations, bookmarks and study progress to the signed-in account.
+- Revision-aware cloud-change detection and conflict/deletion pause, user-approved pulls, account binding and sync-off controls.
+- No silent local replacement, no automatic merge; manual backups stay available when sync is off.
+
 ## 1.1.0 — OCR update
 
 - Local English OCR for scan-only PDF pages and PNG/JPEG/WebP images; no paid API or upload.

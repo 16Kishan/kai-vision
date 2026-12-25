@@ -25,7 +25,8 @@ const sample = {
     "Paging is a technique that divides virtual memory into fixed-size pages. A page fault occurs when a requested page is absent from physical memory. Least recently used replacement evicts the page whose last access was furthest in the past.",
   ],
 };
-const libraryLoad=loadLibrary(localStorage.getItem("kaiVisionV1"),sample);
+let persistedLibrary=localStorage.getItem("kaiVisionV1");
+const libraryLoad=loadLibrary(persistedLibrary,sample);
 let docs = libraryLoad.docs,
   d,
   rows,
@@ -37,7 +38,14 @@ let docs = libraryLoad.docs,
 function save() {
   if(libraryLoad.recovery!==null){status.textContent="Recovery mode: the original library is preserved. Export it before restoring a valid backup.";return false;}
   try {
-    localStorage.kaiVisionV1 = JSON.stringify(docs);
+    if(localStorage.getItem("kaiVisionV1")!==persistedLibrary){
+      status.textContent="Library changed in another tab. Your unsaved changes remain here; export from Profile before reloading.";
+      return false;
+    }
+    const next=JSON.stringify(docs);
+    localStorage.kaiVisionV1=next;
+    persistedLibrary=next;
+    window.dispatchEvent(new Event("kai-library-changed"));
     return true;
   } catch {
     status.textContent = "Browser storage full. Changes are temporary.";
@@ -129,7 +137,7 @@ function show(name) {
     " PAGES</small><h2>" +
     esc(d.name) +
     "</h2>";
-  if (tab === "Profile") return profile(main, docs, button);
+  if (tab === "Profile") return profile(main, docs, button, {save, recovery:libraryLoad.recovery!==null, isCurrent:()=>localStorage.getItem("kaiVisionV1")===persistedLibrary});
   if (tab === "Planner") return renderPlanner();
   if (tab === "Exam") return renderExam();
   if (tab === "Library") return renderLibrary();
