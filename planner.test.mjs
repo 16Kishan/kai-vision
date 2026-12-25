@@ -39,3 +39,29 @@ test("empty and distant schedules stay safe", () => {
   assert.equal(p.later,1);
   assert.equal(p.days.reduce((sum,day)=>sum+day.count,0),cards.length-1);
 });
+
+test("recommendation prioritizes due returning cards and weak decks before new material",()=>{
+  const old={days:2,next:now-1000,reviews:2,lapses:1,lastRating:"Again"};
+  const a=doc("New");
+  const b=doc("Returning",{due:{[cards[0].question]:old}});
+  const c=doc("Strong",{due:{[cards[0].question]:{...old,lapses:0,lastRating:"Good"}}});
+  const p=studyPlan([a,b,c],now);
+  assert.deepEqual(p.recommendation,{mode:"returning",id:1,count:1});
+  assert.equal(p.newDue,4);
+  assert.equal(p.returningDue,2);
+  assert.equal(p.ratedCards,2);
+  assert.deepEqual(p.lastRatings,{Again:1,Hard:0,Good:1,Easy:0});
+  assert.equal(p.due,p.newDue+p.returningDue);
+  assert.deepEqual(studyPlan([a],now).recommendation,{mode:"new",id:0,count:2});
+  assert.deepEqual(studyPlan([],now).recommendation,{mode:"empty"});
+});
+
+test("caught-up recommendation points to earliest review without scheduling new activity",()=>{
+  const first=now+3600000;
+  const a=doc("Scheduled",{due:Object.fromEntries(cards.map((card,i)=>[card.question,{days:2,next:first+i*3600000}]))});
+  const before=JSON.stringify(a);
+  const p=studyPlan([a],now);
+  assert.deepEqual(p.recommendation,{mode:"wait",id:0,next:first});
+  assert.equal(p.ratedCards,0);
+  assert.equal(JSON.stringify(a),before);
+});

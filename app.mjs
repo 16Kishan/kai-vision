@@ -571,6 +571,14 @@ function renderPlanner() {
     [plan.scheduled + "/" + plan.cards, "Cards scheduled"],
   ];
   const max = Math.max(1, ...plan.days.map(x => x.count));
+  const rec=plan.recommendation;
+  const recDoc=docs[rec.id];
+  const recallLabel=plan.ratedCards ? Math.round((plan.lastRatings.Good+plan.lastRatings.Easy)/plan.ratedCards*100)+"%" : "—";
+  const recTitle=rec.mode==="returning"?"Revisit due material":rec.mode==="new"?"Learn new flashcards":rec.mode==="wait"?"All reviews are scheduled":"Add notes to begin";
+  const recDetail=rec.mode==="returning"||rec.mode==="new" ?
+    esc(recDoc.name)+" · "+rec.count+" "+(rec.count===1?"card":"cards") :
+    rec.mode==="wait" ? esc(recDoc.name)+" · Next review "+esc(new Date(rec.next).toLocaleString()) :
+    "Import lecture notes or create a text document to build a deck.";
   main.innerHTML = `
     <div class="planner-head"><div><h2>Revision planner</h2>
       <p class="muted">Your entire library, prioritised by due flashcards and missed terms.</p></div>
@@ -579,6 +587,7 @@ function renderPlanner() {
     <section class="planner-stats" aria-label="Study performance">
       ${stats.map(([value,label]) => `<article><small>${label}</small><strong>${value}</strong></article>`).join("")}
     </section>
+    <article class="revision-next" aria-label="Recommended session"><div><small>RECOMMENDED SESSION</small><h3>${recTitle}</h3><p>${recDetail}</p><p class="muted">${rec.mode==="returning"?"Scheduled reviews take priority; weak returning cards come first.":rec.mode==="new"?"No previously reviewed cards are due.":rec.mode==="wait"?"Return when the next card is due.":"No flashcards are available yet."}</p></div><div id="recommended-action"></div></article>
     <div class="planner-grid">
       <article class="schedule"><h3>Next 7 days</h3>
         <p class="muted">Due and scheduled cards · ${plan.later} after this week</p>
@@ -593,12 +602,18 @@ function renderPlanner() {
         <div class="focus-list">${plan.weak.length?plan.weak.map(x=>`<div><span>${esc(x.term)}</span><strong>${x.count} missed</strong></div>`).join(""):"Complete a quiz to see which terms need more practice."}</div>
       </article>
     </div>
-    <article><h3>Flashcard analytics</h3><p class="muted">Coverage across your library; recall ratings since the adaptive review upgrade.</p><div class="exam-metrics"><div><strong>${plan.reviewedCards}/${plan.cards}</strong><span>Cards reviewed</span></div><div><strong>${plan.recallRatings}</strong><span>Recall ratings</span></div><div><strong>${plan.recallLapses}</strong><span>Rated Again</span></div></div></article>
+    <article class="recall-analytics"><h3>Flashcard analytics</h3><p class="muted">Coverage and latest self-rated recall across your library.</p><div class="exam-metrics"><div><strong>${plan.reviewedCards}/${plan.cards}</strong><span>Cards reviewed</span></div><div><strong>${plan.returningDue}</strong><span>Previously reviewed · due</span></div><div><strong>${plan.newDue}</strong><span>New cards · due</span></div><div><strong>${recallLabel}</strong><span>Good or Easy · latest ratings</span></div></div><div class="recall-distribution">${ratings.map(r=>`<div><span>${r}</span><progress aria-label="Library latest ${r} ratings" max="${Math.max(1,plan.ratedCards)}" value="${plan.lastRatings[r]}"></progress><strong>${plan.lastRatings[r]}</strong></div>`).join("")}</div><p class="muted">${plan.ratedCards} cards with a latest rating · ${plan.recallRatings} total ratings · ${plan.recallLapses} Again ratings. Self-ratings are not measured exam accuracy.</p></article>
     <article class="planner-queue"><h3>Suggested review order</h3>
-      <p class="muted">Start with documents that have the most due cards. Choose a review session length in Smart flashcards.</p>
+      <p class="muted">Documents are listed by due-card count. Open any deck for a custom session.</p>
       <div id="revision-documents"></div>
     </article>`;
   $("#revision-report").onclick=downloadRevisionReport;
+  if (rec.mode==="returning" || rec.mode==="new") button("Start recommended review →",()=>{
+    openDoc(recDoc,"Flashcards");
+    const q=reviewQueue(cards,d,rec.mode,rec.count);
+    if(q.length)renderFlashSession({queue:q,position:0,counts:{Again:0,Hard:0,Good:0,Easy:0}});
+  },"primary",$("#recommended-action"));
+  else if (rec.mode==="empty") button("Open library →",()=>show("Library"),"",$("#recommended-action"));
   const target = $("#revision-documents");
   for (const item of plan.documents) {
     const row = document.createElement("div");

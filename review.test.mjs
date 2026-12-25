@@ -23,3 +23,14 @@ test("analytics distinguish legacy reviews and newly rated cards",()=>{
  assert.deepEqual(stats.lastRatings,{Again:1,Hard:0,Good:0,Easy:0});
  assert.equal(reviewStats(cards,doc,NOW+600000).due,2);
 });
+
+test("recommended queues never mix returning cards with new ones or review future cards",()=>{
+  const doc={due:{A:{next:NOW-1,days:1},B:scheduleReview({},"Again",NOW)},misses:{Gamma:2}};
+  assert.deepEqual(reviewQueue(cards,doc,"returning",10,NOW).map(c=>c.question),["A"]);
+  assert.deepEqual(reviewQueue(cards,doc,"new",10,NOW).map(c=>c.question),["C"]);
+  const stats=reviewStats(cards,doc,NOW);
+  assert.equal(stats.newDue,1);
+  assert.equal(stats.returningDue,1);
+  assert.equal(stats.nextReview,NOW+600000);
+  assert.equal(stats.weakReturningDue,0);
+});
