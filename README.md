@@ -23,7 +23,7 @@ The project combines browser-side text processing with a serverless backend, foc
 | --- | --- |
 | Installable PWA | Install from compatible browsers; offline access after the first successful online visit. |
 | Document library | Import selectable-text and scanned PDFs, TXT files and English scan images, search by titles or subjects, sort, edit note details and read extracted pages. |
-| Cited search | Rank matching excerpts by term relevance, rarity and phrase overlap; show best match and related passages. |
+| Cited search | Search the current document or the full library offline; rank excerpts across the selected corpus and open exact document/page citations. |
 | Study summary | Select diverse, important excerpts with original page citations and copy the summary. |
 | Local AI | Optional browser LanguageModel explanations when supported; always verify against the excerpts. |
 | Practice quizzes | Mixed fill-in and description questions, adjustable length and priority for previously missed terms. |

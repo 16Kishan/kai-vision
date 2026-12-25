@@ -45,6 +45,14 @@ export function search(rows, q) {
       (matches.length / keys.length) / Math.pow(1+r.tokens.length,.2) : 0};
   }).filter(r=>r.score).sort((a,b)=>b.score-a.score || a.page-b.page).slice(0,4);
 }
+// Rank across the selected corpus, retaining exact source document identity.
+export function searchLibrary(documents, q) {
+  const corpus = [];
+  for (const doc of documents) {
+    for (const row of index(doc.pages)) corpus.push({...row, doc});
+  }
+  return search(corpus, q);
+}
 export function deck(rows) {
   const seen = new Set();
   return rows
