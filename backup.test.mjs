@@ -20,3 +20,17 @@ test("reject malformed backups", () => {
   ])
     assert.throws(() => validate({ ...data, docs: [{ ...doc, ...bad }] }));
 });
+
+test("daily recall log is optional, portable, and strictly bounded",()=>{
+  const valid={...data,docs:[{...doc,reviewDaily:{"2026-12-24":[1,0,2,0]}}]};
+  assert.deepEqual(validate(JSON.parse(JSON.stringify(valid))),valid);
+  for(const reviewDaily of [
+    null,[],{"2026-02-30":[1,0,0,0]},JSON.parse('{"__proto__":[1,0,0,0]}'),
+    {"2026-12-24":[-1,0,0,0]},{"2026-12-24":[0,0,0,0]},{"2026-12-24":[1,2,3]},
+    {"2026-12-24":[1000001,0,0,0]}, {"2026-12-24":[1,0,"2",0]}
+  ]) {
+    assert.throws(()=>validate({...data,docs:[{...doc,reviewDaily}]}));
+  }
+  const tooMany=Object.fromEntries(Array.from({length:367},(_,i)=>[new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),[1,0,0,0]]));
+  assert.throws(()=>validate({...data,docs:[{...doc,reviewDaily:tooMany}]}));
+});

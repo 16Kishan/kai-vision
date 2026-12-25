@@ -26,7 +26,7 @@ flowchart LR
 - **Import:** PDF.js extracts selectable text; scan-only pages and supported images can use self-hosted Tesseract English OCR. Original files are not uploaded to the Worker.
 - **Retrieval:** tokenize source sentences, rank exact matches using query-term coverage, rarity and phrase overlap, preserve document identity and page number. This is lexical retrieval, not an embedding database or an LLM answering from memory.
 - **Practice:** generate rule-based questions from note excerpts; save completed quiz/exam history, missed concepts and flashcard state.
-- **Scheduling:** adapt intervals using Again/Hard/Good/Easy ratings; recommend due returning cards before new ones. Planner aggregates scheduled reviews and weighted quiz/exam accuracy. A 30-day calendar counts completed practice with answers (not flashcard-only activity).
+- **Scheduling:** adapt intervals using Again/Hard/Good/Easy ratings; recommend due returning cards before new ones. Planner aggregates scheduled reviews and weighted quiz/exam accuracy. A 30-day calendar can show answered quiz/exam questions, daily flashcard ratings recorded from v1.6.0 onward, or combined activity.
 - **Offline:** cache public assets, including PDF/OCR tools. Local state and original source excerpts never enter the service-worker cache.
 - **Cloud:** optional sign-in and backup/sync transfer the extracted library snapshot, not PDF binaries. The local-only edition does not need a cloud account.
 
@@ -84,7 +84,7 @@ erDiagram
     }
 ```
 
-Browser library snapshots include named documents, extracted pages, subjects, practice history, card scheduling state, missed terms and optional annotations/bookmarks. Focus timer history, assignments and daily goals are device-local and not part of the cloud snapshot.
+Browser library snapshots include named documents, extracted pages, subjects, practice history, card scheduling state, bounded daily recall counts, missed terms and optional annotations/bookmarks. Focus timer history, assignments and daily goals are device-local and not part of the cloud snapshot.
 
 ## Engineering trade-offs
 

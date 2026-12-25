@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 — Flashcard activity history
+
+- Record daily recall rating counts in library snapshots, retaining up to 366 recorded days per document.
+- Switch between quiz/exam, flashcard and combined consistency views with separate activity totals.
+- Include recorded review activity in offline reports; no historical ratings are fabricated.
+
+
 ## 1.5.0 — Subject performance and practice consistency
 
 - Subject-level practice accuracy, attempts, due cards and recent active days.

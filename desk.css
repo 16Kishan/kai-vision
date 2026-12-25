@@ -757,3 +757,7 @@ nav button {flex-shrink:0}
 .subject-entry p{margin:6px 0 0;font-size:12px}
 @media(max-width:850px){.performance-grid{grid-template-columns:1fr;gap:0}}
 @media(max-width:480px){.consistency-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.consistency-day{padding:7px 1px}.consistency-day small{font-size:9px}}
+
+#activity-scope{max-width:100%;padding:8px 10px;margin:0 0 12px 8px;background:var(--bg);color:var(--ink);border:1px solid var(--hair);border-radius:7px}
+#consistency-details .consistency-metrics{grid-template-columns:repeat(auto-fit,minmax(95px,1fr))}
+#consistency-details .consistency-day strong{overflow-wrap:anywhere}

@@ -160,6 +160,11 @@ function syntheticPdf() {
     await page.getByRole("heading",{name:"Subject performance"}).waitFor();
     assert.equal(await page.locator(".consistency-day").count(),30);
     assert.equal(await page.locator(".consistency-day.practiced").count(),1);
+    await page.getByLabel("Activity",{exact:true}).selectOption("flashcards");
+    assert.equal(await page.locator(".consistency-day.current strong").innerText(),"2");
+    await page.getByLabel("Activity",{exact:true}).selectOption("combined");
+    assert.equal(await page.locator(".consistency-day.current strong").innerText(),"1Q · 2R");
+    await page.getByLabel("Activity",{exact:true}).selectOption("practice");
     assert.ok(await page.locator("#subject-performance .subject-entry").count()>=2);
     const sampleSubject=page.locator(".subject-entry").filter({hasText:"Sample notes"});
     assert.equal(await sampleSubject.locator(".subject-numbers strong").nth(1).innerText(),"1");
@@ -195,6 +200,7 @@ function syntheticPdf() {
     assert.match(reportText,/Latest ratings: Again 1, Hard 0, Good 1, Easy 0/);
     assert.match(reportText,/Active days: 1\/30/);
     assert.match(reportText,/SUBJECT PERFORMANCE/);
+    assert.match(reportText,/Flashcard ratings: 2/);
     assert.doesNotMatch(reportText,/Synthetic revision annotation/);
     await page.getByRole("button",{name:"Library",exact:true}).click();
     console.log("PASS notebook annotations, bookmarks, page navigation, and report download");
@@ -251,6 +257,11 @@ function syntheticPdf() {
     await page.getByRole("button",{name:"Planner",exact:true}).click();
     await page.getByRole("heading",{name:"Practice consistency"}).waitFor();
     assert.equal(await page.locator(".consistency-day.practiced").count(),1);
+    await page.getByLabel("Activity",{exact:true}).selectOption("flashcards");
+    assert.equal(await page.locator(".consistency-day.current strong").innerText(),"2");
+    await page.getByLabel("Activity",{exact:true}).selectOption("combined");
+    assert.equal(await page.locator(".consistency-day.current strong").innerText(),"1Q · 2R");
+    await page.getByLabel("Activity",{exact:true}).selectOption("practice");
     assert.ok(await page.locator("#subject-performance .subject-entry").count()>=2);
     await page.getByRole("button",{name:"Study space",exact:true}).click();
     await page.locator("#assignment-list").getByRole("button",{name:"Reopen",exact:true}).waitFor();
