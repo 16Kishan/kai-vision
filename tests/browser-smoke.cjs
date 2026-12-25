@@ -7,7 +7,7 @@ const { resolve, extname } = require("node:path");
 
 const root = resolve(__dirname, "..", process.env.KAI_TEST_ROOT || ".");
 const prefix = process.env.KAI_TEST_PREFIX || "/";
-const mime = {".html":"text/html",".css":"text/css",".mjs":"text/javascript",".js":"text/javascript",".webmanifest":"application/manifest+json",".png":"image/png"};
+const mime = {".html":"text/html",".css":"text/css",".mjs":"text/javascript",".js":"text/javascript",".webmanifest":"application/manifest+json",".png":"image/png",".wasm":"application/wasm"};
 const server = createServer(async (req,res) => {
   const url = new URL(req.url,"http://localhost");
   if (url.pathname === prefix + "api/test") {
@@ -23,6 +23,24 @@ const server = createServer(async (req,res) => {
   } catch {res.writeHead(404).end();}
 });
 
+function rasterPdf(jpeg) {
+  const hex = jpeg.toString("hex") + ">";
+  const draw = "q 900 0 0 240 0 0 cm /Im0 Do Q";
+  const bodies = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 900 240] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
+    "<< /Length "+draw.length+" >>\nstream\n"+draw+"\nendstream",
+    "<< /Type /XObject /Subtype /Image /Width 900 /Height 240 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length "+hex.length+" >>\nstream\n"+hex+"\nendstream"
+  ];
+  let pdf="%PDF-1.4\n";const offsets=[0];
+  bodies.forEach((body,i)=>{offsets.push(pdf.length);pdf+=(i+1)+" 0 obj\n"+body+"\nendobj\n";});
+  const xref=pdf.length;
+  pdf+="xref\n0 6\n0000000000 65535 f \n";
+  for(const offset of offsets.slice(1)) pdf+=String(offset).padStart(10,"0")+" 00000 n \n";
+  pdf+="trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
+  return Buffer.from(pdf,"ascii");
+}
 function syntheticPdf() {
   const stream = "BT /F1 14 Tf 72 700 Td (Paging is a memory management technique.) Tj ET";
   const bodies = [
@@ -50,7 +68,7 @@ function syntheticPdf() {
   const base = "http://127.0.0.1:" + server.address().port + prefix;
   let browser;
   try {
-    browser = await chromium.launch();
+    browser = await chromium.launch(process.env.KAI_TEST_CHROMIUM ? {executablePath:process.env.KAI_TEST_CHROMIUM} : {});
     const page = await browser.newPage({viewport:{width:390,height:844}});
     const errors = [];
     page.on("pageerror",err=>errors.push(err.message));
@@ -254,8 +272,32 @@ function syntheticPdf() {
     await page.locator("#file").setInputFiles({name:"Offline.pdf",mimeType:"application/pdf",buffer:syntheticPdf()});
     await page.getByRole("heading",{name:"Offline.pdf",exact:true}).waitFor();
     await page.getByText(/Paging is a memory management technique/).first().waitFor();
+    const raster = await page.evaluate(()=>{
+      const canvas=document.createElement("canvas"); canvas.width=900;canvas.height=240;
+      const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,900,240);
+      ctx.fillStyle="#000";ctx.font="34px Arial";
+      ctx.fillText("A compiler translates source code.",30,80);
+      ctx.fillText("Memory management uses paging.",30,145);
+      return [canvas.toDataURL("image/png"),canvas.toDataURL("image/jpeg",0.95)];
+    });
+    const png=Buffer.from(raster[0].split(",")[1],"base64");
+    const jpeg=Buffer.from(raster[1].split(",")[1],"base64");
+    await page.locator("#file").setInputFiles({name:"Scan.png",mimeType:"image/png",buffer:png});
+    try { await page.getByRole("heading",{name:"Scan.png",exact:true}).waitFor({timeout:60000}); } catch (error) { console.error("OCR image status:", await page.locator("#status").innerText(),errors);throw error; }
+    await page.getByText(/A compiler translates source code/i).first().waitFor();
+    await page.getByText(/OCR complete/).waitFor();
+    await page.locator("#file").setInputFiles({name:"Scan.pdf",mimeType:"application/pdf",buffer:rasterPdf(jpeg)});
+    await page.getByRole("heading",{name:"Scan.pdf",exact:true}).waitFor({timeout:60000});
+    await page.getByText(/Memory management uses paging/i).first().waitFor();
+    await page.getByText(/OCR complete/).waitFor();
+    const beforeCancel = await page.evaluate(()=>localStorage.getItem("kaiVisionV1"));
+    await page.locator("#file").setInputFiles({name:"Cancelled.png",mimeType:"image/png",buffer:png});
+    await page.getByRole("button",{name:"Cancel import"}).click();
+    await page.getByText("Import cancelled. No notes added.",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>localStorage.getItem("kaiVisionV1")),beforeCancel);
+    console.log("PASS offline local OCR on image and raster-only PDF, and cancellation");
     const urlsAfter = await page.evaluate(async()=> (await Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>r.url)))).flat());
-    assert.ok(!urlsAfter.some(url=>url.includes("/api/") || url.includes("Offline.txt") || url.includes("Offline.pdf")));
+    assert.ok(!urlsAfter.some(url=>url.includes("/api/") || url.includes("Offline.txt") || url.includes("Offline.pdf") || url.includes("Scan.png") || url.includes("Scan.pdf")));
     await page.goto(base);
     await page.getByRole("heading",{name:"Study with clarity."}).waitFor();
     assert.deepEqual(errors,[]);

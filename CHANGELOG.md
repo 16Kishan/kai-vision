@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 — OCR update
+
+- Local English OCR for scan-only PDF pages and PNG/JPEG/WebP images; no paid API or upload.
+- Progress, cancellation, bounded raster size and a 20-scan-page limit per import.
+- Same-origin WebAssembly assets precached for offline OCR. Recognition may be inaccurate; selectable PDF text is preferred.
+
 ## 1.0.0 — 2026-12-24
 
 First stable portfolio release of KAI Vision, a local-first study workspace.
