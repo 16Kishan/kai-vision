@@ -156,7 +156,7 @@ function syntheticPdf() {
     await page.getByText("2 ratings saved · 1 recall lapse since this upgrade.").waitFor();
     await page.getByRole("button",{name:"Planner",exact:true}).click();
     await page.getByRole("heading",{name:"Flashcard analytics"}).waitFor();
-    await page.getByRole("region",{name:"Recommended session"}).getByRole("heading",{name:"Learn new flashcards"}).waitFor();
+    await page.locator(".revision-next").getByRole("heading",{name:"Learn new flashcards"}).waitFor();
     assert.equal(await page.getByLabel("Library latest Good ratings").getAttribute("value"),"1");
     assert.equal(await page.getByLabel("Library latest Again ratings").getAttribute("value"),"1");
     await page.getByRole("button",{name:"Start recommended review →"}).click();
