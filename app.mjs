@@ -600,8 +600,11 @@ function renderPlanner() {
         </div>
       </article>
       <article><h3>Focus areas</h3>
-        <p class="muted">Terms missed in your quizzes</p>
-        <div class="focus-list">${plan.weak.length?plan.weak.map(x=>`<div><span>${esc(x.term)}</span><strong>${x.count} missed</strong></div>`).join(""):"Complete a quiz to see which terms need more practice."}</div>
+        <p class="muted">Due cards first, then missed answers and recent recall difficulty. Reviewing early updates the schedule.</p>
+        <div class="focus-list">${plan.targets.map(({id,card,misses,rating,due},i)=>`<div>
+          <span><strong>${esc(card.term)}</strong><br>${esc(docs[id].name)} · p. ${card.page}<br>
+          ${[misses?misses+" missed":"",rating?"Last rating · "+esc(rating):"",due?"Due now":"Scheduled"].filter(Boolean).join(" · ")}</span>
+          <button class="ref" data-target-card="${i}">${due?"Review":"Review early"} →</button></div>`).join("") || "Missed terms and cards rated Again or Hard will appear here."}</div>
       </article>
     </div>
     <section class="performance-grid" aria-label="Practice dashboard">
@@ -634,6 +637,13 @@ function renderPlanner() {
   }
   $("#activity-scope").onchange=e=>renderConsistency(e.currentTarget.value);
   renderConsistency("practice");
+  for (const btn of main.querySelectorAll("[data-target-card]")) {
+    btn.onclick=()=>{
+      const {id,card}=plan.targets[Number(btn.dataset.targetCard)];
+      openDoc(docs[id],"Flashcards");
+      renderFlashSession({queue:[card],position:0,counts:{Again:0,Hard:0,Good:0,Easy:0}});
+    };
+  }
   $("#revision-report").onclick=downloadRevisionReport;
   if (rec.mode==="returning" || rec.mode==="new") button("Start recommended review →",()=>{
     openDoc(recDoc,"Flashcards");
