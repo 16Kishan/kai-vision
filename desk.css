@@ -761,3 +761,7 @@ nav button {flex-shrink:0}
 #activity-scope{max-width:100%;padding:8px 10px;margin:0 0 12px 8px;background:var(--bg);color:var(--ink);border:1px solid var(--hair);border-radius:7px}
 #consistency-details .consistency-metrics{grid-template-columns:repeat(auto-fit,minmax(95px,1fr))}
 #consistency-details .consistency-day strong{overflow-wrap:anywhere}
+.focus-list span {min-width:0;overflow-wrap:anywhere}
+.focus-list span strong {white-space:normal}
+.focus-list button {align-self:center;flex:none}
+@media(max-width:540px){.focus-list div{flex-direction:column}.focus-list button{align-self:start}}

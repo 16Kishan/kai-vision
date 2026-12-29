@@ -171,6 +171,10 @@ function syntheticPdf() {
     await page.locator(".revision-next").getByRole("heading",{name:"Learn new flashcards"}).waitFor();
     assert.equal(await page.getByLabel("Library latest Good ratings").getAttribute("value"),"1");
     assert.equal(await page.getByLabel("Library latest Again ratings").getAttribute("value"),"1");
+    await page.locator("[data-target-card]").filter({hasText:"Review early"}).first().click();
+    await page.getByText("FLASHCARD • 1 / 1",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"End session"}).click();
+    await page.getByRole("button",{name:"Planner",exact:true}).click();
     await page.getByRole("button",{name:"Start recommended review →"}).click();
     await page.getByText(/FLASHCARD • 1 \/ /).waitFor();
     await page.getByRole("button",{name:"End session"}).click();

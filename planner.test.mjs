@@ -103,3 +103,13 @@ test("daily flashcard counts and combined streaks remain distinct from practice 
  assert.deepEqual(p.combined,{answered:1,reviews:6,activeDays:3,streak:3,longest:3});
  assert.equal(p.days.at(-1).reviews,3);
 });
+
+test("focus cards keep document identity and put due material first",()=>{
+  const card=cards[0];
+  const p=studyPlan([doc("A",{misses:{[card.term]:8},due:{[card.question]:{next:now+100,lastRating:"Again"}}}),
+    doc("B",{due:{[card.question]:{next:now,lastRating:"Hard"}}})],now);
+  assert.deepEqual(p.targets.map(t=>[t.id,t.due,t.misses]),[[1,true,0],[0,false,8]]);
+});
+test("recovered recall alone and unmatched misses do not create targets",()=>{
+  assert.equal(studyPlan([doc("A",{misses:{unknown:2},due:{[cards[0].question]:{lastRating:"Good",lapses:4}}})],now).targets.length,0);
+});

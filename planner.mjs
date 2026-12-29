@@ -1,4 +1,5 @@
 import { deck, index } from "./engine.mjs";
+import {missCount} from "./integrity.mjs";
 import { reviewStats } from "./review.mjs";
 import {reviewDayKey} from "./backup.mjs";
 
@@ -16,6 +17,7 @@ export function studyPlan(docs, now = Date.now()) {
   nextWeek.setDate(nextWeek.getDate() + days.length);
   let due = 0, scheduled = 0, cards = 0, attempts = 0, correct = 0, answered = 0, later = 0;
   const weak = new Map();
+  const targets = [];
   let reviewedCards = 0, recallRatings = 0, recallLapses = 0, newDue = 0, returningDue = 0;
   const lastRatings = {Again:0,Hard:0,Good:0,Easy:0};
   const documents = docs.map((doc, id) => {
@@ -28,6 +30,14 @@ export function studyPlan(docs, now = Date.now()) {
     for (const card of terms) {
       const review = doc.due?.[card.question];
       const next = review?.next;
+      const misses = missCount(doc.misses,card.term);
+      const rating = review?.lastRating;
+      const difficulty = rating==="Again" ? 2 : rating==="Hard" ? 1 : 0;
+      if (difficulty || misses) {
+        const due = !(next > now);
+        const priority = Math.min(5,misses) + difficulty - (rating==="Good" || rating==="Easy" ? 1 : 0);
+        targets.push({id,card,misses,rating,due,priority});
+      }
       if (review && review.days > 0) reviewed++;
       if (!(next > now)) {
         ready++;
@@ -70,7 +80,8 @@ export function studyPlan(docs, now = Date.now()) {
     fresh ? {mode:"new",id:fresh.id,count:Math.min(10,fresh.newDue)} :
     upcoming ? {mode:"wait",id:upcoming.id,next:upcoming.nextReview} : {mode:"empty"};
   const ratedCards=Object.values(lastRatings).reduce((sum,n)=>sum+n,0);
-  return { days, documents, newDue, returningDue, lastRatings, ratedCards, recommendation, due, scheduled, cards, attempts, correct, answered, later, reviewedCards, recallRatings, recallLapses,
+  targets.sort((a,b)=>Number(b.due)-Number(a.due) || b.priority-a.priority || b.misses-a.misses);
+  return { targets:targets.slice(0,5), days, documents, newDue, returningDue, lastRatings, ratedCards, recommendation, due, scheduled, cards, attempts, correct, answered, later, reviewedCards, recallRatings, recallLapses,
     accuracy: answered ? Math.round(correct / answered * 100) : null,
     weak: [...weak.values()].sort((a,b) => b.count - a.count || a.term.localeCompare(b.term)).slice(0,5) };
 }
