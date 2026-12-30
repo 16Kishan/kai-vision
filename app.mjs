@@ -63,18 +63,22 @@ function openDoc(doc, view = "Overview") {
   cards = deck(rows);
   show(view);
 }
-const tabs = [
-  "Overview",
-  "Ask notes",
-  "Quiz",
-  "Exam",
-  "Flashcards",
-  "Notebook",
-  "Study space",
-  "Planner",
-  "Library",
-  "Profile",
-];
+const icons = {
+  Overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  Library:"M4 4v16 M8 4v16 M12 5l4-1 4 15-4 1z",
+  Notebook:"M5 3h13a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5z M3 7h4 M3 12h4 M3 17h4 M11 8h5",
+  "Ask notes":"M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2z M8 9h8 M8 13h5",
+  Flashcards:"M3 9h18v12H3z M5 6h14 M8 3h8 M9 15h6",
+  Quiz:"M9 4H5a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-4 M9 2h6v5H9z M8 14l3 3 5-6",
+  Exam:"M12 6a8 8 0 1 0 .01 0 M10 2h4 M12 2v4 M18 8l2-2 M12 14l3-3",
+  Planner:"M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M8 15h2 M14 15h2",
+  "Study space":"M3 9V5a2 2 0 0 1 2-2h4 M15 3h4a2 2 0 0 1 2 2v4 M21 15v4a2 2 0 0 1-2 2h-4 M9 21H5a2 2 0 0 1-2-2v-4 M12 8a4 4 0 1 0 .01 0",
+  Profile:"M12 3a4 4 0 1 0 .01 0 M4 21v-2a8 6 0 0 1 16 0v2"
+};
+const tabs=Object.keys(icons);
+function icon(name){
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
+}
 function button(label, fn, cls = "", parent = main) {
   const el = document.createElement("button");
   el.textContent = label;
@@ -122,8 +126,10 @@ function show(name) {
   tab = name;
   if(stored)status.textContent = "";
   $("nav").replaceChildren();
+  $("#view-title").textContent=name;
   tabs.forEach((t) => {
     const navButton = button(t, () => show(t), t === tab ? "active" : "", $("nav"));
+    navButton.insertAdjacentHTML("afterbegin",icon(t));
     if (t === tab) navButton.setAttribute("aria-current", "page");
   });
   const active = $("nav .active");
@@ -150,7 +156,7 @@ function show(name) {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
       hits = d.history.reduce((a, h) => a + h.score, 0);
     main.innerHTML = `<article class="hero">
-      <canvas aria-hidden="true"></canvas>
+      <div class="book" aria-hidden="true"><b>${esc(d.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase())}</b></div>
       <small>${esc(d.subject)} &nbsp; / &nbsp; ${d.pages.length} pages</small>
       <h1>${esc(d.name)}</h1>
       <div class="stats"><span>${due.length} cards due</span><span>${d.history.length} ${d.history.length === 1 ? "quiz" : "quizzes"} completed</span><span>${tries ? Math.round((hits / tries) * 100) + "% accuracy" : "No scores yet"}</span></div>
@@ -159,44 +165,14 @@ function show(name) {
       <div class=grid><article><h2>Study summary</h2><p class="muted">Key excerpts from your notes, with source pages.</p></article><aside></aside></div><article id=progress><h2>Revision history</h2></article>`;
     button("Start quiz  →", () => show("Quiz"), "primary", $(".actions"));
     button("Timed exam", () => show("Exam"), "", $(".actions"));
-    button("Read notes", () => show("Notebook"), "", $(".actions"));
-    button("Revision plan", () => show("Planner"), "", $(".actions"));
-    for (const [title, desc, path] of [
-      [
-        "Ask notes",
-        "Find answers with page references",
-        "M4 4h16v13H9l-5 4z M8 9h8M8 13h5",
-      ],
-      [
-        "Flashcards",
-        "Adaptive intervals and recall ratings",
-        "M3 7l14 -4 3 13 -14 4z M8 11l6 -1.7 M9 14l4 -1",
-      ],
-      [
-        "Planner",
-        "See due reviews and quiz performance",
-        "M4 6h16v14H4z M7 3v6 M17 3v6 M4 11h16 M8 15h3 M13 15h3",
-      ],
-      [
-        "Notebook",
-        "Annotate and bookmark source pages",
-        "M4 4h7v16H4z M13 4h7v16h-7 M6 8h3 M15 8h3 M6 12h3 M15 12h3",
-      ],
-      [
-        "Study space",
-        "Focus timer, calendar and assignments",
-        "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2",
-      ],
-      [
-        "Library",
-        "Browse and organise your notes",
-        "M3 4h4v16H3z M10 4v16 M13 5l4 -1 4 15 -4 1z",
-      ],
+    for (const [title,desc] of [
+      ["Notebook","Read and annotate pages"],["Ask notes","Find cited answers"],
+      ["Flashcards","Review key terms"],["Planner","Plan your revision"],
+      ["Study space","Focus timer and tasks"],["Library","Manage your notes"]
     ]) {
       const tile = button("", () => show(title), "tool", $(".tools"));
-      tile.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg><strong>${title}</strong><span>${desc}</span>`;
+      tile.innerHTML = icon(title)+`<strong>${title}</strong><span>${desc}</span>`;
     }
-    drawSculpture();
     const top = summarize(rows, 5);
     top.forEach((r) => cite(r, $(".grid article")));
     if (!top.length) $(".grid article").append("Not enough text to summarize.");
@@ -420,7 +396,7 @@ $("#theme").onclick = () =>
   (localStorage.theme = document.body.classList.toggle("dark")
     ? "dark"
     : "light");
-document.body.classList.toggle("dark", localStorage.theme !== "light");
+document.body.classList.toggle("dark", localStorage.theme === "dark");
 openDoc(docs[0]);
 if(libraryLoad.recovery!==null){
   const recovery=document.createElement("section");
@@ -533,36 +509,6 @@ function downloadRevisionReport(){
   link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function drawSculpture() {
-  const canvas = $(".hero canvas");
-  if (!canvas) return;
-  const w = (canvas.width = canvas.clientWidth * 2),
-    h = (canvas.height = canvas.clientHeight * 2);
-  const ctx = canvas.getContext("2d"),
-    s = Math.min(w / 4.65, h / 3.4);
-  ctx.translate(w * 0.49, h * 0.52);
-  ctx.rotate(-0.42);
-  ctx.scale(s, s);
-  const { sin, cos, PI } = Math;
-  for (let i = 0; i < 154; i++) {
-    const t = (i * 2 * PI) / 154;
-    ctx.beginPath();
-    for (let j = 0; j <= 126; j++) {
-      const u = (j * 2 * PI) / 126,
-        r = 1.17 + 0.63 * cos(u) + 0.13 * sin(3 * t);
-      const x = r * cos(t),
-        y = 0.49 * r * sin(t) + 0.57 * sin(u) + 0.39 * sin(2 * t + 0.6);
-      ctx[j ? "lineTo" : "moveTo"](x, y);
-    }
-    ctx.strokeStyle =
-      "rgba(246,213,164," + (0.22 + 0.58 * (0.5 + 0.5 * sin(t * 3))) + ")";
-    ctx.lineWidth = 1.35 / s;
-    ctx.stroke();
-  }
-}
-let resizeFrame;
-window.addEventListener("resize",()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(drawSculpture)});
-
 function renderPlanner() {
   const plan = studyPlan(docs);
   const performance = performanceDashboard(docs,plan);
