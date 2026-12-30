@@ -15,6 +15,14 @@ const server = createServer(async (req,res) => {
   }
   if (!url.pathname.startsWith(prefix)) {res.writeHead(404).end();return;}
   const relative = url.pathname.slice(prefix.length) || "index.html";
+  if(relative==="legacy.js"){
+    res.writeHead(200,{"Content-Type":"text/javascript"}).end(`
+      self.addEventListener("fetch",event=>{
+        if(new URL(event.request.url).pathname.endsWith("/desk.html"))
+          event.respondWith(new Response("Legacy gold desk",{headers:{"Content-Type":"text/html"}}));
+      });`);
+    return;
+  }
   const path = resolve(root, relative);
   if (!path.startsWith(root + "/")) {res.writeHead(403).end(); return;}
   try {
@@ -69,6 +77,26 @@ function syntheticPdf() {
   let browser;
   try {
     browser = await chromium.launch(process.env.KAI_TEST_CHROMIUM ? {executablePath:process.env.KAI_TEST_CHROMIUM} : {});
+    const legacy = await browser.newPage({viewport:{width:1366,height:900}});
+    await legacy.goto(base+"api/test");
+    await legacy.evaluate(async()=>{
+      localStorage.setItem("upgradeMarker","keep");
+      await navigator.serviceWorker.register("./legacy.js");
+      await navigator.serviceWorker.ready;
+    });
+    await legacy.goto(base+"desk.html");
+    await legacy.getByText("Legacy gold desk").waitFor();
+    const fresh = await legacy.context().newPage();
+    await fresh.goto(base+"update.html");
+    await fresh.getByRole("heading",{name:"Study summary"}).waitFor();
+    assert.equal(await fresh.evaluate(()=>localStorage.getItem("upgradeMarker")),"keep");
+    await fresh.locator("#theme").click();
+    assert.equal(await fresh.locator("#upload").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(245, 245, 245)");
+    assert.equal(await fresh.locator("nav").evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await legacy.reload();
+    await legacy.getByRole("heading",{name:"Study summary"}).waitFor();
+    await legacy.context().close();
+    console.log("PASS legacy offline upgrade with another tab open, graphite theme and retained storage");
     const page = await browser.newPage({viewport:{width:390,height:844}});
     const errors = [];
     page.on("pageerror",err=>errors.push(err.message));

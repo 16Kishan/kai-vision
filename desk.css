@@ -778,3 +778,6 @@ main>h2,.planner-head h2,.library-head h2{font-size:clamp(32px,4vw,44px)}
 .practice-link:hover{background:var(--rail)}
 .reading-head small{font-size:13px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--sub)}
 @media(min-width:961px){.bar nav button{padding-inline:12px}.bar .brand{padding-left:10px}.bar nav button:nth-child(5),.bar nav button:nth-child(8),.bar nav button:last-child{margin-top:18px}}
+
+body > #update-app:not([hidden]){position:fixed;z-index:20;right:16px;bottom:16px;border:1px solid #888;border-radius:8px;background:#18181b;color:white;box-shadow:0 3px 14px #0002;font:500 14px system-ui,sans-serif;padding:12px 18px}
+body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}

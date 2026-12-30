@@ -66,3 +66,6 @@ footer,.pwa-controls{flex-wrap:wrap}
 @media(max-width:980px){.pitch{align-items:start;flex-direction:column}.cycle{gap:7px}.cycle div:not(:nth-child(2)){padding:8px}.cycle span,.cycle small{font-size:11px}}
 @media(max-width:790px){.sheet{grid-template-columns:1fr}.paper{border-right:0;border-bottom:1px solid var(--line)}.pitch{padding:36px 0}.pitch p{font-size:16px}#faq{display:block;padding:48px 0}#faq h2{margin-bottom:24px}.brand{font-size:19px}.brand img{width:28px}nav{gap:16px}header,footer{gap:10px;padding:17px 0}.cycle{margin:20px 0}.byline{margin-bottom:18px}}
 @media(max-width:480px){header,footer,.spread,#faq{width:91%}article{padding:19px 16px}.paper p{font-size:17px}h1{font-size:clamp(38px,10vw,46px)}.actions{gap:14px;font-size:14px}.primary{padding:12px 14px;gap:10px}.cycle{font-size:12px}.cycle div:not(:nth-child(2)){padding:7px 4px}.cycle span,.cycle small{font-size:10px}.byline{font-size:12px}#choices{gap:20px}h3{font-size:24px;margin-top:22px}}
+
+body > #update-app:not([hidden]){position:fixed;z-index:20;right:16px;bottom:16px;border:1px solid #888;border-radius:8px;background:#18181b;color:white;box-shadow:0 3px 14px #0002;font:500 14px system-ui,sans-serif;padding:12px 18px}
+body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
