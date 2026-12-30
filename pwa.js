@@ -52,19 +52,33 @@
   }
   refreshStatus();
   function showUpdate() {
-    if (registration?.waiting && navigator.serviceWorker.controller) update.hidden = false;
+    update.hidden = !(registration?.waiting && navigator.serviceWorker.controller);
+    if (!update.hidden) {
+      document.body.append(update);
+    }
   }
   update.addEventListener("click", () => {
-    if (!registration?.waiting) return;
+    if (!registration?.waiting) {
+      if (confirm("Reload the updated app? Finish any active quiz first.")) location.reload();
+      return;
+    }
     // Unsaved quiz progress may be lost on reload; explicit user action.
     if (!confirm("Reload to install the update? Finish any active quiz first.")) return;
     applying = true;
     update.disabled = true;
     registration.waiting.postMessage("ACTIVATE_UPDATE");
   });
+  let controlled = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!controlled) { controlled = true; ready = true; refreshStatus(); return; }
     if (applying) location.reload();
-    else { ready = true; refreshStatus(); }
+    else {
+      ready = true;
+      refreshStatus();
+      update.hidden = false;
+      update.textContent = "Reload updated app";
+      document.body.append(update);
+    }
   });
   (async () => {
     try {
@@ -83,6 +97,7 @@
         refreshStatus();
       }
       showUpdate();
+      registration.installing?.addEventListener("statechange", showUpdate);
       registration.addEventListener("updatefound", () => {
         registration.installing?.addEventListener("statechange", showUpdate);
       });
