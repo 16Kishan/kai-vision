@@ -77,7 +77,8 @@ function syntheticPdf() {
   let browser;
   try {
     browser = await chromium.launch(process.env.KAI_TEST_CHROMIUM ? {executablePath:process.env.KAI_TEST_CHROMIUM} : {});
-    const legacy = await browser.newPage({viewport:{width:1366,height:900}});
+    const upgradeContext = await browser.newContext({viewport:{width:1366,height:900}});
+    const legacy = await upgradeContext.newPage();
     await legacy.goto(base+"api/test");
     await legacy.evaluate(async()=>{
       localStorage.setItem("upgradeMarker","keep");
