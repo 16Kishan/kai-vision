@@ -87,6 +87,7 @@ async function waitFor(predicate, label, seconds=30) {
     await a.locator('input[name="date"]').fill("2099-01-01");
     await a.getByRole("textbox",{name:"Topics, one per line"}).fill("Paging\nDeadlocks");
     await a.getByRole("button",{name:"Save timetable"}).click();
+    await a.getByLabel("Complete Cloud timetable fixture today").click();
     await importNote(a,"Device A.txt");
     await waitFor(()=>contains("Device A.txt"),"legacy automatic upload");
     assert.equal(row.payload.examPlan,undefined);
@@ -107,6 +108,7 @@ async function waitFor(predicate, label, seconds=30) {
     assert.equal(await b.evaluate(()=>JSON.parse(localStorage.kaiVisionV1).some(d=>d.name==="Device A.txt")),true);
     assert.equal(await b.evaluate(()=>Object.values(JSON.parse(localStorage.kaiVisionV1).find(d=>d.name==="Device A.txt").reviewDaily??{}).some(counts=>counts[2]===1)),true);
     assert.equal(await b.evaluate(()=>JSON.parse(localStorage.kaiVisionExamPlan1).name),"Cloud timetable fixture");
+    assert.equal(await b.evaluate(()=>JSON.parse(localStorage.kaiVisionExamPlan1).done.length),1);
     console.log("PASS second device adoption including exam timetable and review counts");
     await importNote(a,"A later.txt");
     await profile(a);

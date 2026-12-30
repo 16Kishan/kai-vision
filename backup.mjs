@@ -1,4 +1,4 @@
-import {examWeek} from "./focus.mjs";
+import {examWeek,validDay} from "./focus.mjs";
 
 // Optional, bounded daily flashcard history in format-1 snapshots.
 export const REVIEW_DAYS_LIMIT=366;
@@ -64,12 +64,22 @@ export function validate(data) {
     !data.docs.every(valid)
   )
     throw Error("Invalid KAI Vision backup.");
-  if(Object.hasOwn(data,"examPlan")&&data.examPlan!==null){
-    const p=data.examPlan;
+  if(Object.hasOwn(data,"examPlan")) examPlans(data.examPlan);
+  return data;
+}
+
+export function examPlans(value){
+  if(value===null)return [];
+  const plans=Array.isArray(value)?value:[value];
+  if(!plans.length||plans.length>20)throw Error("Expected 1–20 exams.");
+  for(const p of plans){
     if(!p||typeof p!=="object"||Array.isArray(p)||
-      Object.keys(p).sort().join(",")!=="date,minutes,name,start,time,topics")
+       !["date,minutes,name,start,time,topics","date,done,minutes,name,start,time,topics"].includes(Object.keys(p).sort().join(",")))
       throw Error("Invalid exam timetable in backup.");
     examWeek(p,p.start);
+    if(Object.hasOwn(p,"done")&&(!Array.isArray(p.done)||p.done.length>3660||
+      new Set(p.done).size!==p.done.length||p.done.some(d=>!validDay(d)||d<p.start||d>=p.date)))
+      throw Error("Invalid study dates.");
   }
-  return data;
+  return plans;
 }
