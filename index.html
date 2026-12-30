@@ -13,10 +13,10 @@
     <link rel="icon" href="icon-192.png" />
     <link rel="apple-touch-icon" href="icon-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <meta name="theme-color" content="#fcfbf7" />
+    <meta name="theme-color" content="#ffffff" />
     <script defer src="pwa.js"></script>
-    <link rel="stylesheet" href="welcome.css?v=7" />
-    <script defer src="welcome.js?v=6"></script>
+    <link rel="stylesheet" href="welcome.css?v=8" />
+    <script defer src="welcome.js?v=7"></script>
   </head>
   <body>
     <section class="intro">
@@ -24,38 +24,36 @@
         <a class="brand" href="./"
           ><img src="icon-192.png" alt="" /> KAI <i>Vision</i></a
         >
-        <nav><a href="#preview">Live example</a><a href="#faq">FAQ</a></nav>
-        <a class="outline" href="desk.html">Open study desk ↗</a>
+        <nav><a href="#faq">Help</a><a href="desk.html#library">My library ↗</a></nav>
       </header>
       <div class="spread">
         <div class="pitch">
-          <h1>Study with <i>clarity.</i></h1>
-          <p>Read your notes, practise with flashcards, and check answers against the original page.</p>
-          <div class="actions"><a class="primary" href="desk.html" id="start">Start studying <span>→</span></a></div>
-          <small>Free to use · No account required</small>
+          <div>
+            <h1>Your notes, <i>in practice.</i></h1>
+            <p>Make quizzes and flashcards from a PDF, a photo or your own text.</p>
+          </div>
+          <div class="actions">
+            <a class="primary" href="desk.html" id="start">Open study desk <span>→</span></a>
+            <a class="write" href="desk.html#write">Write notes</a>
+          </div>
         </div>
         <section id="preview" aria-label="Interactive example">
           <div class="sheet">
           <article class="paper">
-            <small>Operating Systems &nbsp; / &nbsp; Page 2</small>
-            
-            <p>
-              <mark
-                >Deadlock is a state where processes wait indefinitely for
-                resources held by each other.</mark
-              >
-              Circular wait occurs when each process waits for a resource held
-              by the next process in a cycle.
-            </p>
-            <p>
-              Resource ordering prevents circular wait by enforcing a common
-              acquisition order.
-            </p>
+            <div class="byline"><span>Operating Systems</span><span>Sample notes &nbsp; / &nbsp; p. 2</span></div>
+            <h2>Deadlock</h2>
+            <p><mark>Deadlock happens when two or more processes each wait for a resource another process holds.</mark></p>
+            <div class="cycle" role="img" aria-label="Process A holds the printer and needs the scanner. Process B holds the scanner and needs the printer.">
+              <div>Process A<small>Holds printer</small></div>
+              <div aria-hidden="true"><span>needs scanner</span><b></b><b></b><span>needs printer</span></div>
+              <div>Process B<small>Holds scanner</small></div>
+            </div>
+            <p><mark>In a circular wait, each process waits for the next one in a cycle.</mark> <mark>Resource ordering prevents this by requiring every process to request resources in the same order.</mark></p>
           </article>
           <article class="practice">
             <div id="choices">
-              <button aria-pressed="true">Ask notes</button
-              ><button aria-pressed="false">Quiz</button
+              <button aria-pressed="false">Ask notes</button
+              ><button aria-pressed="true">Quiz</button
               ><button aria-pressed="false">Flashcard</button>
             </div>
             <div id="example" aria-live="polite"></div>
@@ -67,14 +65,14 @@
     <main>
       <section id="faq">
 
-        <h2>Common questions</h2>
+        <h2>Before you start</h2>
         <details>
           <summary>What can I import?</summary>
           Open the study desk and choose Import notes. Import PDF, TXT, PNG, JPEG or WebP files up to 20 MB and 200 PDF pages. Built-in English OCR recognizes up to 20 scanned pages per import, on your device. Check the extracted text against the original.
         </details>
         <details>
           <summary>Where do my notes go?</summary>
-          Extracted text and progress stay in this browser on this device.
+          By default, extracted text and progress stay in this browser. You can choose to back up or sync your library after signing in.
           Clearing site data removes them, so keep the original files.
         </details>
         <details>

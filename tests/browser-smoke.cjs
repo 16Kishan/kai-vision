@@ -355,14 +355,20 @@ function syntheticPdf() {
     const urlsAfter = await page.evaluate(async()=> (await Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>r.url)))).flat());
     assert.ok(!urlsAfter.some(url=>url.includes("/api/") || url.includes("Offline.txt") || url.includes("Offline.pdf") || url.includes("Scan.png") || url.includes("Scan.pdf")));
     await page.goto(base);
-    await page.getByRole("heading",{name:"Study with clarity."}).waitFor();
+    await page.getByRole("heading",{name:"Your notes, in practice."}).waitFor();
     await page.getByRole("button",{name:"Quiz",exact:true}).click();
     await page.getByRole("button",{name:"Resource ordering"}).click();
-    await page.getByText(/Correct. A common/).waitFor();
+    await page.getByText(/Correct. If both/).waitFor();
     for(const width of [320,390,768,1024,1440]){
       await page.setViewportSize({width,height:844});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Landing overflow at "+width);
     }
+    await page.getByRole("button",{name:"Flashcard",exact:true}).click();
+    await page.getByRole("button",{name:"Reveal answer"}).click();
+    await page.getByRole("button",{name:"Show question"}).waitFor();
+    await page.getByRole("link",{name:"Write notes"}).click();
+    await page.getByRole("dialog",{name:"Create text notes"}).waitFor();
+    await page.getByRole("button",{name:"Cancel",exact:true}).click();
     assert.deepEqual(errors,[]);
     console.log("PASS manifest, offline reload, offline import and practice, private API bypass, and offline landing page");
   } finally {
