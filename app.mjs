@@ -1,4 +1,4 @@
-import {EXAM_PLAN_KEY} from "./backup.mjs";
+import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
 import {dayKey,examWeek} from "./focus.mjs";
 import { profile } from "./profile.mjs";
 import { index, searchLibrary, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
@@ -516,38 +516,43 @@ function downloadRevisionReport(){
   link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function renderExamPlan(){
+function renderExamPlan(selected=0){
   const root=$("#exam-plan"), key=EXAM_PLAN_KEY, today=dayKey();
-  let plan,week,raw;
+  let plan,week,raw,plans;
   try {
     raw=localStorage.getItem(key);
-    if(raw!==null){
-      plan=JSON.parse(raw);
-      if(plan!==null)week=examWeek(plan,today);
-    }
+    plans=examPlans(JSON.parse(raw));
+    root.replaceChildren();
+    plan=plans[selected];
+    if(plan)week=examWeek(plan,today);
   }catch{
     root.textContent="Exam plan unavailable. Your stored data has been left unchanged.";
     return;
   }
-  function storePlan(next){
+  function storePlan(next,index=selected,view=index){
     try{
       if(localStorage.getItem(key)!==raw){
         status.textContent="Plan changed in another tab. Reopen Planner before editing.";
         return;
       }
-      localStorage.setItem(key,JSON.stringify(next));
+      const updated=plans.slice();
+      if(next)updated[index]=next;
+      else updated.splice(index,1);
+      const value=updated.length>1?updated:updated[0]??null;
+      examPlans(value);
+      localStorage.setItem(key,JSON.stringify(value));
       window.dispatchEvent(new Event("kai-library-changed"));
-      renderExamPlan();
+      renderExamPlan(next?view:0);
     }catch{status.textContent="Could not save your exam plan in this browser.";}
   }
-  function edit(){
+  function edit(plan,index){
     root.innerHTML=`<form class="prep-form">
       <label>Exam name<input name="exam" maxlength="80" placeholder="Operating Systems" required></label>
       <label>Exam date<input name="date" type="date" min="${today}" max="9999-12-31" required></label>
       <label>Daily start<input name="time" type="time" value="18:00" required></label>
       <label>Minutes per day<input name="minutes" type="number" min="10" max="120" value="30" required></label>
       <label class="prep-wide">Topics, one per line<textarea name="topics" rows="4" maxlength="7260" placeholder="Paging&#10;Deadlocks&#10;Scheduling" required></textarea></label>
-      <p class="prep-wide muted">One exam timetable. The plan runs until the day before your exam. Saving restarts the schedule from today.</p>
+      <p class="prep-wide muted">Study until the day before the exam. Changing topics or the exam date restarts the schedule and clears checkmarks.</p>
       <div class="prep-wide"><button type="submit" class="primary">Save timetable</button> <button type="button" id="prep-cancel">Cancel</button></div>
       <span role="alert" class="prep-wide"></span></form>`;
     const form=root.querySelector("form"), fields=form.elements;
@@ -558,19 +563,23 @@ function renderExamPlan(){
       fields.minutes.value=plan.minutes;
       fields.topics.value=plan.topics.join("\n");
     }
-    $("#prep-cancel").onclick=renderExamPlan;
+    $("#prep-cancel").onclick=()=>renderExamPlan(selected);
     form.onsubmit=e=>{
       e.preventDefault();
       const next={name:fields.exam.value.trim(),date:fields.date.value,time:fields.time.value,
         minutes:Number(fields.minutes.value),start:dayKey(),
         topics:fields.topics.value.split("\n").map(t=>t.trim()).filter(Boolean)};
       try{examWeek(next)}catch(error){form.querySelector('[role="alert"]').textContent=error.message;return;}
-      storePlan(next);
+      if(plan&&plan.date===next.date&&JSON.stringify(plan.topics)===JSON.stringify(next.topics)){
+        next.start=plan.start;
+        if(plan.done)next.done=plan.done;
+      }else if(plan?.done?.length&&!confirm("Restart this timetable and clear its completed sessions?"))return;
+      storePlan(next,index);
     };
     fields.exam.focus();
   }
   if(!plan){
-    button("＋ Add exam countdown",edit,"",root);
+    button("＋ Add exam countdown",()=>edit(null,0),"",root);
     return;
   }
   const count=week.left<0?"Exam passed":week.left===0?"Exam today":week.left===1?"1 day left":week.left+" days left";
@@ -579,7 +588,47 @@ function renderExamPlan(){
     <span class="muted">${esc(label(plan.date))}, ${plan.date.slice(0,4)} · Saved on this device</span></div><div id="prep-controls"></div></div>
     ${week.days.length?`<details open><summary>Daily timetable · next ${week.days.length} ${week.days.length===1?"day":"days"}</summary>
     ${week.days.map(day=>`<div class="prep-row"><strong>${day.key===today?"Today":esc(label(day.key))}</strong><time>${day.slot}</time><span>${day.review?"Review · ":""}${esc(day.items.join(" · "))}</span></div>`).join("")}</details>`:""}`;
-  button("Edit plan",edit,"",$("#prep-controls"));
+  const sessions=plans.map((p,i)=>({p,i,day:examWeek(p,today).days.find(d=>d.key===today)}))
+    .filter(x=>x.day).sort((a,b)=>a.p.time.localeCompare(b.p.time));
+  const agenda=document.createElement("div");
+  agenda.className="prep-agenda";
+  root.prepend(agenda);
+  if(sessions.length){
+    const completed=sessions.filter(({p})=>p.done?.includes(today)).length;
+    agenda.innerHTML=`<strong>Today · ${completed} of ${sessions.length} complete</strong>`;
+    for(const {p,i,day} of sessions){
+      const row=document.createElement("label");
+      const check=document.createElement("input");
+      check.type="checkbox";
+      check.checked=p.done?.includes(today)??false;
+      check.setAttribute("aria-label","Complete "+p.name+" today");
+      check.onchange=()=>{
+        const done=new Set(p.done);
+        if(check.checked)done.add(today);else done.delete(today);
+        check.checked=!check.checked;
+        if(dayKey()!==today)return renderExamPlan(selected);
+        storePlan({...p,done:[...done].sort()},i,selected);
+      };
+      const detail=document.createElement("span");
+      detail.textContent=p.time+" · "+p.name+" — "+day.items.join(", ");
+      row.append(check,detail);
+      agenda.append(row);
+    }
+  }
+  const picker=document.createElement("div");
+  picker.className="prep-picker";
+  if(plans.length>1){
+    const select=document.createElement("select");
+    select.setAttribute("aria-label","Exam timetable");
+    plans.forEach((p,i)=>select.add(new Option(p.name+" · "+label(p.date),String(i))));
+    select.value=String(selected);
+    select.onchange=()=>renderExamPlan(Number(select.value));
+    picker.append(select);
+  }
+  if(plans.length<20)button("＋ Add another exam",()=>edit(null,plans.length),"",picker);
+  agenda.append(picker);
+  root.querySelector(".prep-header .muted").append(" · "+(plan.done?.length||0)+" sessions completed");
+  button("Edit plan",()=>edit(plan,selected),"",$("#prep-controls"));
   button("Remove",()=>{if(confirm("Remove this exam timetable? Your notes and quiz history will stay."))storePlan(null)},"",$("#prep-controls"));
 }
 function renderPlanner() {

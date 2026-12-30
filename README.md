@@ -158,4 +158,4 @@ Open **Study space** for a configurable focus timer with pause, resume and reset
 
 ### Exam timetable portability
 
-Exam plans are included in JSON and manual cloud backups. Enable automatic sync in Profile, or choose **Include exam timetable** if you enabled sync before this release. Remote changes still require explicit approval. Removing a plan syncs its removal. Legacy backups without timetable data leave the current plan unchanged. One timetable per device or synced account.
+Exam plans are included in JSON and manual cloud backups. Enable automatic sync in Profile, or choose **Include exam timetable** if you enabled sync before this release. Remote changes still require explicit approval. Removing a plan syncs its removal. Legacy backups without timetable data leave the current plan unchanged. Keep up to 20 exams. Check off today’s sessions in Planner and switch exams to view their schedules. Changing topics or the exam date restarts that plan. Update every device before syncing multiple exams.

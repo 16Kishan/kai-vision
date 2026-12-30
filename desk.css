@@ -797,3 +797,12 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 .prep-wide{grid-column:1/-1;margin:0}
 @media(max-width:1100px){.prep-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.prep-form{grid-template-columns:1fr}.prep-row span{flex-basis:100%}.prep-row{gap:6px}}
+
+.prep-agenda{border-bottom:1px solid var(--hair);margin-bottom:18px;padding-bottom:16px}
+.prep-agenda label,.prep-picker{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:14px}
+.prep-agenda label{cursor:pointer}
+.prep-agenda input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--ink);margin:0}
+.prep-agenda input:checked+span{text-decoration:line-through;color:var(--sub)}
+.prep-picker{flex-wrap:wrap;justify-content:space-between}
+.prep-picker select{min-width:0;max-width:100%;padding:10px;border-radius:7px;color:var(--ink);background:var(--panel);border:1px solid var(--hair)}
+.prep-header>div{min-width:0}

@@ -54,3 +54,12 @@ test("exam timetable snapshot and legacy restore semantics", async()=>{
     assert.deepEqual(snapshotWithExam(data,storage).examPlan,plan);
   }
 });
+
+test("multiple exams preserve independent progress and reject invalid dates",()=>{
+ const p={name:"OS",start:"2026-12-31",date:"2027-01-03",time:"18:00",minutes:30,topics:["Paging"]};
+ const examPlan=[p,{...p,name:"DBMS",done:[p.start]}];
+ assert.deepEqual(validate({...data,examPlan}).examPlan,examPlan);
+ for(const done of [[p.date],[p.start,p.start],["2026-02-30"],null])
+   assert.throws(()=>validate({...data,examPlan:[p,{...p,done}]}));
+ assert.throws(()=>validate({...data,examPlan:Array(21).fill(p)}));
+});
