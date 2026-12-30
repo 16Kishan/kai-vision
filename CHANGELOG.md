@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.0 — Portable exam timetables
+
+- Include exam countdown plans in JSON and Cloudflare backups.
+- Allow timetable uploads through opt-in, revision-aware sync. Existing sync users approve the expanded data scope separately.
+- Preserve local timetables when restoring older snapshots and propagate explicit plan removal.
+
 ## 1.6.0 — Flashcard activity history
 
 - Record daily recall rating counts in library snapshots, retaining up to 366 recorded days per document.

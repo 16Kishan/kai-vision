@@ -34,3 +34,23 @@ test("daily recall log is optional, portable, and strictly bounded",()=>{
   const tooMany=Object.fromEntries(Array.from({length:367},(_,i)=>[new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),[1,0,0,0]]));
   assert.throws(()=>validate({...data,docs:[{...doc,reviewDaily:tooMany}]}));
 });
+
+test("exam timetable snapshot and legacy restore semantics", async()=>{
+  const {snapshotWithExam,restoreExam,EXAM_PLAN_KEY}=await import("./backup.mjs");
+  const map=new Map();
+  const storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+  const plan={name:"OS",date:"2027-01-10",start:"2026-12-30",time:"18:00",minutes:30,topics:["Paging","Deadlock"]};
+  storage.setItem(EXAM_PLAN_KEY,JSON.stringify(plan));
+  assert.deepEqual(snapshotWithExam(data,storage,false),data);
+  assert.deepEqual(snapshotWithExam(data,storage).examPlan,plan);
+  restoreExam(data,storage);
+  assert.deepEqual(JSON.parse(storage.getItem(EXAM_PLAN_KEY)),plan);
+  restoreExam({...data,examPlan:null},storage);
+  assert.equal(snapshotWithExam(data,storage).examPlan,null);
+  restoreExam({...data,examPlan:plan},storage);
+  assert.deepEqual(snapshotWithExam(data,storage).examPlan,plan);
+  for(const bad of [{...plan,date:"2026-02-30"},{...plan,minutes:0},{...plan,topics:[]},{...plan,extra:"no"},[],false]){
+    assert.throws(()=>restoreExam({...data,examPlan:bad},storage));
+    assert.deepEqual(snapshotWithExam(data,storage).examPlan,plan);
+  }
+});

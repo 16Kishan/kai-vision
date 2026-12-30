@@ -1,4 +1,4 @@
-import {validate} from "./backup.mjs";
+import {validate, snapshotWithExam, EXAM_PLAN_KEY} from "./backup.mjs";
 import {SYNC_KEY, parseSync, digest, snapshotFits, syncOnce} from "./sync.mjs";
 
 const messages = {
@@ -40,10 +40,10 @@ export async function cloudRequest(path, method = "GET", body, revision, owner, 
   }
   return response.json();
 }
-function savedSnapshot() {
+function savedSnapshot(includeExam) {
   const raw=localStorage.getItem("kaiVisionV1");
   if (!raw) throw new Error("No saved library.");
-  return validate({format:1,name:localStorage.kaiName||"",docs:JSON.parse(raw)});
+  return snapshotWithExam({format:1,name:localStorage.kaiName||"",docs:JSON.parse(raw)},localStorage,includeExam);
 }
 function setState(value) {
   localStorage.setItem(SYNC_KEY,JSON.stringify(value));
@@ -66,10 +66,18 @@ export async function enableSync(owner, snapshot) {
     const local=validate(snapshot);
     if(!snapshotFits(local)) throw new Error("Library exceeds 1.5 MB. Use Export JSON.");
     const localDigest=await digest(local);
+    let baselineDigest=localDigest;
     const row=await cloudRequest("backup?download","GET",undefined,undefined,owner);
     let revision=row?.revision;
     if(row) {
-      if(await digest(validate(row.payload))!==localDigest) throw new Error("Cloud and device copies differ. Restore the cloud copy or manually replace it before enabling sync.");
+      const remote=validate(row.payload);
+      baselineDigest=await digest(remote);
+      // A legacy backup has no opinion about an exam plan. Compare the library
+      // independently and let the next revision-checked sync add the timetable.
+      const {examPlan,...legacyLocal}=local;
+      if(baselineDigest!==localDigest &&
+         (Object.hasOwn(remote,"examPlan")||await digest(legacyLocal)!==baselineDigest))
+        throw new Error("Cloud and device copies differ. Restore the cloud copy or manually replace it before enabling sync.");
     } else {
       const result=await cloudRequest("backup","PUT",local,"new",owner);
       revision=result.revision;
@@ -77,15 +85,26 @@ export async function enableSync(owner, snapshot) {
     if(!revision)throw new Error("Cloud revision missing. Try again.");
     // Do not silently enable if another tab signed out or changed accounts.
     if ((await cloudRequest("auth/get-session"))?.user?.id !== owner) throw new Error("Your sign-in changed.");
-    setState({owner,revision,digest:localDigest});
+    setState({owner,revision,digest:baselineDigest,examSync:true});
     publish("current");
+  });
+}
+// Upgrade existing opt-in separately; preserve the last agreed revision/digest.
+export async function enableExamSync(owner) {
+  return exclusive(async()=>{
+    const baseline=state(), raw=rawState();
+    if(!baseline||baseline.owner!==owner||
+       (await cloudRequest("auth/get-session"))?.user?.id!==owner||
+       rawState()!==raw)
+      throw Error("Your sync state changed. Reopen Profile.");
+    setState({...baseline,examSync:true});
   });
 }
 // After a confirmed pull the caller writes the chosen snapshot and reloads.
 export async function adoptSync(owner, revision, snapshot) {
   if (!revision) throw new Error("Cloud revision missing.");
   if ((await cloudRequest("auth/get-session"))?.user?.id !== owner) throw new Error("Your sign-in changed.");
-  setState({owner,revision,digest:await digest(validate(snapshot))});
+  setState({owner,revision,digest:await digest(validate(snapshot)),examSync:true});
   publish("current");
 }
 export async function runSync() {
@@ -101,7 +120,7 @@ export async function runSync() {
     publish("working");
     try {
       const result=await syncOnce({
-        state:baseline,snapshot:savedSnapshot,
+        state:baseline,snapshot:()=>savedSnapshot(baseline.examSync===true),
         getSession:()=>cloudRequest("auth/get-session","GET",undefined,undefined,undefined,signal),
         getRemote:owner=>cloudRequest("backup","GET",undefined,undefined,owner,signal),
         put:(owner,revision,data)=>cloudRequest("backup","PUT",data,revision,owner,signal),
@@ -142,7 +161,7 @@ export function initSync() {
     if(event.key===SYNC_KEY){
       if(!state()){controller?.abort();publish("disabled");}
       else if(!pending) schedule();
-    } else if(["kaiVisionV1","kaiName"].includes(event.key))schedule();
+    } else if(["kaiVisionV1","kaiName",EXAM_PLAN_KEY].includes(event.key))schedule();
   });
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&state())schedule()});
   setInterval(()=>{if(!document.hidden&&state())void runSync()},90000);

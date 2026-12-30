@@ -1,3 +1,5 @@
+import {examWeek} from "./focus.mjs";
+
 // Optional, bounded daily flashcard history in format-1 snapshots.
 export const REVIEW_DAYS_LIMIT=366;
 export const REVIEW_DAY_COUNT_LIMIT=1000000;
@@ -16,6 +18,17 @@ export function validReviewLog(log) {
       validReviewDay(key) && Array.isArray(counts) && counts.length===4 &&
       counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=REVIEW_DAY_COUNT_LIMIT) &&
       counts.some(n=>n>0));
+}
+export const EXAM_PLAN_KEY="kaiVisionExamPlan1";
+// Legacy snapshots omit examPlan. Null explicitly records removal.
+export function snapshotWithExam(data, storage, include=true) {
+  if(!include)return validate(data);
+  const raw=storage.getItem(EXAM_PLAN_KEY);
+  return validate({...data,examPlan:raw===null?null:JSON.parse(raw)});
+}
+export function restoreExam(data,storage) {
+  validate(data);
+  if(Object.hasOwn(data,"examPlan"))storage.setItem(EXAM_PLAN_KEY,JSON.stringify(data.examPlan));
 }
 export function validate(data) {
   const str = (x) => typeof x === "string";
@@ -51,5 +64,12 @@ export function validate(data) {
     !data.docs.every(valid)
   )
     throw Error("Invalid KAI Vision backup.");
+  if(Object.hasOwn(data,"examPlan")&&data.examPlan!==null){
+    const p=data.examPlan;
+    if(!p||typeof p!=="object"||Array.isArray(p)||
+      Object.keys(p).sort().join(",")!=="date,minutes,name,start,time,topics")
+      throw Error("Invalid exam timetable in backup.");
+    examWeek(p,p.start);
+  }
   return data;
 }

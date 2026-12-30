@@ -122,7 +122,7 @@ For releases: bump the `RELEASE` constant in `sw.js` whenever changing a cached 
 ## Privacy and limitations
 
 - Text extraction and study progress stay in this browser by default, not on a server. The service worker caches only public application assets, never notes, authentication responses or cloud backups.
-- Google OAuth is optional. Cloud backup and opt-in sync upload extracted text, display name, annotations, bookmarks and progress only when requested, not original PDF binaries. Focus history, assignments and daily goals remain device-local.
+- Google OAuth is optional. Cloud backup and opt-in sync upload extracted text, display name, annotations, bookmarks, exam timetables and progress only when requested, not original PDF binaries. Focus history, assignments and daily goals remain device-local.
 - Imported files are limited to 20 MB and 200 PDF pages, subject to browser storage capacity. Built-in English OCR recognizes scan-only pages and PNG/JPEG/WebP images, up to 20 scanned pages per import. Pages with selectable text keep that text. OCR can make mistakes, especially with handwriting, equations, small print and non-English content; verify against the original. The self-hosted OCR model adds about 5 MB to the offline shell.
 - A cloud library is one revisioned snapshot per account, limited to 1.5 MB. In Profile, explicitly enable automatic sync to upload saved changes while online. Updates from another device are detected and require confirmation before replacing the local copy. If both devices have edited or the remote copy was deleted, sync pauses; export a local backup and choose which copy to keep. No automatic merges, background uploads after the browser closes, or synchronization of focus history, assignments and goals. Sign-out disables sync on this device. A server-side owner precondition blocks writes if the signed-in account changes.
 - Rule-based quizzes may be imperfect. Optional local AI depends on browser and device support and can make mistakes.
@@ -155,3 +155,7 @@ The **Notebook** lets you create text documents, bookmark any source page, and w
 ### Study space
 
 Open **Study space** for a configurable focus timer with pause, resume and reset, an optional five-minute break, a monthly calendar and assignment tracking. The timer uses an absolute deadline rather than counting browser ticks; completed focus sessions contribute to the day's total, while breaks do not. It continues while browsing the app and recovers on reload. Calendar dates use the device's local time. Assignments can be added, completed, reopened or removed. These features work offline; their timer history and assignments are local to this browser and not included in library backups. No reminders or background notifications are sent.
+
+### Exam timetable portability
+
+Exam plans are included in JSON and manual cloud backups. Enable automatic sync in Profile, or choose **Include exam timetable** if you enabled sync before this release. Remote changes still require explicit approval. Removing a plan syncs its removal. Legacy backups without timetable data leave the current plan unchanged. One timetable per device or synced account.

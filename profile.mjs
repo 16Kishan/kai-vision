@@ -1,8 +1,8 @@
-import { validate } from "./backup.mjs";
+import { validate, snapshotWithExam, restoreExam } from "./backup.mjs";
 import { configured, connect } from "./cloud.mjs";
 const client = configured ? connect() : null;
 export function profile(main, docs, button) {
-  main.innerHTML = `<h2>Profile</h2><div class="grid"><article><small>On this device</small><h3 id="greeting"></h3><form><input maxlength="42" aria-label="Display name" placeholder="Display name" required><button class="primary">Save name</button></form><p id="stats"></p><progress max="100" value="0"></progress><p id="accuracy"></p></article><article><h2>Library backup</h2><p class="muted">Includes your display name, extracted text, bookmarks, personal annotations and progress. Keep your backup private.</p><div id="files"></div><input hidden type="file" accept=".json" id="restore"></article></div><article id="cloud"><h2>Cloud backup</h2><p>Local mode · Nothing is uploaded. Use a backup file to move your library between devices.</p></article><p role="status" id="notice"></p>`;
+  main.innerHTML = `<h2>Profile</h2><div class="grid"><article><small>On this device</small><h3 id="greeting"></h3><form><input maxlength="42" aria-label="Display name" placeholder="Display name" required><button class="primary">Save name</button></form><p id="stats"></p><progress max="100" value="0"></progress><p id="accuracy"></p></article><article><h2>Library backup</h2><p class="muted">Includes your display name, extracted text, bookmarks, personal annotations, exam timetable and progress. Keep your backup private.</p><div id="files"></div><input hidden type="file" accept=".json" id="restore"></article></div><article id="cloud"><h2>Cloud backup</h2><p>Local mode · Nothing is uploaded. Use a backup file to move your library between devices.</p></article><p role="status" id="notice"></p>`;
   const get = (s) => main.querySelector(s),
     notice = get("#notice"),
     field = get("form input"),
@@ -29,17 +29,18 @@ export function profile(main, docs, button) {
   get("#accuracy").textContent = total
     ? correct + " of " + total + " answers correct"
     : "Take a quiz to see your accuracy.";
-  const snapshot = () => validate({ format: 1, name, docs });
+  const snapshot = () => snapshotWithExam({ format: 1, name, docs },localStorage);
   const restore = (data) => {
     validate(data);
     if (
       !confirm(
-        "Replace this browser’s current library and name with the backup? Export first to keep your current data.",
+        "Replace this browser’s current library, name and exam timetable with the backup? Older backups leave the timetable unchanged. Export first to keep your current data.",
       )
     )
       return;
     localStorage.kaiVisionV1 = JSON.stringify(data.docs);
     localStorage.kaiName = data.name;
+    restoreExam(data,localStorage);
     location.reload();
   };
   const file = get("#restore");
@@ -142,7 +143,7 @@ export function profile(main, docs, button) {
         run(async () => {
           if (
             !confirm(
-              "Upload this browser’s entire library, extracted notes, bookmarks, personal annotations, display name and scores to " +
+              "Upload this browser’s entire library, extracted notes, bookmarks, personal annotations, display name, exam timetable and scores to " +
                 user.email +
                 "? This replaces any previous backup.",
             )
