@@ -1,3 +1,4 @@
+import {dayKey,examWeek} from "./focus.mjs";
 import { profile } from "./profile.mjs";
 import { index, searchLibrary, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 import { studyPlan, performanceDashboard } from "./planner.mjs";
@@ -514,6 +515,72 @@ function downloadRevisionReport(){
   link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+function renderExamPlan(){
+  const root=$("#exam-plan"), key="kaiVisionExamPlan1", today=dayKey();
+  let plan,week,raw;
+  try {
+    raw=localStorage.getItem(key);
+    if(raw!==null){
+      plan=JSON.parse(raw);
+      week=examWeek(plan,today);
+    }
+  }catch{
+    root.textContent="Exam plan unavailable. Your stored data has been left unchanged.";
+    return;
+  }
+  function storePlan(next){
+    try{
+      if(localStorage.getItem(key)!==raw){
+        status.textContent="Plan changed in another tab. Reopen Planner before editing.";
+        return;
+      }
+      if(next)localStorage.setItem(key,JSON.stringify(next));
+      else localStorage.removeItem(key);
+      renderExamPlan();
+    }catch{status.textContent="Could not save your exam plan in this browser.";}
+  }
+  function edit(){
+    root.innerHTML=`<form class="prep-form">
+      <label>Exam name<input name="exam" maxlength="80" placeholder="Operating Systems" required></label>
+      <label>Exam date<input name="date" type="date" min="${today}" max="9999-12-31" required></label>
+      <label>Daily start<input name="time" type="time" value="18:00" required></label>
+      <label>Minutes per day<input name="minutes" type="number" min="10" max="120" value="30" required></label>
+      <label class="prep-wide">Topics, one per line<textarea name="topics" rows="4" maxlength="7260" placeholder="Paging&#10;Deadlocks&#10;Scheduling" required></textarea></label>
+      <p class="prep-wide muted">One exam per browser. The plan runs until the day before your exam. Saving restarts the schedule from today.</p>
+      <div class="prep-wide"><button type="submit" class="primary">Save timetable</button> <button type="button" id="prep-cancel">Cancel</button></div>
+      <span role="alert" class="prep-wide"></span></form>`;
+    const form=root.querySelector("form"), fields=form.elements;
+    if(plan){
+      fields.exam.value=plan.name;
+      fields.date.value=plan.date;
+      fields.time.value=plan.time;
+      fields.minutes.value=plan.minutes;
+      fields.topics.value=plan.topics.join("\n");
+    }
+    $("#prep-cancel").onclick=renderExamPlan;
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const next={name:fields.exam.value.trim(),date:fields.date.value,time:fields.time.value,
+        minutes:Number(fields.minutes.value),start:dayKey(),
+        topics:fields.topics.value.split("\n").map(t=>t.trim()).filter(Boolean)};
+      try{examWeek(next)}catch(error){form.querySelector('[role="alert"]').textContent=error.message;return;}
+      storePlan(next);
+    };
+    fields.exam.focus();
+  }
+  if(!plan){
+    button("＋ Add exam countdown",edit,"",root);
+    return;
+  }
+  const count=week.left<0?"Exam passed":week.left===0?"Exam today":week.left===1?"1 day left":week.left+" days left";
+  const label=key=>new Date(key+"T12:00:00").toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
+  root.innerHTML=`<div class="prep-header"><div><h3>${esc(plan.name)} · ${count}</h3>
+    <span class="muted">${esc(label(plan.date))}, ${plan.date.slice(0,4)} · Saved in this browser</span></div><div id="prep-controls"></div></div>
+    ${week.days.length?`<details open><summary>Daily timetable · next ${week.days.length} ${week.days.length===1?"day":"days"}</summary>
+    ${week.days.map(day=>`<div class="prep-row"><strong>${day.key===today?"Today":esc(label(day.key))}</strong><time>${day.slot}</time><span>${day.review?"Review · ":""}${esc(day.items.join(" · "))}</span></div>`).join("")}</details>`:""}`;
+  button("Edit plan",edit,"",$("#prep-controls"));
+  button("Remove",()=>{if(confirm("Remove this exam timetable? Your notes and quiz history will stay."))storePlan(null)},"",$("#prep-controls"));
+}
 function renderPlanner() {
   const plan = studyPlan(docs);
   const performance = performanceDashboard(docs,plan);
@@ -537,6 +604,7 @@ function renderPlanner() {
       <p class="muted">Your entire library, prioritised by due flashcards and missed terms.</p></div>
       <div><span class="planner-date">${esc(new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</span><button id="revision-report">Download report ↓</button></div>
     </div>
+    <section id="exam-plan" aria-label="Exam countdown"></section>
     <section class="planner-stats" aria-label="Study performance">
       ${stats.map(([value,label]) => `<article><small>${label}</small><strong>${value}</strong></article>`).join("")}
     </section>
@@ -595,6 +663,7 @@ function renderPlanner() {
       renderFlashSession({queue:[card],position:0,counts:{Again:0,Hard:0,Good:0,Easy:0}});
     };
   }
+  renderExamPlan();
   $("#revision-report").onclick=downloadRevisionReport;
   if (rec.mode==="returning" || rec.mode==="new") button("Start recommended review →",()=>{
     openDoc(recDoc,"Flashcards");
