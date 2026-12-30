@@ -123,6 +123,7 @@ function syntheticPdf() {
     await fresh.getByLabel("Exam date",{exact:true}).fill(examDate);
     await fresh.getByLabel("Topics, one per line").fill("Indexes");
     await fresh.getByRole("button",{name:"Save timetable"}).click();
+    await fresh.getByText(/Time clash with OS final/).waitFor();
     await fresh.getByLabel("Complete DBMS today").click();
     await fresh.reload();
     await fresh.getByRole("button",{name:"Planner",exact:true}).click();
@@ -135,6 +136,7 @@ function syntheticPdf() {
     fresh.once("dialog",dialog=>dialog.accept());
     await fresh.locator("#prep-controls").getByRole("button",{name:"Remove"}).click();
     await fresh.getByRole("heading",{name:/OS final ·/}).waitFor();
+    assert.equal(await fresh.getByText(/Time clash with/).count(),0);
     fresh.once("dialog",dialog=>dialog.accept());
     await fresh.locator("#prep-controls").getByRole("button",{name:"Remove"}).click();
     await fresh.getByRole("button",{name:/Add exam countdown/}).waitFor();
