@@ -74,6 +74,10 @@ function syntheticPdf() {
     page.on("pageerror",err=>errors.push(err.message));
     await page.goto(base+"desk.html#library");
     await page.getByRole("heading",{name:"Your library"}).waitFor();
+    assert.equal(await page.locator("nav button svg").count(),10);
+    await page.locator("#theme").click();
+    assert.equal(await page.locator("body.dark").count(),1);
+    await page.locator("#theme").click();
     const policy=await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
     assert.match(policy,/script-src 'self'/);
     const recovery=await browser.newPage({viewport:{width:390,height:844}});
@@ -348,6 +352,13 @@ function syntheticPdf() {
     assert.ok(!urlsAfter.some(url=>url.includes("/api/") || url.includes("Offline.txt") || url.includes("Offline.pdf") || url.includes("Scan.png") || url.includes("Scan.pdf")));
     await page.goto(base);
     await page.getByRole("heading",{name:"Study with clarity."}).waitFor();
+    await page.getByRole("button",{name:"Quiz",exact:true}).click();
+    await page.getByRole("button",{name:"Resource ordering"}).click();
+    await page.getByText(/Correct. A common/).waitFor();
+    for(const width of [320,390,768,1024,1440]){
+      await page.setViewportSize({width,height:844});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Landing overflow at "+width);
+    }
     assert.deepEqual(errors,[]);
     console.log("PASS manifest, offline reload, offline import and practice, private API bypass, and offline landing page");
   } finally {
