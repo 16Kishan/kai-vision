@@ -82,16 +82,35 @@ export function examWeek(plan,today=dayKey()) {
   const from=Number(time.slice(0,2))*60+Number(time.slice(-2));
   if(from+minutes>=1440)throw Error("Choose an earlier start so the session finishes before midnight.");
   const left=ordinal(date)-ordinal(today);
-  const total=ordinal(date)-ordinal(start);
+  // Replay checked dates only. A missed day never consumes a topic.
+  // Preview assumes each upcoming session will be completed.
+  let cursor=0;
+  function advance(key){
+    const remaining=ordinal(date)-ordinal(key);
+    const first=cursor;
+    cursor+=Math.max(1,Math.floor((topics.length-cursor)/remaining));
+    return {items:topics.slice(first%topics.length,first%topics.length+cursor-first),
+      review:first>=topics.length};
+  }
+  const prior=(plan.done??[]).filter(d=>d<today).sort();
+  for(const d of prior)advance(d);
+  const missed=Math.max(0,ordinal(today)-ordinal(start)-prior.length);
   const days=[];
   for(let offset=0;offset<Math.min(left,7);offset++){
-    const i=total-left+offset;
-    if(i<0)continue;
     const key=new Date((ordinal(today)+offset)*86400000).toISOString().slice(0,10);
-    const first=total>=topics.length?i:Math.floor(i*topics.length/total);
-    const last=total>=topics.length?i+1:Math.floor((i+1)*topics.length/total);
-    const items=topics.slice(first%topics.length,first%topics.length+last-first);
-    days.push({key,items,review:first>=topics.length,slot:time+" – "+clock(from+minutes)});
+    if(key<start)continue;
+    days.push({key,...advance(key),slot:time+" – "+clock(from+minutes)});
   }
-  return {left,days};
+  return missed&&days.length?{left,days,missed}:{left,days};
+}
+
+// Study slots repeat daily, ending before the exam. Intervals are half-open.
+export function examClashes(plans,index,today=dayKey()){
+  const minutes=p=>Number(p.time.slice(0,2))*60+Number(p.time.slice(3));
+  const selected=plans[index], start=minutes(selected);
+  return plans.filter((other,i)=>{
+    const from=minutes(other);
+    return i!==index && [today,selected.start,other.start].every(d=>d<selected.date&&d<other.date)
+      && start<from+other.minutes && from<start+selected.minutes;
+  });
 }

@@ -48,14 +48,14 @@ test("invalid saved state is safe and valid state round trips",()=>{
  assert.deepEqual(readFocus(JSON.stringify(state)),state);
 });
 
-import {examWeek} from "./focus.mjs";
+import {examWeek,examClashes} from "./focus.mjs";
 const prep={name:"OS",start:"2028-02-28",date:"2028-03-02",topics:["Paging","Deadlocks"],time:"18:45",minutes:40};
 test("exam timetable includes leap day and keeps the same rotation on return",()=>{
  const week=examWeek(prep,prep.start);
  assert.equal(week.left,3);
  assert.equal(week.days[0].slot,"18:45 – 19:25");
  assert.equal(week.days[2].review,true);
- assert.deepEqual(examWeek(prep,"2028-02-29").days,week.days.slice(1));
+ assert.deepEqual(examWeek({...prep,done:[prep.start]},"2028-02-29").days,week.days.slice(1));
  assert.deepEqual(examWeek(prep,prep.date),{left:0,days:[]});
  assert.equal(examWeek(prep,"2028-03-03").left,-1);
 });
@@ -66,4 +66,20 @@ test("short plans cover every topic and long plans preview seven days",()=>{
  assert.throws(()=>examWeek({...prep,time:"23:50"}));
  assert.throws(()=>examWeek({...prep,topics:[]}));
  assert.throws(()=>examWeek({...prep,date:"2027-02-29"}));
+});
+test("missed sessions carry forward and checked bundles stay completed",()=>{
+ const p={...prep,topics:["A","B","C","D","E"]};
+ const week=examWeek(p,"2028-02-29");
+ assert.equal(week.missed,1);
+ assert.deepEqual(week.days.map(d=>d.items),[["A","B"],["C","D","E"]]);
+ const done=["2028-02-29"];
+ assert.deepEqual(examWeek({...p,done},"2028-02-29").days,week.days);
+ assert.deepEqual(examWeek({...p,done},"2028-03-01").days[0].items,["C","D","E"]);
+ assert.deepEqual(examWeek(p,"2028-03-01").days[0].items,p.topics);
+});
+test("clashes require overlapping dates and minutes",()=>{
+ const other=time=>({...prep,time});
+ const plans=[prep,other("19:24"),other("19:25"),other("18:05"),other("18:45"),{...prep,start:prep.date,date:"2028-03-05"}];
+ assert.deepEqual(examClashes(plans,0,prep.start),[plans[1],plans[4]]);
+ assert.deepEqual(examClashes(plans,0,prep.date),[]);
 });

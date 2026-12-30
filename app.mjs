@@ -1,5 +1,5 @@
 import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
-import {dayKey,examWeek} from "./focus.mjs";
+import {dayKey,examWeek,examClashes} from "./focus.mjs";
 import { profile } from "./profile.mjs";
 import { index, searchLibrary, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 import { studyPlan, performanceDashboard } from "./planner.mjs";
@@ -552,7 +552,7 @@ function renderExamPlan(selected=0){
       <label>Daily start<input name="time" type="time" value="18:00" required></label>
       <label>Minutes per day<input name="minutes" type="number" min="10" max="120" value="30" required></label>
       <label class="prep-wide">Topics, one per line<textarea name="topics" rows="4" maxlength="7260" placeholder="Paging&#10;Deadlocks&#10;Scheduling" required></textarea></label>
-      <p class="prep-wide muted">Study until the day before the exam. Changing topics or the exam date restarts the schedule and clears checkmarks.</p>
+      <p class="prep-wide muted">Unchecked topics roll forward the next day. Changing topics or the exam date restarts the schedule and clears checkmarks.</p>
       <div class="prep-wide"><button type="submit" class="primary">Save timetable</button> <button type="button" id="prep-cancel">Cancel</button></div>
       <span role="alert" class="prep-wide"></span></form>`;
     const form=root.querySelector("form"), fields=form.elements;
@@ -627,6 +627,19 @@ function renderExamPlan(selected=0){
   }
   if(plans.length<20)button("＋ Add another exam",()=>edit(null,plans.length),"",picker);
   agenda.append(picker);
+  const clashes=examClashes(plans,selected,today);
+  if(clashes.length){
+    const warning=document.createElement("p");
+    warning.setAttribute("role","status");
+    warning.textContent="Time clash with "+clashes.map(p=>p.name+" ("+p.time+")").join(", ")+". Use Edit plan to change the start time.";
+    agenda.append(warning);
+  }
+  if(week.missed){
+    const note=document.createElement("p");
+    note.className="muted";
+    note.textContent=week.missed+(week.missed===1?" unchecked day":" unchecked days")+" · Remaining topics redistributed through the day before the exam.";
+    agenda.append(note);
+  }
   root.querySelector(".prep-header .muted").append(" · "+(plan.done?.length||0)+" sessions completed");
   button("Edit plan",()=>edit(plan,selected),"",$("#prep-controls"));
   button("Remove",()=>{if(confirm("Remove this exam timetable? Your notes and quiz history will stay."))storePlan(null)},"",$("#prep-controls"));
