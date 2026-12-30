@@ -66,3 +66,32 @@ export function readFocus(raw) {
     return {tasks,sessions,timer:valid?t:null,completed:["focus","break"].includes(data.completed)?data.completed:null};
   }catch{return empty;}
 }
+
+// Civil dates avoid daylight-saving shifts in the countdown.
+const ordinal = key => Date.parse(key+"T00:00:00Z")/86400000;
+const clock = minute => two(Math.floor(minute/60))+":"+two(minute%60);
+export function examWeek(plan,today=dayKey()) {
+  const {name,date,start,time,minutes,topics}=plan;
+  if(!validDay(today)||!validDay(start)||!validDay(date)||date<start||
+    typeof name!=="string"||!name.trim()||name.length>80||
+    typeof time!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
+    !Number.isInteger(minutes)||minutes<10||minutes>120||
+    !Array.isArray(topics)||!topics.length||topics.length>60||
+    topics.some(t=>typeof t!=="string"||!t.trim()||t.length>120))
+    throw Error("Enter an exam name, valid dates, 10–120 minutes and 1–60 topics (120 characters each).");
+  const from=Number(time.slice(0,2))*60+Number(time.slice(-2));
+  if(from+minutes>=1440)throw Error("Choose an earlier start so the session finishes before midnight.");
+  const left=ordinal(date)-ordinal(today);
+  const total=ordinal(date)-ordinal(start);
+  const days=[];
+  for(let offset=0;offset<Math.min(left,7);offset++){
+    const i=total-left+offset;
+    if(i<0)continue;
+    const key=new Date((ordinal(today)+offset)*86400000).toISOString().slice(0,10);
+    const first=total>=topics.length?i:Math.floor(i*topics.length/total);
+    const last=total>=topics.length?i+1:Math.floor((i+1)*topics.length/total);
+    const items=topics.slice(first%topics.length,first%topics.length+last-first);
+    days.push({key,items,review:first>=topics.length,slot:time+" – "+clock(from+minutes)});
+  }
+  return {left,days};
+}

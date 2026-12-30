@@ -47,3 +47,23 @@ test("invalid saved state is safe and valid state round trips",()=>{
  const state={tasks:[assignmentDraft("Lab","CSE","2026-12-24","a")],sessions:[],timer:startFocus(25,"focus",1000),completed:null};
  assert.deepEqual(readFocus(JSON.stringify(state)),state);
 });
+
+import {examWeek} from "./focus.mjs";
+const prep={name:"OS",start:"2028-02-28",date:"2028-03-02",topics:["Paging","Deadlocks"],time:"18:45",minutes:40};
+test("exam timetable includes leap day and keeps the same rotation on return",()=>{
+ const week=examWeek(prep,prep.start);
+ assert.equal(week.left,3);
+ assert.equal(week.days[0].slot,"18:45 – 19:25");
+ assert.equal(week.days[2].review,true);
+ assert.deepEqual(examWeek(prep,"2028-02-29").days,week.days.slice(1));
+ assert.deepEqual(examWeek(prep,prep.date),{left:0,days:[]});
+ assert.equal(examWeek(prep,"2028-03-03").left,-1);
+});
+test("short plans cover every topic and long plans preview seven days",()=>{
+ const many=["A","B","C","D","E"];
+ assert.deepEqual(examWeek({...prep,topics:many},prep.start).days.flatMap(d=>d.items),many);
+ assert.equal(examWeek({...prep,date:"2029-01-01"},prep.start).days.length,7);
+ assert.throws(()=>examWeek({...prep,time:"23:50"}));
+ assert.throws(()=>examWeek({...prep,topics:[]}));
+ assert.throws(()=>examWeek({...prep,date:"2027-02-29"}));
+});
