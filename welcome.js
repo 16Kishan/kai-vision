@@ -30,7 +30,7 @@ function render(mode) {
     example.querySelector("button").onclick = () => renderAnswer();
   }
   document.querySelector("mark").style.backgroundColor =
-    mode === 0 ? "#dfeaff" : "transparent";
+    mode === 0 ? "#f8e8b8" : "transparent";
 }
 function renderAnswer() {
   example.innerHTML =

@@ -101,6 +101,8 @@ function cite(r, parent, showDocument = false) {
     (showDocument ? r.doc.name + " · " : "") + "p. " + r.page,
     () => {
       source(r.page, r.doc || d, showDocument);
+      const panel=$("aside").closest("details");
+      if(panel) panel.open=true;
       $("aside").scrollIntoView({ block: "nearest" });
     },
     "ref",
@@ -134,7 +136,8 @@ function show(name) {
   });
   const active = $("nav .active");
   if (active && $("nav").scrollWidth > $("nav").clientWidth) {
-    $("nav").scrollLeft = Math.max(0, active.offsetLeft - $("nav").offsetLeft - 12);
+    const rail=$("nav");
+    rail.scrollLeft=Math.max(0,active.offsetLeft-(rail.clientWidth-active.offsetWidth)/2);
   }
   main.innerHTML =
     "<small>" +
@@ -155,35 +158,37 @@ function show(name) {
   if (tab === "Overview") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
       hits = d.history.reduce((a, h) => a + h.score, 0);
-    main.innerHTML = `<article class="hero">
-      <div class="book" aria-hidden="true"><b>${esc(d.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase())}</b></div>
-      <small>${esc(d.subject)} &nbsp; / &nbsp; ${d.pages.length} pages</small>
-      <h1>${esc(d.name)}</h1>
-      <div class="stats"><span>${due.length} cards due</span><span>${d.history.length} ${d.history.length === 1 ? "quiz" : "quizzes"} completed</span><span>${tries ? Math.round((hits / tries) * 100) + "% accuracy" : "No scores yet"}</span></div>
-      <div class="actions"></div></article>
-      <div class="tools"></div>
-      <div class=grid><article><h2>Study summary</h2><p class="muted">Key excerpts from your notes, with source pages.</p></article><aside></aside></div><article id=progress><h2>Revision history</h2></article>`;
+    main.innerHTML = `<div class="reading-head">
+      <div><small>${esc(d.subject)} &nbsp; · &nbsp; ${d.pages.length} ${d.pages.length===1?"page":"pages"}</small>
+      <h1>${esc(d.name)}</h1></div><div class="actions"></div></div>
+      <div class="reading-layout">
+        <section class="excerpts"><h2>Study summary</h2><div id="extracts"></div>
+          <details class="source-sheet"><summary>Source page</summary><aside></aside></details>
+        </section>
+        <section class="practice-panel"><h2>Practice</h2><div id="practice-links"></div>
+          <div id="progress"><h2>Revision history</h2>
+          ${tries?`<p>${Math.round(hits/tries*100)}% accuracy · ${d.history.length} completed</p>`:""}</div>
+        </section>
+      </div>`;
+    button("Read notes",()=>show("Notebook"),"",$(".actions"));
     button("Start quiz  →", () => show("Quiz"), "primary", $(".actions"));
-    button("Timed exam", () => show("Exam"), "", $(".actions"));
-    for (const [title,desc] of [
-      ["Notebook","Read and annotate pages"],["Ask notes","Find cited answers"],
-      ["Flashcards","Review key terms"],["Planner","Plan your revision"],
-      ["Study space","Focus timer and tasks"],["Library","Manage your notes"]
-    ]) {
-      const tile = button("", () => show(title), "tool", $(".tools"));
-      tile.innerHTML = icon(title)+`<strong>${title}</strong><span>${desc}</span>`;
+    for(const [name,label] of [["Flashcards",due.length?due.length+" due":"Review"],["Exam","Timed exam"],["Planner","Schedule"]]){
+      const action=button("",()=>show(name),"practice-link",$("#practice-links"));
+      action.setAttribute("aria-label",name+" · "+label);
+      action.innerHTML=icon(name)+`<span>${name}</span><span>${label} ›</span>`;
     }
     const top = summarize(rows, 5);
-    top.forEach((r) => cite(r, $(".grid article")));
-    if (!top.length) $(".grid article").append("Not enough text to summarize.");
+    top.forEach((r) => cite(r, $("#extracts")));
+    if (!top.length) $("#extracts").append("Not enough text to summarize.");
     if (top.length) button("Copy summary", async (e) => {
       const btn = e.currentTarget;
       try {
         await navigator.clipboard.writeText(top.map(r => r.text + " (p. " + r.page + ")").join("\n"));
         btn.textContent = "Copied";
       } catch { status.textContent = "Clipboard unavailable. Select and copy the excerpts."; }
-    }, "", $(".grid article"));
+    }, "", $("#extracts"));
     source(top[0]?.page || 1);
+    if(!d.history.length && !Object.keys(d.misses).length) $("#progress").hidden=true;
     const weak = Object.entries(d.misses)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5);

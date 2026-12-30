@@ -75,6 +75,10 @@ function syntheticPdf() {
     await page.goto(base+"desk.html#library");
     await page.getByRole("heading",{name:"Your library"}).waitFor();
     assert.equal(await page.locator("nav button svg").count(),10);
+    await page.getByRole("button",{name:"Overview",exact:true}).click();
+    await page.locator("#extracts .ref").first().click();
+    assert.ok(await page.locator(".source-sheet aside").isVisible());
+    await page.getByRole("button",{name:"Library",exact:true}).click();
     await page.locator("#theme").click();
     assert.equal(await page.locator("body.dark").count(),1);
     await page.locator("#theme").click();
