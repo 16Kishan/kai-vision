@@ -887,11 +887,10 @@ function renderFlashSession(session) {
 }
 if(location.hash==='#flashcards')show('Flashcards');
 
-if(location.hash==='#notebook')show('Notebook');
-if(location.hash==='#write'){
+if(location.hash==='#write' || new URLSearchParams(location.search).get('action')==='write'){
   show("Notebook");
-  history.replaceState(null,"","#notebook");
+  history.replaceState(null,"",location.pathname+"#notebook");
   createTextNotes();
-}
+} else if(location.hash==="#notebook") show("Notebook");
 
 if(location.hash==="#study")show("Study space");
