@@ -81,7 +81,7 @@ function syntheticPdf() {
     await legacy.goto(base+"api/test");
     await legacy.evaluate(async()=>{
       localStorage.setItem("upgradeMarker","keep");
-      await navigator.serviceWorker.register("./legacy.js");
+      await navigator.serviceWorker.register("../legacy.js");
       await navigator.serviceWorker.ready;
     });
     await legacy.goto(base+"desk.html");
