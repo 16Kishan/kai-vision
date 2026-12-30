@@ -1,6 +1,6 @@
 // Bump this release identifier after changing ANY shell asset.
 // Only public, same-scope static assets are cached. No notes or API responses.
-const RELEASE = "2026-12-30-v1.8.0";
+const RELEASE = "2026-12-30-v1.8.1";
 const scope = new URL(self.registration.scope);
 const prefix = "kai-vision-shell:" + scope.pathname + ":";
 const cacheName = prefix + RELEASE;
@@ -12,13 +12,16 @@ const assets = [
   "ocr-assets/tesseract-core-lstm.wasm", "ocr-assets/eng.traineddata.gz",
   "pwa.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"
 ];
+// Use the same versioned entry point for online and offline launches.
+const entry = new URL("app.mjs",scope).href;
+const entryURL = entry + "?v=19";
 const allowed = new Set(assets.map(path => new URL(path, scope).href));
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     try {
-      await cache.addAll([...allowed].map(url => new Request(url, {
+      await cache.addAll([...allowed].map(url => new Request(url === entry ? entryURL : url, {
         cache:"reload", credentials:"omit"
       })));
     } catch (error) {
@@ -51,7 +54,7 @@ self.addEventListener("fetch", event => {
   if (!allowed.has(url.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    const response = await cache.match(url.href);
+    const response = await cache.match(url.href === entry ? entryURL : url.href);
     // The allowlist is pre-cached atomically. If browser storage was evicted,
     // fall back to the network; do not cache arbitrary runtime responses.
     return response || fetch(event.request);
