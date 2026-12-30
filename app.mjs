@@ -888,5 +888,10 @@ function renderFlashSession(session) {
 if(location.hash==='#flashcards')show('Flashcards');
 
 if(location.hash==='#notebook')show('Notebook');
+if(location.hash==='#write'){
+  show("Notebook");
+  history.replaceState(null,"","#notebook");
+  createTextNotes();
+}
 
 if(location.hash==="#study")show("Study space");
