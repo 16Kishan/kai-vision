@@ -1,8 +1,8 @@
-import { validate } from "./backup.mjs";
-import {initSync, state, stopSync, enableSync, adoptSync, runSync, syncStatus, cloudRequest} from "./sync-client.mjs";
+import { validate, snapshotWithExam, restoreExam } from "./backup.mjs";
+import {initSync, state, stopSync, enableSync, enableExamSync, adoptSync, runSync, syncStatus, cloudRequest} from "./sync-client.mjs";
 initSync();
 export function profile(main, docs, button, options = {}) {
-  main.innerHTML = `<h2>Profile</h2><div class="grid"><article><small>On this device</small><h3 id="greeting"></h3><form><input maxlength="42" aria-label="Display name" placeholder="Display name" required><button class="primary">Save name</button></form><p id="stats"></p><progress max="100" value="0"></progress><p id="accuracy"></p></article><article><h2>Library backup</h2><p class="muted">Includes your display name, extracted text, bookmarks, personal annotations and progress. Keep your backup private.</p><div id="files"></div><input hidden type="file" accept=".json" id="restore"></article></div><article id="cloud"><h2>Cloud backup</h2><p>Local mode · Nothing is uploaded. Use a backup file to move your library between devices.</p></article><p role="status" id="notice"></p>`;
+  main.innerHTML = `<h2>Profile</h2><div class="grid"><article><small>On this device</small><h3 id="greeting"></h3><form><input maxlength="42" aria-label="Display name" placeholder="Display name" required><button class="primary">Save name</button></form><p id="stats"></p><progress max="100" value="0"></progress><p id="accuracy"></p></article><article><h2>Library backup</h2><p class="muted">Includes your display name, extracted text, bookmarks, personal annotations, exam timetable and progress. Keep your backup private.</p><div id="files"></div><input hidden type="file" accept=".json" id="restore"></article></div><article id="cloud"><h2>Cloud backup</h2><p>Local mode · Nothing is uploaded. Use a backup file to move your library between devices.</p></article><p role="status" id="notice"></p>`;
   const get = (s) => main.querySelector(s),
     notice = get("#notice"),
     field = get("form input"),
@@ -30,18 +30,19 @@ export function profile(main, docs, button, options = {}) {
   get("#accuracy").textContent = total
     ? correct + " of " + total + " answers correct"
     : "Take a quiz to see your accuracy.";
-  const snapshot = () => validate({ format: 1, name:localStorage.kaiName||"", docs });
+  const snapshot = () => snapshotWithExam({ format: 1, name:localStorage.kaiName||"", docs },localStorage);
   const restore = async (data, adopted) => {
     validate(data);
     if (
       !confirm(
-        adopted ? "Replace this device’s library with the cloud copy and enable automatic uploads of future saved changes to "+adopted.email+"? Export first to keep your current data." : "Replace this browser’s current library and name with the backup? Export first to keep your current data.",
+        adopted ? "Replace this device’s library and any included exam timetable with the cloud copy and enable automatic uploads of future saved changes (including exam plans) to "+adopted.email+"? Export first to keep your current data." : "Replace this browser’s current library, name and exam timetable with the backup? Older backups leave the timetable unchanged. Export first to keep your current data.",
       )
     )
       return;
     await stopSync();
     localStorage.kaiVisionV1 = JSON.stringify(data.docs);
     localStorage.kaiName = data.name;
+    restoreExam(data,localStorage);
     if(adopted){
       try { await adoptSync(adopted.owner,adopted.revision,data); }
       catch { alert("Cloud copy restored locally; sync is off. Enable it again in Profile."); }
@@ -144,19 +145,28 @@ export function profile(main, docs, button, options = {}) {
     const row = await api("backup","GET",undefined,undefined,owner);
     const area=document.createElement("section");
     area.className="sync-panel";
-    area.innerHTML='<h3>Automatic sync</h3><p class="muted">Opt in on each device. Saved library changes upload automatically. Cloud changes wait for your approval before replacing local notes. Focus sessions, assignments and daily goals stay on this device.</p><p id="automatic-sync-status" role="status"></p>';
+    area.innerHTML='<h3>Automatic sync</h3><p class="muted">Opt in on each device. Saved library changes and exam timetables upload automatically after opt-in. Cloud changes wait for your approval before replacing local notes. Focus sessions, assignments and daily goals stay on this device.</p><p id="automatic-sync-status" role="status"></p>';
     cloud.append(area);
     if(state()&&state().owner!==owner)await stopSync();
     const active=state()?.owner===owner;
     area.querySelector("#automatic-sync-status").textContent=active?syncStatus():"Automatic sync is off.";
     if(active){
+      if(state()?.examSync!==true){
+        const hint=document.createElement("p");hint.className="muted";
+        hint.textContent="Your existing sync permission covers the library. Include the exam timetable to sync it too.";
+        area.append(hint);
+        button("Include exam timetable",()=>run(async()=>{
+          if(!confirm("Include your exam name, date, daily study time and topics in automatic uploads to "+session.user.email+"?"))return;
+          await enableExamSync(owner);await runSync();await refresh();
+        }),"",area);
+      }
       button("Sync now",()=>run(async()=>{await runSync();await refresh();}),"primary",area);
       button("Turn off sync",()=>run(async()=>{await stopSync();await refresh();}),"",area);
     }else{
       button("Enable automatic sync",()=>run(async()=>{
         if(options.recovery||!options.isCurrent?.()||!options.save?.())throw Error("Save a valid current library before enabling sync.");
-        if(!confirm("Enable automatic uploads of your extracted notes, name, annotations, bookmarks and study progress to "+session.user.email+" on this device? You can turn this off any time."))return;
-        await enableSync(owner,snapshot());await refresh();
+        if(!confirm("Enable automatic uploads of your extracted notes, name, annotations, bookmarks, exam timetable and study progress to "+session.user.email+" on this device? You can turn this off any time."))return;
+        await enableSync(owner,snapshot());await runSync();await refresh();
       }),"primary",area);
     }
     if(row){
@@ -186,7 +196,7 @@ export function profile(main, docs, button, options = {}) {
           }
           if (
             confirm(
-              "Upload your extracted notes, bookmarks, personal annotations, scores and display name to " +
+              "Upload your extracted notes, bookmarks, personal annotations, scores, exam timetable and display name to " +
                 session.user.email +
                 " and replace the previous backup?",
             )

@@ -1,5 +1,6 @@
 // Synthetic in-memory API + real browser. The live service and database are never used.
 const assert=require("node:assert/strict");
+const {createHash}=require("node:crypto");
 const {chromium}=require("playwright");
 const {createServer}=require("node:http");
 const {readFile}=require("node:fs/promises");
@@ -71,8 +72,28 @@ async function waitFor(predicate, label, seconds=30) {
     await a.getByRole("button",{name:"Enable automatic sync",exact:true}).click();
     await a.getByRole("button",{name:"Turn off sync",exact:true}).waitFor();
     assert.equal(writes,1);
+    // Simulate a pre-timetable sync baseline. Legacy consent must never upload exam details.
+    delete row.payload.examPlan;
+    const legacyDigest=createHash("sha256").update(JSON.stringify(row.payload)).digest("hex");
+    await a.evaluate(digest=>{
+      const baseline=JSON.parse(localStorage.kaiVisionSyncV1);
+      delete baseline.examSync;
+      baseline.digest=digest;
+      localStorage.kaiVisionSyncV1=JSON.stringify(baseline);
+    },legacyDigest);
+    await a.getByRole("button",{name:"Planner",exact:true}).click();
+    await a.getByRole("button",{name:/Add exam countdown/}).click();
+    await a.getByRole("textbox",{name:"Exam name"}).fill("Cloud timetable fixture");
+    await a.locator('input[name="date"]').fill("2099-01-01");
+    await a.getByRole("textbox",{name:"Topics, one per line"}).fill("Paging\nDeadlocks");
+    await a.getByRole("button",{name:"Save timetable"}).click();
     await importNote(a,"Device A.txt");
-    await waitFor(()=>contains("Device A.txt"),"debounced automatic upload");
+    await waitFor(()=>contains("Device A.txt"),"legacy automatic upload");
+    assert.equal(row.payload.examPlan,undefined);
+    await profile(a);
+    await a.getByRole("button",{name:"Include exam timetable",exact:true}).click();
+    await waitFor(()=>row.payload.examPlan?.name==="Cloud timetable fixture","consented exam upload");
+    console.log("PASS legacy consent remains unchanged until exam sync is enabled");
     console.log("PASS explicit opt-in and automatic saved-note upload");
     await a.getByRole("button",{name:"Flashcards",exact:true}).first().click();
     await a.getByRole("button",{name:"Review due cards →"}).click();
@@ -85,7 +106,8 @@ async function waitFor(predicate, label, seconds=30) {
     await b.getByRole("button",{name:"Turn off sync",exact:true}).waitFor();
     assert.equal(await b.evaluate(()=>JSON.parse(localStorage.kaiVisionV1).some(d=>d.name==="Device A.txt")),true);
     assert.equal(await b.evaluate(()=>Object.values(JSON.parse(localStorage.kaiVisionV1).find(d=>d.name==="Device A.txt").reviewDaily??{}).some(counts=>counts[2]===1)),true);
-    console.log("PASS second device cloud copy adoption including daily review counts");
+    assert.equal(await b.evaluate(()=>JSON.parse(localStorage.kaiVisionExamPlan1).name),"Cloud timetable fixture");
+    console.log("PASS second device adoption including exam timetable and review counts");
     await importNote(a,"A later.txt");
     await profile(a);
     await a.getByRole("button",{name:"Sync now",exact:true}).click();
@@ -101,6 +123,15 @@ async function waitFor(predicate, label, seconds=30) {
     await b.waitForFunction(()=>JSON.parse(localStorage.kaiVisionV1).some(d=>d.name==="A later.txt"));
     await b.getByRole("button",{name:"Turn off sync",exact:true}).waitFor();
     console.log("PASS conflict keeps both copies and explicit resolution applies cloud version");
+    await b.getByRole("button",{name:"Planner",exact:true}).click();
+    await b.getByRole("heading",{name:/Cloud timetable fixture/}).waitFor();
+    await b.getByRole("button",{name:"Remove",exact:true}).click();
+    await waitFor(()=>row.payload.examPlan===null,"exam removal upload");
+    await profile(a);
+    await Promise.all([a.waitForEvent("load"),a.getByRole("button",{name:"Use cloud copy & keep sync",exact:true}).click()]);
+    await a.getByRole("button",{name:"Turn off sync",exact:true}).waitFor();
+    assert.equal(await a.evaluate(()=>localStorage.kaiVisionExamPlan1),"null");
+    console.log("PASS explicit removal syncs across devices");
     // Wait for shell to be cached before disconnecting.
     await b.waitForFunction(()=>document.querySelector("#pwa-status").textContent==="Offline ready");
     await contexts[1].setOffline(true);

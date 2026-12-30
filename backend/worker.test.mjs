@@ -158,6 +158,7 @@ test("authenticated cloud backup and restore round trip", async (t) => {
   const headersB = (await helpers.login({ userId: b.id })).headers;
   const sample = {
     format: 1, name: "Sample",
+    examPlan:{name:"OS",date:"2027-01-15",start:"2026-12-30",time:"18:00",minutes:30,topics:["Paging"]},
     docs: [{ name: "Sample notes", subject: "Operating systems",
       pages: ["A process is a running program."],
       history: [{date: "2026-12-24", score: 2, total: 3}],
