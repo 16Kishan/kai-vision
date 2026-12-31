@@ -1,6 +1,6 @@
 // Bump this release identifier after changing ANY shell asset.
 // Only public, same-scope static assets are cached. No notes or API responses.
-const RELEASE = "2026-12-31-v1.24.0";
+const RELEASE = "2026-12-31-v1.25.0";
 const scope = new URL(self.registration.scope);
 const prefix = "kai-vision-shell:" + scope.pathname + ":";
 const cacheName = prefix + RELEASE;
@@ -14,7 +14,7 @@ const assets = [
 ];
 // Use the same versioned entry point for online and offline launches.
 const entry = new URL("app.mjs",scope).href;
-const entryURL = entry + "?v=35";
+const entryURL = entry + "?v=36";
 const allowed = new Set(assets.map(path => new URL(path, scope).href));
 
 self.addEventListener("install", event => {
