@@ -175,7 +175,24 @@ function syntheticPdf() {
     await page.locator("#forward").click();
     await page.getByRole("button",{name:"Overview",exact:true}).click();
     await page.getByRole("button",{name:"Notepad",exact:true}).click();
-    assert.match(await page.locator("#stats").innerText(),/1 correct/);
+    await page.locator("#notes").fill("Paging = Pages\nStack = Last in first out");
+    await page.locator("#start").click();
+    await page.locator("#skip").click();
+    await page.locator("#forward").click();
+    await page.locator("#answer").fill("Queue");
+    await page.locator("#form button").first().click();
+    await page.locator("#forward").click();
+    await page.locator("#retry").click();
+    for (const term of ["Paging","Stack"]) {
+      await page.locator("#answer").fill(term);
+      await page.locator("#form button").first().click();
+      await page.locator("#forward").click();
+    }
+    assert.ok(await page.locator("#retry").isHidden());
+    await page.locator("#report").click();
+    assert.match(await page.locator("#total").innerText(),/75% accuracy/);
+    await page.locator("#lectures button").first().click();
+    assert.match(await page.locator("#stats").innerText(),/3 correct · 1 incorrect · 1 skipped/);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.length),1);
     await page.getByRole("button",{name:"Overview",exact:true}).click();
     await page.locator("#extracts .ref").first().click();

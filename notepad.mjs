@@ -28,18 +28,22 @@ textarea{display:block;width:100%;font-size:16px;line-height:1.75;margin:10px 0;
 p,h2{overflow-wrap:anywhere}
 dialog{width:min(92%,480px);border:1px solid var(--hair);border-radius:14px;background:var(--panel);padding:24px;color:inherit}
 dialog::backdrop{background:#0008}
-#stats{white-space:pre-line}
+#total{white-space:pre-line} #lectures button{display:block;width:100%;text-align:left;margin:12px 0;white-space:pre-line;overflow-wrap:anywhere} #stats{white-space:pre-line}
 @media(max-width:980px){main{display:block}article{margin-bottom:18px}}
 </style>
-<header><strong>Notepad</strong><select id=pages aria-label="Notepad pages"></select><button id=add>＋ New page</button><small id=statusLine></small></header>
+<header><strong>Notepad</strong><select id=pages aria-label="Notepad pages"></select><button id=report>Progress report</button><button id=add>＋ New page</button><small id=statusLine></small></header>
 <main><article><small>Lecture title</small><input maxlength=250 id=subject aria-label=Title placeholder=Untitled>
 <nav><button id=pen class=on>✎ Pen</button><input type=color id=ink value="#202126" aria-label="Ink color"><button id=erase>Eraser</button><button id=undo>↶ Undo</button><button id=redo>↷ Redo</button><label><input type=checkbox id=pencil> Pen only</label></nav>
 <canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas>
 <button id=scan>Read ink</button> <small role=status id=scanStatus></small><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
-<section><h2>Page progress</h2><p id=stats></p><small>Review terms you missed or skipped on your latest attempt.</small></section>
+<section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
 <section><h2>Offline notebook</h2><p>Saved in this browser only. Keep a copy of your notes and scores.</p><button id=backup>Export notebook ↓</button></section></aside></main>
+<dialog id=progress aria-label="Lecture progress">
+<h2>Lecture progress</h2><p id=total></p>
+<small>Accuracy excludes skips. Select a lecture to review its notes.</small>
+<div id=lectures></div><form method=dialog><button>Close report</button></form></dialog>
 <dialog aria-label="Notepad quiz" id=quiz><small id=count></small><h2 id=promptText></h2><form id=form><input required aria-label="Your answer" id=answer placeholder="Enter the term"><p><button class=on>Check</button> <button type=button id=skip>Skip</button></p></form><p id=result></p><button id=forward>Continue →</button> <button type=button id=closeQuiz>Close</button></dialog>
 `;
 
@@ -84,12 +88,39 @@ cards=lines.map(x=>x.match(/^(.+?)\s*=\s*(.+)$/)).filter(Boolean)
 if(!cards.length)cards=deck(rows).slice(0,15).map(r=>[null,r.term,r.question]);
 $('summary').replaceChildren(...(summary.length?summary:lines.length?lines.slice(0,3):['Add key points below the writing pad.']).map(x=>{let p=document.createElement('p');p.textContent=x;return p}))
 $('start').disabled=!cards.length;$('start').textContent=cards.length?'Start quiz · '+cards.length+' →':'Add a term to begin'
-let a=page.log,n=a.length,ok=a.filter(x=>x.ok).length,s=a.filter(x=>x.skip).length,last=new Map(a.map(x=>[x.term,x.ok]))
-$('stats').textContent=(n>s?Math.round(100*ok/(n-s))+'% accuracy':'No answers yet')+'\n'+(n-s)+' answered · '+ok+' correct · '+(n-s-ok)+' incorrect · '+s+' skipped\n\nReview · '+(cards.map(x=>x[1]).filter(t=>last.get(t)===false).join(', ')||'—')}
-$('start').onclick=()=>{index=0;record=0;$('quiz').showModal();ask()}
-function ask(){$('count').textContent='RECALL　'+(index+1)+' / '+cards.length;$('promptText').textContent=cards[index][2];$('form').hidden=false;$('answer').value='';$('answer').focus();$('forward').hidden=true;$('result').textContent=''}
-function check(skip){if($('form').hidden)return;let term=cards[index][1],ok=!skip&&term.toLowerCase()===$('answer').value.trim().toLowerCase();record+=+ok;page.log.push({term,ok,skip,time:Date.now()});save();update();$('form').hidden=true;$('result').textContent=(ok?'Correct! ':skip?'Skipped. ':'Answer · ')+term;$('forward').hidden=false;$('forward').textContent=index+1===cards.length?'Finish · '+record+'/'+cards.length:'Continue →'}
-$('form').onsubmit=e=>{e.preventDefault();check(false)};$('skip').onclick=()=>check(true);$('forward').onclick=()=>++index<cards.length?ask():$('quiz').close()
+const last=new Map(page.log.map(x=>[x.term,x.ok]));
+const missed=cards.filter(x=>last.get(x[1])===false);
+$('stats').textContent=score(page.log)+'\n\nReview · '+(missed.map(x=>x[1]).join(', ')||'—');
+$('retry').hidden=!missed.length;
+$('retry').onclick=()=>begin(missed);
+$('start').onclick=()=>begin(cards);
+}
+function score(log){
+  const skipped=log.filter(x=>x.skip).length;
+  const answered=log.length-skipped;
+  const correct=log.filter(x=>x.ok).length;
+  const rate=answered?Math.round(100*correct/answered)+'% accuracy':'No answers yet';
+  return rate+'\n'+answered+' answered · '+correct+' correct · '+(answered-correct)+' incorrect · '+skipped+' skipped';
+}
+$('report').onclick=()=>{
+  $('total').textContent='All lectures · '+score(db.list.flatMap(p=>p.log));
+  $('lectures').replaceChildren(...db.list.map((p,i)=>{
+    const row=document.createElement('button');
+    row.textContent=(i+1)+'. '+(p.title||'Untitled')+'\n'+score(p.log);
+    row.onclick=()=>{$('progress').close();openPage(i)};
+    return row;
+  }));
+  $('progress').showModal();
+};
+let round;
+function begin(selection){
+  round=selection.slice();
+  index=0;record=0;
+  $('quiz').showModal();ask();
+}
+function ask(){$('count').textContent='RECALL　'+(index+1)+' / '+round.length;$('promptText').textContent=round[index][2];$('form').hidden=false;$('answer').value='';$('answer').focus();$('forward').hidden=true;$('result').textContent=''}
+function check(skip){if($('form').hidden)return;let term=round[index][1],ok=!skip&&term.toLowerCase()===$('answer').value.trim().toLowerCase();record+=+ok;page.log.push({term,ok,skip,time:Date.now()});save();update();$('form').hidden=true;$('result').textContent=(ok?'Correct! ':skip?'Skipped. ':'Answer · ')+term;$('forward').hidden=false;$('forward').textContent=index+1===round.length?'Finish · '+record+'/'+round.length:'Continue →'}
+$('form').onsubmit=e=>{e.preventDefault();check(false)};$('skip').onclick=()=>check(true);$('forward').onclick=()=>++index<round.length?ask():$('quiz').close()
 $('backup').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='KAI-Notepad.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 $('closeQuiz').onclick=()=>$('quiz').close();
 $('publish').onclick=()=>publish(page.title,page.text);
