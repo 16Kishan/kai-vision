@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { studyPlan, performanceDashboard } from "./planner.mjs";
+import { studyPlan, performanceDashboard, studentDashboard } from "./planner.mjs";
 import { deck,index } from "./engine.mjs";
 
 const now = new Date(2026,11,24,12).getTime();
@@ -112,4 +112,17 @@ test("focus cards keep document identity and put due material first",()=>{
 });
 test("recovered recall alone and unmatched misses do not create targets",()=>{
   assert.equal(studyPlan([doc("A",{misses:{unknown:2},due:{[cards[0].question]:{lastRating:"Good",lapses:4}}})],now).targets.length,0);
+});
+
+test("dashboard combines local activity and preserves the selected exam index",()=>{
+  const now=new Date(2027,0,1,12),time=+now;
+  const docs=[{subject:"OS",name:"Book",pages:["Processes"],history:[{timestamp:time,score:1,total:2,answered:1}]}];
+  const log=[{term:"RAM",ok:false,skip:true,time},{term:"RAM",ok:true,skip:false,time}];
+  const result=studentDashboard(docs,[{folder:["Sem","os"],log}],[{at:time,seconds:600},{at:time+1,seconds:60}],
+    [{date:"2026-12-31"},{date:"2027-01-03"},{date:"2027-01-01"}],now);
+  assert.equal(result.days.at(-1).seconds,600);
+  assert.equal(result.days.at(-1).answered,2);
+  assert.deepEqual(result.subjects,[{name:"OS",total:4,correct:2,answered:2,skipped:2}]);
+  assert.deepEqual(result.upcoming.map(e=>e.id),[2,1]);
+  assert.deepEqual(result.weak,[]);
 });

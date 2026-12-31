@@ -1,9 +1,10 @@
+import {validatePad} from "./pad-data.mjs";
 import {notepad} from "./notepad.mjs";
 import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
-import {dayKey,folderSyllabi,sessionBreakdown,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
+import {readFocus,dayKey,folderSyllabi,sessionBreakdown,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
 import { profile } from "./profile.mjs";
 import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
-import { studyPlan, performanceDashboard } from "./planner.mjs";
+import { studyPlan, performanceDashboard, studentDashboard } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } from "./review.mjs";
 import { loadLibrary, recordMiss } from "./integrity.mjs";
@@ -68,6 +69,7 @@ function openDoc(doc, view = "Overview") {
 }
 const icons = {
   Overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  Dashboard:"M3 3v18h18 M8 16v-5 M13 16V5 M18 16V8",
   Library:"M4 4v16 M8 4v16 M12 5l4-1 4 15-4 1z",
   Notepad:"M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z M4 22h16",
   Notebook:"M5 3h13a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5z M3 7h4 M3 12h4 M3 17h4 M11 8h5",
@@ -158,6 +160,7 @@ function show(name,requestedPage) {
     " PAGES</small><h2>" +
     esc(d.name) +
     "</h2>";
+  if (tab === "Dashboard") return renderStudentDashboard();
   if (tab === "Profile") return profile(main, docs, button, {save, recovery:libraryLoad.recovery!==null, isCurrent:()=>localStorage.getItem("kaiVisionV1")===persistedLibrary});
   if (tab === "Planner") return renderPlanner();
   if (tab === "Exam") return renderExam();
@@ -1212,3 +1215,61 @@ if(location.hash==='#write' || new URLSearchParams(location.search).get('action'
 } else if(location.hash==="#notebook") show("Notebook");
 
 if(location.hash==="#study")show("Study space");
+
+function renderStudentDashboard(){
+  const missing=[];
+  function local(label,key,parse){
+    try{
+      const raw=localStorage.getItem(key);
+      return raw===null?[]:parse(raw);
+    }catch{missing.push(label);return []}
+  }
+  const pages=local("Notepad","kaiVisionNotepad1",raw=>validatePad(JSON.parse(raw)).list);
+  const sessions=local("Focus","kaiVisionFocusV1",raw=>readFocus(raw).sessions);
+  const exams=local("Planner",EXAM_PLAN_KEY,raw=>examPlans(JSON.parse(raw)));
+  const {days,subjects,upcoming,weak}=studentDashboard(docs,pages,sessions,exams);
+  const today=days.at(-1);
+  const minutes=s=>Math.round(s/60);
+  main.innerHTML=`<div class="student">
+    <small>Today · ${esc(today.date.toLocaleDateString(undefined,{month:"long",day:"numeric"}))}</small>
+    <h2>${minutes(today.seconds)} min of focus</h2>
+    <p>${today.answered} questions answered · ${today.reviews} flashcard reviews</p>
+    ${missing.length?`<p role="status">Unavailable on this device — ${missing.join(", ")}</p>`:""}
+    <section><div class="student-row"><h3>Last 7 days</h3>
+    <select aria-label="Weekly metric" id="weekly-metric"><option value="seconds">Focus minutes</option><option value="answered">Questions answered</option><option value="reviews">Flashcard reviews</option></select></div>
+    <div id="weekly-bars"></div><p id="weekly-total" aria-live="polite"></p></section>
+    <div class="student-grid"><section id="student-exams"><h3>Upcoming exams</h3></section>
+    <section id="student-weak"><h3>Weak topics</h3></section></div>
+    <section><h3>Subject progress</h3><p>All saved quiz and exam results, including skips.</p>
+    ${subjects.map(s=>`<div class="student-row"><strong>${esc(s.name)}</strong>
+      <span>${s.total?s.correct+" / "+s.total+" correct · "+s.skipped+" skipped":"No attempts yet"}</span></div>
+      ${s.total?`<progress aria-label="${esc(s.name).replaceAll('"',"&quot;")} score" value="${s.correct}" max="${s.total}"></progress>`:""}`).join("")||"Take a quiz to see your results."}</section>
+    </div>`;
+  const metric=$("#weekly-metric");
+  metric.onchange=()=>{
+    const focus=metric.value==="seconds";
+    const values=days.map(d=>d[metric.value]);
+    const peak=Math.max(1,...values);
+    const sum=values.reduce((a,b)=>a+b,0);
+    $("#weekly-bars").innerHTML=days.map(({date},i)=>`<div title="${esc(date.toLocaleDateString())}">
+      ${focus?minutes(values[i]):values[i]}<i style="height:${85*values[i]/peak}px"></i>
+      ${i===6?"Today":esc(date.toLocaleDateString("en",{weekday:"short"}))}</div>`).join("");
+    $("#weekly-total").textContent=focus?minutes(sum)+" min from completed focus sessions":
+      sum+" "+metric.selectedOptions[0].textContent.toLowerCase();
+  };
+  metric.onchange();
+  const plans=$("#student-exams"),topics=$("#student-weak");
+  if(!upcoming.length)plans.insertAdjacentHTML("beforeend","<p>No upcoming exams.</p>");
+  for(const exam of upcoming){
+    const date=exam.date===dayKey()?"Today":new Date(exam.date+"T12:00").toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
+    button(date+" · "+exam.name,()=>{
+      show("Planner");renderExamPlan(exam.id);$("#exam-plan").scrollIntoView();
+    },"student-link",plans);
+  }
+  button("Open planner →",()=>show("Planner"),"",plans);
+  if(!weak.length)topics.insertAdjacentHTML("beforeend","<p>Missed topics will appear here after practice.</p>");
+  for(const w of weak.slice(0,5)){
+    const reason=w.pad?(w.skip?"Skipped":"Last try incorrect"):w.count+" past "+(w.count===1?"miss":"misses");
+    button(w.term+" · "+w.source+" — "+reason,()=>w.pad?show("Notepad",w.id):openDoc(docs[w.id],"Quiz"),"student-link",topics);
+  }
+}

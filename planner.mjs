@@ -145,3 +145,47 @@ export function performanceDashboard(docs, plan, now = new Date()) {
     flashcards:{reviews,reviewRatings,...summarize(day=>day.reviews>0)},
     combined:{answered,reviews,...summarize(day=>day.answered>0||day.reviews>0)}};
 }
+
+export function studentDashboard(docs, pages, sessions, exams, now=new Date()) {
+  const report=performanceDashboard(docs,studyPlan(docs,+now),now);
+  const days=report.days.slice(-7).map(day=>({...day,seconds:0}));
+  const calendar=new Map(days.map(day=>[reviewDayKey(day.date),day]));
+  const today=reviewDayKey(now);
+  for(const session of sessions){
+    const day=calendar.get(reviewDayKey(session.at));
+    if(day && session.at<=+now) day.seconds+=session.seconds;
+  }
+  const key=name=>name.normalize("NFKC").toLocaleLowerCase();
+  const groups=new Map(report.subjects.map(s=>[key(s.name),s]));
+  const weak=[];
+  docs.forEach((doc,id)=>{
+    for(const [term,count] of Object.entries(doc.misses??{})){
+      if(count>0) weak.push({term,count,id,source:doc.name,pad:false});
+    }
+  });
+  pages.forEach((page,id)=>{
+    if(!page.log.length)return;
+    const name=page.folder?.[1].trim()||"Uncategorised";
+    const group=groups.get(key(name))??{name,answered:0,total:0,correct:0};
+    groups.set(key(name),group);
+    const latest=new Map();
+    for(const entry of page.log){
+      group.total++;
+      group.correct+=Number(entry.ok);
+      if(!entry.skip){
+        group.answered++;
+        const day=calendar.get(reviewDayKey(entry.time));
+        if(day && entry.time<=+now)day.answered++;
+      }
+      latest.set(key(entry.term.trim()),entry);
+    }
+    for(const {term,ok,skip} of latest.values()){
+      if(!ok)weak.push({term,skip,count:1,id,source:page.title,pad:true});
+    }
+  });
+  const subjects=Array.from(groups.values(),({name,answered,total,correct})=>
+    ({name,answered,total,correct,skipped:total-answered}));
+  const upcoming=exams.map((exam,id)=>({...exam,id})).filter(e=>e.date>=today)
+    .sort((a,b)=>a.date.localeCompare(b.date));
+  return {days,subjects,upcoming,weak:weak.sort((a,b)=>b.count-a.count)};
+}

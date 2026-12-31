@@ -230,7 +230,7 @@ function syntheticPdf() {
     page.on("pageerror",err=>errors.push(err.message));
     await page.goto(base+"desk.html#library");
     await page.getByRole("heading",{name:"Your library"}).waitFor();
-    assert.equal(await page.locator("nav button svg").count(),11);
+    assert.equal(await page.locator("nav button svg").count(),12);
     await page.getByRole("button",{name:"Notepad",exact:true}).click();
     await page.locator("#subject").fill("Lecture test");
     await page.locator("#pad").click();
@@ -351,6 +351,11 @@ function syntheticPdf() {
     assert.match(await page.locator(".doubt-check").innerText(),/Stack/);
     await page.getByRole("button",{name:"Open Notepad page →"}).click();
     assert.equal(await page.locator("#subject").inputValue(),"Lecture test");
+    await page.getByRole("button",{name:"Dashboard",exact:true}).click();
+    assert.equal(await page.locator("#weekly-bars div").count(),7);
+    await page.locator("#weekly-metric").selectOption("answered");
+    assert.match(await page.locator("#weekly-total").innerText(),/questions answered/);
+    assert.ok(await page.locator(".student").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.context().setOffline(false);
     await page.getByRole("button",{name:"Overview",exact:true}).click();
     await page.locator("#extracts .ref").first().click();
