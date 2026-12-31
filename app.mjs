@@ -2,7 +2,7 @@ import {notepad} from "./notepad.mjs";
 import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
 import {dayKey,folderSyllabi,sessionBreakdown,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
 import { profile } from "./profile.mjs";
-import { index, noteTurn, notePrompt, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
+import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 import { studyPlan, performanceDashboard } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } from "./review.mjs";
@@ -94,7 +94,14 @@ function button(label, fn, cls = "", parent = main) {
 function source(n, doc = d, showDocument = false) {
   $("aside").innerHTML =
     "<small>SOURCE • PAGE " + n + "</small>" + (showDocument ? "<h3>" + esc(doc.name) + "</h3>" : "") + "<p>" + esc(doc.pages[n - 1]) + "</p>";
-  if (showDocument) button("Open source page →", () => { openDoc(doc, "Notebook"); reader(n); }, "", $("aside"));
+  if(showDocument&&Number.isInteger(doc.padIndex)){
+    button("Open Notepad page →",()=>{
+      let current;
+      try{current=JSON.parse(localStorage.getItem("kaiVisionNotepad1"))?.list?.[doc.padIndex]}catch{}
+      if(current?.text!==doc.pages[0]){status.textContent="Notes changed. Reopen Ask notes to refresh sources.";return}
+      show("Notepad",doc.padIndex);
+    },"",$("aside"));
+  }else if (showDocument) button("Open source page →", () => { openDoc(doc, "Notebook"); reader(n); }, "", $("aside"));
   $("aside").scrollTop = 0;
 }
 function cite(r, parent, showDocument = false) {
@@ -124,7 +131,7 @@ window.addEventListener("beforeunload", event => {
   const stored=flushNote();
   if (examSession || !stored) { event.preventDefault(); event.returnValue = ""; }
 });
-function show(name) {
+function show(name,requestedPage) {
   if (examSession && name === "Exam") return;
   if (!leaveExam()) return;
   const stored=flushNote();
@@ -162,7 +169,7 @@ function show(name) {
     fields.title.value=title;
     fields.subject.value="Lectures";
     fields.content.value=text;
-  });
+  },requestedPage);
   if (tab === "Notebook") return renderNotebook();
   if (tab === "Study space") return focusDashboard(main,()=>tab==="Study space");
   const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
@@ -221,16 +228,20 @@ function show(name) {
         '"></progress>';
   }
   if (tab === "Ask notes") {
-    main.innerHTML += `<div class="grid"><article id="conversation">
-      <div class="ask-head"><h2>Ask your notes</h2><button id="clear-chat" hidden>New chat</button></div>
-      <div class="ask-settings"><label>Search in <select id="search-scope"><option value="current">Current document</option><option value="all">All documents</option></select></label>
+    let lectures=[];
+    try{lectures=lectureSources(JSON.parse(localStorage.getItem("kaiVisionNotepad1"))?.list)}catch{}
+    main.innerHTML = `<div class="grid"><article id="conversation">
+      <div class="ask-head"><h2>Doubt Solver</h2><button id="clear-chat" hidden>New chat</button></div>
+      <div class="ask-settings"><label>Search in <select id="search-scope"><option value="current">Current document</option><option value="all">All documents</option><option value="lectures">Notepad</option><option value="both">Library + Notepad</option></select></label>
+      <label>Answer style <select id="answer-style"><option value="simple">Simple</option><option value="steps">Step by step</option><option value="exam">Exam answer</option></select></label>
       <label><input type="checkbox" id="local-draft"> Local AI</label></div>
       <form><input required placeholder="What is deadlock?" maxlength="1000" aria-label="Question"><button class="primary">Ask ↑</button></form>
       <label id="follow-label" hidden><input type="checkbox" id="follow"> Use previous answer’s sources</label>
-      <p class="muted" id="ask-hint">Search works offline. Optional AI runs on supported devices and may need a model download.</p>
+      <p class="muted" id="ask-hint">Questions stay on this device. Search works offline. Answer styles use optional on-device AI, which may require a model download.</p>
       <div id="answers" aria-live="polite"></div></article><aside></aside></div>`;
     const answers=$("#answers"),field=$("#conversation form input"),scope=$("#search-scope");
     const reset=$("#clear-chat"),follow=$("#follow"),ai=$("#local-draft");
+    const collection=()=>scope.value==="both"?[...docs,...lectures]:scope.value==="lectures"?lectures:scope.value==="all"?docs:[d];
     let previous=null;
     function clearChat(){
       previous=null;
@@ -239,7 +250,9 @@ function show(name) {
       field.placeholder="What is deadlock?";
       follow.checked=false;
       reset.hidden=$("#follow-label").hidden=true;
-      source(1);
+      if(scope.value==="lectures"){
+        $("aside").textContent="Search saved Key points, including handwriting you converted and added to your notes.";
+      }else source(1);
       field.focus();
     }
     source(1);
@@ -247,7 +260,7 @@ function show(name) {
     $("#conversation form").onsubmit=e=>{
       e.preventDefault();
       if(!field.value.trim())return;
-      const turn=noteTurn(scope.value==="all"?docs:[d],field.value,previous,follow.checked);
+      const turn=noteTurn(collection(),field.value,previous,follow.checked);
       const {q,results,context}=turn;
       follow.checked=false;
       field.value="";
@@ -257,7 +270,7 @@ function show(name) {
       while(answers.children.length>10)answers.lastElementChild.remove();
       box.innerHTML="<h3>"+esc(q)+"</h3>";
       if(!results.length){
-        box.append("No matching passage in this search scope. Try another keyword or search all documents.");
+        box.append(scope.value==="lectures"&&!lectures.length?"No text in Notepad yet. Add typed key points or review a local Read ink draft and add it to key points.":"No matching passage in this search scope. Try another keyword or search Library + Notepad.");
         $("aside").textContent="No matching source for this question.";
         previous=null;
         $("#follow-label").hidden=true;
@@ -284,9 +297,20 @@ function show(name) {
         sources.append(heading);
         cite(r,sources,true);
       }
+      const check=recallCheck(turn);
+      if(check){
+        const details=document.createElement("details");
+        details.className="doubt-check";
+        const prompt=document.createElement("summary");
+        prompt.textContent="Quick check · "+check.question;
+        const solution=document.createElement("p");
+        solution.textContent=check.answer+" · Source [1]";
+        details.append(prompt,solution);box.append(details);
+      }
       const explain=button("Explain with local AI",generate,"ref",box);
       if(ai.checked)void generate();
       async function generate(){
+        const style=$("#answer-style").value;
         explain.disabled=true;
         explain.textContent="Preparing local answer…";
         let session;
@@ -295,8 +319,13 @@ function show(name) {
           if(!box.isConnected)return;
           session=await LanguageModel.create();
           if(!box.isConnected)return;
-          const reply=await session.prompt(notePrompt(turn));
-          if(!reply.trim())throw Error();
+          const reply=await session.prompt(notePrompt(turn,style));
+          if(!reply.trim()||!box.isConnected)throw Error();
+          const refs=Array.from(reply.matchAll(/\[(\d+)\]/g),m=>Number(m[1]));
+          if(!refs.length||refs.some(n=>n<1||n>results.length)){
+            explain.replaceWith("Local answer lacked valid references. Use the original passages above.");
+            return;
+          }
           const tag=document.createElement("small");
           tag.textContent="AI draft · Verify against the passages below";
           const body=document.createElement("p");

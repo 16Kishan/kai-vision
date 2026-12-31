@@ -90,3 +90,16 @@ test("follow-ups reuse cited evidence within scope and new questions reset",()=>
   for(let i=0;i<8;i++)turn=noteTurn([doc],"More details",turn,true);
   assert.equal(turn.context.length,3);
 });
+
+import {lectureSources,recallCheck} from "./engine.mjs";
+test("lecture search keeps the original page number and excludes ink and scores",()=>{
+  const docs=lectureSources([{title:"Ink only",text:""},{title:"Queues",folder:["S3","DSA"],text:"Queue = FIFO",lines:["ink-secret"],log:["log-secret"]}]);
+  assert.equal(docs.length,1);
+  assert.equal(docs[0].padIndex,1);
+  const turn=noteTurn(docs,"Queue");
+  assert.deepEqual(recallCheck(turn),{question:"_____ = FIFO",answer:"Queue"});
+  assert.match(notePrompt(turn,"steps"),/numbered steps/);
+  assert.match(notePrompt(turn,"exam"),/exam answer/);
+  assert.doesNotMatch(notePrompt(turn),/ink-secret|log-secret/);
+  assert.equal(recallCheck(noteTurn(docs,"unrelated")),null);
+});
