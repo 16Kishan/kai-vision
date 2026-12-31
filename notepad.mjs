@@ -94,7 +94,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <label><input type=checkbox id=pencil> Pen only</label><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
-<button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
+<button hidden id=vision>Read handwriting</button> <button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
 <section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
@@ -230,13 +230,46 @@ $('dismissScan').onclick=()=>{
   guess='';$('inkPhoto').removeAttribute('src');$('showGuess').hidden=true;
   $('draft').value='';$('preview').hidden=true;$('scanStatus').textContent='';
 };
+$('vision').hidden=!document.documentElement.dataset.padCloud;
+$('vision').onclick=async()=>{
+  const original=page,status=$('scanStatus');
+  if(!$('preview').hidden&&$('draft').value.trim()&&!confirm('Replace the current draft if a new reading succeeds?'))return;
+  const input=prepareInk(c);
+  if(!input){status.textContent='Write on the pad first.';return}
+  if(!confirm('Send an image of this page’s visible ink to Cloudflare Workers AI for transcription? Review the result before saving. Cancel to keep it on this device.'))return;
+  const image=input.render(0).toDataURL('image/png');
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+  $('scan').disabled=$('vision').disabled=true;
+  status.textContent='Reading handwriting…';
+  try{
+    const session=await cloudRequest('auth/get-session','GET',undefined,undefined,undefined,controller.signal);
+    if(page!==original||!host.isConnected)return;
+    if(!session?.user?.id){status.textContent='Sign in from Profile for handwriting recognition.';return}
+    const result=await cloudRequest('handwriting','POST',{image},undefined,undefined,controller.signal);
+    if(page!==original||!host.isConnected)return;
+    $('inkPhoto').src=image;
+    $('draft').value=result.text;
+    $('preview').hidden=false;
+    $('showGuess').hidden=true;
+    $('readerHint').textContent='Check names, numbers and spelling against the image.';
+    status.textContent=result.partial?'Partial draft. Check the last line.':'Review the AI draft before adding it.';
+  }catch(err){
+    if(page===original)status.textContent=({
+      401:'Sign in from Profile for handwriting recognition.',
+      413:'Image too large. Try a shorter page.',
+      429:'Daily handwriting limit reached. Use local Read ink.'
+    })[err.status]||'Handwriting service unavailable. Try local Read ink or Write as text.';
+  }finally{
+    clearTimeout(timer);$('scan').disabled=$('vision').disabled=false;
+  }
+};
 $('scan').onclick=async()=>{
   if(!page.lines.length){$('scanStatus').textContent='Write on the pad first.';return}
   if(!$('preview').hidden&&$('draft').value.trim()&&!confirm('Replace this draft with a new scan?'))return;
   const original=page;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),45000);
-  $('scan').disabled=true;
+  $('scan').disabled=$('vision').disabled=true;
   $('scanStatus').textContent='Preparing ink…';
   let worker;
   try{
@@ -260,7 +293,7 @@ $('scan').onclick=async()=>{
     if(page===original)$('scanStatus').textContent=controller.signal.aborted?'Reading timed out. Try a smaller page.':worker?'Reader stopped. Try again or use Scribble.':'Reader unavailable. Reopen the app online to load English files.';
   }finally{
     clearTimeout(timer);
-    $('scan').disabled=false;
+    $('scan').disabled=$('vision').disabled=false;
     await worker?.close();
   }
 };

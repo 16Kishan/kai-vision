@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getPlatformProxy } from "wrangler";
 import { readFileSync } from "node:fs";
-import worker, { backup } from "./worker.mjs";
+import worker, { backup, handwriting } from "./worker.mjs";
 test("D1 isolation and version checks", async (t) => {
-  const mf = await getPlatformProxy({ persist: false });
+  const mf = await getPlatformProxy({ persist: false, remoteBindings: false });
   t.after(() => mf.dispose());
   const db = mf.env.DB;
   for (const sql of readFileSync("migrations/0001.sql", "utf8")
@@ -16,6 +16,16 @@ test("D1 isolation and version checks", async (t) => {
       .prepare("insert into user values(?,?,?,1,null,0,0)")
       .bind(id, id, id + "@example.org")
       .run();
+  const bodyInk=JSON.stringify({image:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="});
+  const fake={DB:db,AI:{run:async(model,input)=>{
+    assert.equal(input.messages[1].content[1].image_url.url,JSON.parse(bodyInk).image);
+    return {choices:[{message:{content:"Lecture notes"}}]};
+  }}};
+  const readInk=(origin)=>handwriting(new Request("https://example.org/api/handwriting",{method:"POST",body:bodyInk,headers:{origin,"content-type":"application/json","content-length":String(bodyInk.length)}}),fake);
+  assert.equal((await readInk("https://other.org")).status,403);
+  assert.equal((await (await readInk("https://example.org")).json()).text,"Lecture notes");
+  await db.prepare("UPDATE ink_budget SET calls=20").run();
+  assert.equal((await readInk("https://example.org")).status,429);
   const notebook=(id,method="GET",revision,content,owner=id)=>backup(new Request("https://example.org/api/notepad?download",{
     method,headers:{"origin":"https://example.org","content-type":"application/json","x-kai-sync-owner":owner,...(revision?{"if-match":revision}:{})},
     body:JSON.stringify(content)
@@ -82,7 +92,7 @@ test("D1 isolation and version checks", async (t) => {
   assert.equal((await send("a", "PUT", row.revision)).status, 409);
 });
 test("auth boundary and Google redirect", async (t) => {
-  const proxy = await getPlatformProxy({ persist: false });
+  const proxy = await getPlatformProxy({ persist: false, remoteBindings: false });
   t.after(() => proxy.dispose());
   const origin = "https://kai.example.com";
   const env = {
@@ -143,7 +153,7 @@ test("authenticated cloud backup and restore round trip", async (t) => {
   // Privileged fixture helpers exist only in this isolated test instance.
   const { betterAuth } = await import("better-auth");
   const { testUtils } = await import("better-auth/plugins");
-  const proxy = await getPlatformProxy({ persist: false });
+  const proxy = await getPlatformProxy({ persist: false, remoteBindings: false });
   t.after(() => proxy.dispose());
   const origin = "https://kai.example.com";
   const env = {

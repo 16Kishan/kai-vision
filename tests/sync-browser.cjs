@@ -16,6 +16,13 @@ const server=createServer(async(req,res)=>{
   const json=(x,code=200)=>res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"private, no-store"}).end(JSON.stringify(x));
   if(url.pathname==="/api/auth/get-session")return json(owner?{user:{id:owner,email:"fixture@example.test"}}:null);
   if(url.pathname==="/api/auth/sign-out"){accounts[device]=null;return json(true);}
+  if(url.pathname==="/api/handwriting"){
+    let data="";for await(const buf of req)data+=buf;
+    const input=JSON.parse(data);
+    assert.deepEqual(Object.keys(input),["image"]);
+    assert.ok(input.image.startsWith("data:image/png;base64,"));
+    return json({text:"Synthetic lecture"});
+  }
   if(url.pathname==="/api/notepad"){
     if(!owner||req.headers["x-kai-sync-owner"]!==owner)return json(null,403);
     const rev=req.headers["if-match"];
@@ -80,7 +87,13 @@ async function waitFor(predicate, label, seconds=30) {
     const openPad=page=>page.getByRole("button",{name:"Notepad",exact:true}).click();
     await openPad(a);
     await a.locator("#subject").fill("Lecture A");
+    await a.locator("#weight").selectOption("9");
     await a.locator("#pad").click();
+    await a.locator("#vision").click();
+    await a.locator("#preview").waitFor();
+    assert.equal(await a.locator("#draft").inputValue(),"Synthetic lecture");
+    assert.equal(await a.locator("#notes").inputValue(),"");
+    await a.locator("#dismissScan").click();
     await a.locator("#notes").fill("Stack = Last in first out");
     await a.locator("#start").click();
     await a.locator("#skip").click();

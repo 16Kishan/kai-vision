@@ -1,6 +1,7 @@
 {
   "name": "kai-vision",
   "main": "worker.mjs",
+  "ai": {"binding":"AI"},
   "vars": {
     "BETTER_AUTH_URL": "https://kai-vision.kishan0011sharma.workers.dev",
   },
