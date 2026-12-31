@@ -195,4 +195,4 @@ Today’s revision on Dashboard suggests 15, 30 or 60 minute budgets using sched
 
 Notepad → Lecture mode edits the current page. Finish lecture extracts up to four source sentences and eight concepts for practice. Ink requires reviewed text in Key points. Quiz answers use the existing page history.
 
-Notepad tools support custom pen and highlight colours, widths 1–12, lines, rectangles and ellipses. Lasso selects whole strokes intersecting the loop. Move places them at the next tap. Continue inserts a separate sheet in the same folder. Auto page starts another sheet when a pen stroke ends in the bottom strip. Storage limits still apply. PDF exports the current sheet.
+Notepad tools support custom pen and highlight colours, widths 1–12, lines, rectangles and ellipses. Lasso selects whole strokes intersecting the loop. Move places them at the next tap. Continue inserts a separate sheet in the same folder. Auto page starts another sheet when a pen stroke ends in the bottom strip. Storage limits still apply. Save PDF exports the current sheet. Export pages combines selected sheets or a folder in notebook order into one image-based PDF, entirely on device.
