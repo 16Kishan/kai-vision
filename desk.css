@@ -806,3 +806,8 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 .prep-picker{flex-wrap:wrap;justify-content:space-between}
 .prep-picker select{min-width:0;max-width:100%;padding:10px;border-radius:7px;color:var(--ink);background:var(--panel);border:1px solid var(--hair)}
 .prep-header>div{min-width:0}
+.calendar-export fieldset{min-width:0;max-height:32vh;overflow:auto;border:1px solid var(--hair);border-radius:8px}
+.calendar-export label{display:flex;align-items:center;gap:10px;padding:6px 0;overflow-wrap:anywhere}
+.calendar-export input[type=checkbox]{width:17px;height:17px;flex:none;margin:0;accent-color:var(--ink)}
+.calendar-export select{margin-left:auto;background:var(--panel);color:var(--ink);border:1px solid var(--hair);padding:8px;border-radius:6px}
+.calendar-export .dialog-actions{flex-wrap:wrap}

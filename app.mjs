@@ -626,14 +626,51 @@ function renderExamPlan(selected=0){
     picker.append(select);
   }
   if(plans.length<20)button("＋ Add another exam",()=>edit(null,plans.length),"",picker);
-  button("Export 7 days (.ics)",()=>{
+  button("Export calendar",()=>{
+    const dialog=document.createElement("dialog");
+    dialog.className="edit-library-dialog calendar-export";
+    dialog.innerHTML=`<form><h2>Export calendar</h2>
+      <label>Starting today <select aria-label="Export period">
+        <option value="1">Today only</option><option value="7" selected>7 days</option>
+        <option value="14">14 days</option><option value="30">30 days</option>
+      </select></label>
+      <fieldset><legend>Exams</legend></fieldset>
+      <output aria-live="polite"></output>
+      <small>Unchecked sessions in local time. Import once to avoid duplicates. Later changes won’t sync.</small>
+      <div class="dialog-actions"><button type="button">Cancel</button><button class="primary" type="submit">Download .ics</button></div></form>`;
+    const form=dialog.querySelector("form"), submit=form.querySelector("[type=submit]");
+    const checks=plans.map(p=>{
+      const label=document.createElement("label"),check=document.createElement("input");
+      check.type="checkbox";
+      check.checked=p.date>today;
+      check.disabled=p.date<=today;
+      label.append(check,p.name+" · "+p.date);
+      form.querySelector("fieldset").append(label);
+      return check;
+    });
+    let data;
+    function preview(){
+      const indices=checks.flatMap((c,i)=>c.checked?[i]:[]);
+      data=studyCalendar(plans,new Date(),Number(form.querySelector("select").value),indices);
+      const count=data?.match(/^BEGIN:VEVENT\r?$/gm)?.length??0;
+      form.querySelector("output").textContent=count?count+(count===1?" session":" sessions"):"No sessions selected for this period.";
+      submit.disabled=!count;
+    }
+    form.onchange=preview;
+    form.querySelector("[type=button]").onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    document.body.append(dialog);
+    preview();
+    dialog.showModal();
+    form.onsubmit=event=>{
+    event.preventDefault();
+    dialog.close();
     if(localStorage.getItem(key)!==raw||dayKey()!==today){
       renderExamPlan();
       status.textContent="Timetable refreshed. Check the new schedule before exporting.";
       return;
     }
-    const data=studyCalendar(plans);
-    if(!data){status.textContent="No unchecked sessions in the next seven days.";return;}
+    if(!data)return;
     const url=URL.createObjectURL(new Blob([data],{type:"text/calendar;charset=utf-8"}));
     const link=document.createElement("a");
     link.href=url;
@@ -643,7 +680,8 @@ function renderExamPlan(selected=0){
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),10000);
     status.textContent="Import the file in Google Calendar using your local time zone. Later changes won’t sync.";
-  },"",picker).title="All exams · unchecked sessions from today through the next six days";
+    };
+  },"",picker);
   agenda.append(picker);
   const clashes=examClashes(plans,selected,today);
   if(clashes.length){

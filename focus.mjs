@@ -70,7 +70,7 @@ export function readFocus(raw) {
 // Civil dates avoid daylight-saving shifts in the countdown.
 const ordinal = key => Date.parse(key+"T00:00:00Z")/86400000;
 const clock = minute => two(Math.floor(minute/60))+":"+two(minute%60);
-export function examWeek(plan,today=dayKey()) {
+export function examWeek(plan,today=dayKey(),horizon=7) {
   const {name,date,start,time,minutes,topics}=plan;
   if(!validDay(today)||!validDay(start)||!validDay(date)||date<start||
     typeof name!=="string"||!name.trim()||name.length>80||
@@ -96,7 +96,7 @@ export function examWeek(plan,today=dayKey()) {
   for(const d of prior)advance(d);
   const missed=Math.max(0,ordinal(today)-ordinal(start)-prior.length);
   const days=[];
-  for(let offset=0;offset<Math.min(left,7);offset++){
+  for(let offset=0;offset<Math.min(left,horizon);offset++){
     const key=new Date((ordinal(today)+offset)*86400000).toISOString().slice(0,10);
     if(key<start)continue;
     days.push({key,...advance(key),slot:time+" – "+clock(from+minutes)});
@@ -148,11 +148,13 @@ function foldLine(line){
   }
   return result;
 }
-export function studyCalendar(plans,now=new Date()){
+export function studyCalendar(plans,now=new Date(),days=7,indices=plans.map((_,i)=>i)){
+  if(!Number.isInteger(days)||days<1||days>30)throw Error("Choose 1–30 days.");
   const stamp=now.toISOString().replace(/[-:]/g,"").split(".")[0]+"Z";
   const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//KAI Vision//Study Planner//EN"];
   for(const [i,p] of plans.entries()){
-    const week=examWeek(p,dayKey(now));
+    if(!indices.includes(i))continue;
+    const week=examWeek(p,dayKey(now),days);
     for(const day of week.days){
       if(p.done?.includes(day.key))continue;
       const date=day.key.replaceAll("-","")+"T";
