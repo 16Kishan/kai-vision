@@ -114,3 +114,18 @@ test("calendar filters exams without renumbering events and respects the horizon
  assert.equal(studyCalendar(plans,now,1,[]),null);
  assert.throws(()=>studyCalendar(plans,now,31));
 });
+
+import {folderSyllabi,sessionBreakdown} from "./focus.mjs";
+test("chapter import uses latest recall per page and isolates semesters",()=>{
+ const note={title:"Lecture",folder:["S4","OS","Paging"],log:[{term:"Page",ok:false}]};
+ const corrected={...note,log:[...note.log,{term:"page",ok:true}]};
+ const result=folderSyllabi([corrected,note,{...corrected,folder:["S5","OS","Paging"]},{title:"Other",log:[]}]);
+ assert.deepEqual(result.map(x=>x.topics),[["★ Paging"],["Paging"]]);
+});
+test("revision prioritises missed chapters, covers the syllabus and shares minutes",()=>{
+ const plan={name:"OS",start:"2027-01-01",date:"2027-01-02",minutes:30,time:"18:00",topics:["Processes","★ Paging"]};
+ const first=examWeek(plan,plan.start).days[0];
+ assert.deepEqual(sessionBreakdown(first,30),["★ Paging · 20 min","Processes · 10 min"]);
+ const week=examWeek({...plan,date:"2027-01-06"},plan.start);
+ assert.deepEqual(week.days.map(d=>d.items[0]),["★ Paging","Processes","★ Paging","Processes","★ Paging"]);
+});
