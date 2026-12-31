@@ -167,3 +167,9 @@ When slots clash, use the suggested time to move the selected daily session to t
 ### Asking follow-up questions
 
 Ask notes shows cited excerpts offline. Short follow-ups such as “Explain it simply” reuse the previous sources. Check “Use previous answer’s sources” to force that context. Local AI optionally drafts answers on supported browsers using up to three prior questions and four numbered excerpts. Verify the draft against the clickable page references. The view retains ten turns in memory. New chat, changing scope or leaving the view clears the thread.
+
+### Lecture Notepad
+
+Open Notepad in the desk to draw or type. Enable Pen only for stylus input. Read ink runs local English OCR and works best with printed letters. Correct the text in Key points before using the automatic recap or quiz. For precise questions, type one Term = definition per line. Page progress tracks answers and skips, with missed terms listed for review.
+
+Pages, ink and quiz history stay in this browser's local storage and are separate from library sync. Export notebook saves a JSON copy. Add text to Library copies only the reviewed text into a new document after confirmation.

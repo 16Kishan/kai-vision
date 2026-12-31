@@ -1,3 +1,4 @@
+import {notepad} from "./notepad.mjs";
 import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
 import {dayKey,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
 import { profile } from "./profile.mjs";
@@ -68,6 +69,7 @@ function openDoc(doc, view = "Overview") {
 const icons = {
   Overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   Library:"M4 4v16 M8 4v16 M12 5l4-1 4 15-4 1z",
+  Notepad:"M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z M4 22h16",
   Notebook:"M5 3h13a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5z M3 7h4 M3 12h4 M3 17h4 M11 8h5",
   "Ask notes":"M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2z M8 9h8 M8 13h5",
   Flashcards:"M3 9h18v12H3z M5 6h14 M8 3h8 M9 15h6",
@@ -154,6 +156,13 @@ function show(name) {
   if (tab === "Exam") return renderExam();
   if (tab === "Library") return renderLibrary();
   if (tab === "Flashcards") return renderFlashcards();
+  if (tab === "Notepad") return notepad(main,(title,text)=>{
+    createTextNotes();
+    const fields=main.querySelector(".note-create form").elements;
+    fields.title.value=title;
+    fields.subject.value="Lectures";
+    fields.content.value=text;
+  });
   if (tab === "Notebook") return renderNotebook();
   if (tab === "Study space") return focusDashboard(main,()=>tab==="Study space");
   const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
