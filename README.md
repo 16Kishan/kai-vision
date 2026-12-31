@@ -188,3 +188,5 @@ Planner → Exam prep builds a timetable from a manual syllabus or a Notepad sub
 
 ### Doubt Solver
 Open Ask notes and choose a document, the library, saved Notepad key points or both collections. Handwriting is searchable after reviewed text is added to Key points. Source search and quick recall work offline. Optional explanations use the browser's on-device LanguageModel API when available. The browser may need to download a model. The solver never sends questions or passages to a server. Numeric citation checks validate reference numbers only. Compare the answer with the original passages.
+
+Dashboard combines completed focus sessions, seven days of practice, upcoming exams and subject scores on this device. Library misses are historical. Notepad uses the last result per term on each page.

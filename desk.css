@@ -715,8 +715,8 @@ nav svg{width:19px;height:19px}
  .bar{flex-direction:column;align-items:stretch;gap:22px;width:100%;height:auto;padding:0 14px}
  .brand{height:69px;padding-left:12px}
  .bar nav{flex-direction:column;align-items:stretch;overflow:visible;width:100%}
- .bar nav button:nth-child(5),.bar nav button:nth-child(8),.bar nav button:last-child{margin-top:22px;position:relative}
- .bar nav button:nth-child(5):before,.bar nav button:nth-child(8):before,.bar nav button:last-child:before{content:"";position:absolute;left:10px;right:10px;top:-13px;border-top:1px solid var(--hair)}
+ .bar nav button:nth-child(6),.bar nav button:nth-child(9),.bar nav button:last-child{margin-top:22px;position:relative}
+ .bar nav button:nth-child(6):before,.bar nav button:nth-child(9):before,.bar nav button:last-child:before{content:"";position:absolute;left:10px;right:10px;top:-13px;border-top:1px solid var(--hair)}
  main,footer{width:min(90%,1110px)}
 }
 main{padding-top:28px}
@@ -777,7 +777,7 @@ main>h2,.planner-head h2,.library-head h2{font-size:clamp(32px,4vw,44px)}
 #extracts .ref:hover{background:var(--tint);color:var(--ink)}
 .practice-link:hover{background:var(--rail)}
 .reading-head small{font-size:13px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--sub)}
-@media(min-width:961px){.bar nav button{padding-inline:12px}.bar .brand{padding-left:10px}.bar nav button:nth-child(5),.bar nav button:nth-child(8),.bar nav button:last-child{margin-top:18px}}
+@media(min-width:961px){.bar nav button{padding-inline:12px}.bar .brand{padding-left:10px}.bar nav button:nth-child(6),.bar nav button:nth-child(9),.bar nav button:last-child{margin-top:18px}}
 
 body > #update-app:not([hidden]){position:fixed;z-index:20;right:16px;bottom:16px;border:1px solid #888;border-radius:8px;background:#18181b;color:white;box-shadow:0 3px 14px #0002;font:500 14px system-ui,sans-serif;padding:12px 18px}
 body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
@@ -836,3 +836,17 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 .doubt-check p{margin-bottom:0}
 #conversation .ask-settings label{max-width:100%;min-width:0}
 #answers .ref,#answers section{overflow-wrap:anywhere;white-space:normal;max-width:100%}
+
+.student {overflow-wrap:anywhere}
+.student section {margin-top:24px;border-top:1px solid var(--hair);padding-top:18px;min-width:0}
+.student h3 {margin:0}
+.student p {color:var(--sub);margin:8px 0 14px}
+.student-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:0 28px}
+.student-row {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:10px}
+.student progress {width:100%;height:7px;accent-color:var(--ink)}
+.student .student-link {display:block;width:100%;text-align:left;white-space:normal;background:transparent;color:var(--ink);border:0;border-bottom:1px solid var(--hair);border-radius:0;padding:13px 0;margin-bottom:8px}
+.student .student-link:hover {text-decoration:underline}
+#weekly-bars {display:grid;grid-template-columns:repeat(7,1fr);font-size:12px;text-align:center;align-items:end;margin:20px 0 12px}
+#weekly-bars i {display:block;margin:6px auto;background:var(--sub);width:min(54%,40px);border-radius:3px 3px 0 0;border-bottom:1px solid var(--hair)}
+#weekly-bars div:last-child {font-weight:bold}
+#weekly-bars div:last-child i {background:var(--ink)}
