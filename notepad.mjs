@@ -1,3 +1,6 @@
+import {cloudRequest} from "./sync-client.mjs";
+import {parseSync,digest,snapshotFits} from "./sync.mjs";
+import {validatePad} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck} from "./engine.mjs";
 import {createLocalOCR} from "./ocr.mjs";
 
@@ -39,7 +42,8 @@ dialog::backdrop{background:#0008}
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
 <section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
-<section><h2>Offline notebook</h2><p>Saved in this browser only. Keep a copy of your notes and scores.</p><button id=backup>Export notebook ↓</button></section></aside></main>
+<section hidden id=cloudPanel><h2>Notebook sync</h2><small>Sign in from Profile on each device. Includes all pages, ink and scores up to 1.5 MB.</small><p role=status id=cloudStatus></p><button id=toggleCloud></button> <button hidden id=now>Sync now</button></section>
+<section><h2>Local notebook</h2><p>Saved in this browser. Keep a copy of your notes and scores.</p><button id=backup>Export notebook ↓</button></section></aside></main>
 <dialog id=progress aria-label="Lecture progress">
 <h2>Lecture progress</h2><p id=total></p>
 <small>Accuracy excludes skips. Select a lecture to review its notes.</small>
@@ -59,7 +63,7 @@ try{
   return;
 }
 let page,stack=[],active=null,mode='pen',cards,index,record
-function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;$('statusLine').textContent='✓ Saved locally'}catch{$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.'}}
+function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();$('statusLine').textContent='✓ Saved locally'}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.'}}
 function menu(){$('pages').replaceChildren(...db.list.map((p,i)=>new Option(p.title||'Untitled',i)));$('pages').value=db.i}
 function openPage(i){$('scanStatus').textContent='';db.i=i;page=db.list[i];stack=[];menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
 $('pages').onchange=e=>openPage(+e.target.value)
@@ -147,5 +151,96 @@ $('scan').onclick=async()=>{
   }catch{if(page===original)$('scanStatus').textContent="Could not read ink reliably. Type key points below."}
   finally{$('scan').disabled=false;await worker?.close()}
 };
+const cloudKey="kaiPadCloud1";
+const consent=()=>localStorage.getItem(cloudKey);
+let timer,busy=false,again=false,unsaved=false;
+function schedule(){
+  if(!consent()||!document.documentElement.dataset.padCloud)return;
+  clearTimeout(timer);
+  timer=setTimeout(()=>syncPad(),1500);
+}
+function controls(){
+  $('toggleCloud').textContent=consent()?'Turn off Notepad sync':'Enable Notepad sync';
+  $('now').hidden=!consent();
+}
+async function syncPad(manual=false){
+  if(busy){again=true;return}
+  const token=consent();
+  if(!token&&!manual)return;
+  busy=true;
+  const status=$('cloudStatus');
+  status.textContent='Checking notebook…';
+  const start=raw;
+  const unchanged=()=>start===raw&&start===localStorage.getItem(key)&&token===consent()&&!unsaved&&active===null;
+  try{
+    const base=parseSync(token);
+    const owner=base?.owner||(await cloudRequest('auth/get-session'))?.user?.id;
+    if(!owner){status.textContent='Sign in from Profile first.';return}
+    if(!base&&!confirm('Sync all Notepad pages, ink and quiz history with your signed-in account on this device?')){status.textContent='Sync off.';return}
+    const local=validatePad(JSON.parse(start));
+    const hash=await digest(local);
+    const meta=await cloudRequest('notepad','GET',undefined,undefined,owner);
+    if(!unchanged()){status.textContent='Notes changed. Check sync again.';return}
+    if(!meta&&base){status.textContent='Cloud copy missing. Turn sync off and enable again to recreate it.';return}
+    let revision=meta?.revision;
+    let agreed=hash;
+    if(meta&&revision!==base?.revision){
+      const row=await cloudRequest('notepad?download','GET',undefined,revision,owner);
+      const remote=validatePad(row.payload);
+      agreed=await digest(remote);
+      if(!unchanged()||!host.isConnected||$('quiz').open||$('progress').open){
+        status.textContent='Cloud update available. Check again after editing.';return
+      }
+      if(hash!==agreed){
+        const empty=local.list.length===1&&hash===await digest({list:[blank()]});
+        const conflict=base?base.digest!==hash:!empty;
+        let list=remote.list;
+        if(conflict){
+          if(!manual||!confirm('Both notebooks contain changes. Keep both sets of pages and sync them? Different versions will appear as separate pages.')){
+            status.textContent='Both copies changed. Use Sync now to keep both.';return
+          }
+          const seen=new Set(local.list.map(p=>JSON.stringify(p)));
+          list=local.list.concat(remote.list.filter(p=>!seen.has(JSON.stringify(p))));
+        }
+        if(!unchanged())return;
+        const next={i:Math.min(db.i,list.length-1),list};
+        const value=JSON.stringify(next);
+        localStorage.setItem(key,value);
+        raw=value;db=next;openPage(next.i);
+        if(conflict)again=true;
+      }
+    }else if(!meta||hash!==base.digest){
+      if(!snapshotFits(local)){status.textContent='Notebook exceeds 1.5 MB. Export a local copy.';return}
+      const result=await cloudRequest('notepad','PUT',local,revision||'new',owner);
+      revision=result.revision;
+    }
+    if(consent()!==token)return;
+    localStorage.setItem(cloudKey,JSON.stringify({owner,revision,digest:agreed}));
+    if(start!==raw)again=true;
+    status.textContent=again?'Checking changes…':'Notebook synced';
+  }catch(e){
+    status.textContent=[401,403].includes(e.status)?'Sign in with the original account in Profile.':
+      e.status===409?'Cloud changed. Use Sync now to compare copies.':'Sync paused. Check connection and storage, then retry.';
+  }finally{
+    busy=false;controls();
+    if(again){again=false;schedule()}
+  }
+}
+if(document.documentElement.dataset.padCloud){
+  $('cloudPanel').hidden=false;
+  controls();
+  $('toggleCloud').onclick=()=>{
+    if(!consent())return syncPad(true);
+    localStorage.removeItem(cloudKey);clearTimeout(timer);controls();
+    $('cloudStatus').textContent='Off on this device. Cloud copy retained.';
+  };
+  $('now').onclick=()=>syncPad(true);
+  const observe=new MutationObserver(()=>{
+    if(!host.isConnected){observe.disconnect();window.removeEventListener('online',schedule);window.removeEventListener('focus',schedule)}
+  });
+  observe.observe(main,{childList:true});
+  window.addEventListener('online',schedule);
+  window.addEventListener('focus',schedule);
+}
 openPage(db.i)
 }

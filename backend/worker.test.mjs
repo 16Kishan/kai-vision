@@ -16,6 +16,17 @@ test("D1 isolation and version checks", async (t) => {
       .prepare("insert into user values(?,?,?,1,null,0,0)")
       .bind(id, id, id + "@example.org")
       .run();
+  const notebook=(id,method="GET",revision,content,owner=id)=>backup(new Request("https://example.org/api/notepad?download",{
+    method,headers:{"origin":"https://example.org","content-type":"application/json","x-kai-sync-owner":owner,...(revision?{"if-match":revision}:{})},
+    body:JSON.stringify(content)
+  }),db,id);
+  const pages={list:[{title:"Class",text:"Math",lines:[{color:"#112233",erase:false,points:[[1,2,0.5]]}],log:[]}]};
+  assert.equal((await notebook("a","PUT","new",{})).status,400);
+  assert.equal((await notebook("a","PUT","new",pages)).status,200);
+  assert.equal((await notebook("a","PUT","new",pages)).status,409);
+  assert.equal((await notebook("b","GET",undefined,undefined,"a")).status,403);
+  assert.equal(await (await notebook("b")).json(),null);
+  assert.deepEqual((await (await notebook("a")).json()).payload,pages);
   const body = JSON.stringify({
     format: 1,
     name: "A",

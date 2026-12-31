@@ -135,6 +135,7 @@ export function profile(main, docs, button, options = {}) {
       () =>
         run(async () => {
           await stopSync();
+          localStorage.removeItem("kaiPadCloud1");
           await api("auth/sign-out", "POST", {});
           await refresh();
         }),

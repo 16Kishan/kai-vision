@@ -1,3 +1,4 @@
+import {validatePad} from "../pad-data.mjs";
 import { betterAuth } from "better-auth";
 import { validate } from "../backup.mjs";
 const json = (value, status = 200) =>
@@ -10,6 +11,16 @@ export async function backup(req, db, user) {
   const revision = req.headers.get("if-match");
   const expectedOwner = req.headers.get("x-kai-sync-owner");
   if (expectedOwner !== null && expectedOwner !== user) return json({error:"Account changed."}, 403);
+  const pad=url.pathname==="/api/notepad";
+  if(pad){
+    if(!expectedOwner)return json(null,403);
+    await db.prepare(`CREATE TABLE IF NOT EXISTS notepads (
+      owner TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+      revision TEXT NOT NULL, saved INTEGER NOT NULL,
+      payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) <= 1500000)
+    )`).run();
+  }
+  const table=pad?"notepads":"backups";
   const conflict = () =>
     json({ error: "Refresh your profile before retrying." }, 409);
   if (req.method === "GET") {
@@ -17,7 +28,7 @@ export async function backup(req, db, user) {
       ? "saved,revision,payload"
       : "saved,revision";
     const row = await db
-      .prepare("SELECT " + fields + " FROM backups WHERE owner=?")
+      .prepare("SELECT " + fields + " FROM " + table + " WHERE owner=?")
       .bind(user)
       .first();
     if (revision && row?.revision !== revision) return conflict();
@@ -27,7 +38,7 @@ export async function backup(req, db, user) {
   if (req.headers.get("origin") !== url.origin) return json(null, 403);
   if (req.method === "DELETE" && revision) {
     const result = await db
-      .prepare("DELETE FROM backups WHERE owner=? AND revision=?")
+      .prepare("DELETE FROM " + table + " WHERE owner=? AND revision=?")
       .bind(user, revision)
       .run();
     return result.meta.changes ? json(true) : conflict();
@@ -53,7 +64,7 @@ export async function backup(req, db, user) {
       }
       raw+=decoder.decode();
     }finally{reader.releaseLock()}
-    data = JSON.stringify(validate(JSON.parse(raw)));
+    data = JSON.stringify((pad?validatePad:validate)(JSON.parse(raw)));
     // Canonical serialization can be longer than the incoming encoding.
     if(new TextEncoder().encode(data).byteLength>limit)return json(null,413);
   } catch {
@@ -64,12 +75,12 @@ export async function backup(req, db, user) {
     revision === "new"
       ? db
           .prepare(
-            "INSERT INTO backups(revision,saved,payload,owner) VALUES (?,?,?,?) ON CONFLICT(owner) DO NOTHING",
+            "INSERT INTO " + table + "(revision,saved,payload,owner) VALUES (?,?,?,?) ON CONFLICT(owner) DO NOTHING",
           )
           .bind(...args)
       : db
           .prepare(
-            "UPDATE backups SET revision=?,saved=?,payload=? WHERE owner=? AND revision=?",
+            "UPDATE " + table + " SET revision=?,saved=?,payload=? WHERE owner=? AND revision=?",
           )
           .bind(...args, revision);
   return (await query.run()).meta.changes ? json({revision:args[0],saved:args[1]}) : conflict();
@@ -102,7 +113,7 @@ export default {
       },
     });
     if (url.pathname.startsWith("/api/auth/")) return auth.handler(req);
-    if (url.pathname !== "/api/backup") return json(null, 404);
+    if (url.pathname !== "/api/backup" && url.pathname !== "/api/notepad") return json(null, 404);
     const session = await auth.api.getSession({ headers: req.headers });
     if (!session) return json(null, 401);
     return backup(req, env.DB, session.user.id);
