@@ -234,8 +234,13 @@ function syntheticPdf() {
     await page.getByRole("button",{name:"Notepad",exact:true}).click();
     await page.locator("#subject").fill("Lecture test");
     await page.locator("#pad").click();
-    await page.locator("#notes").fill("Paging = Divides virtual memory into pages");
-    await page.locator("#start").click();
+    await page.locator("#lectureMode").click();
+    await page.locator("#lectureText").fill("Paging = Divides virtual memory into pages");
+    await page.locator("#lectureFinish").click();
+    assert.match(await page.locator("#lectureSummary").innerText(),/virtual memory/);
+    assert.equal(await page.locator("#lectureConcepts summary").innerText(),"Paging");
+    await page.locator("#lectureQuiz").click();
+    assert.equal(await page.locator("#notes").inputValue(),"Paging = Divides virtual memory into pages");
     await page.locator("#answer").fill("Paging");
     await page.getByRole("button",{name:"Check",exact:true}).click();
     await page.locator("#forward").click();

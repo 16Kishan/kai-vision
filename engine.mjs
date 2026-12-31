@@ -181,3 +181,27 @@ export function recallCheck(turn){
   if(!answer||!first.text.includes(answer))return null;
   return {question:first.text.replaceAll(answer,"_____"),answer};
 }
+
+// Extract a short review from confirmed text only. Prefer explicit definitions.
+export function lectureReview(text,log=[]){
+  const rows=index([text],1);
+  const summary=summarize(rows,4).map(r=>r.text);
+  const seen=new Set(), concepts=[];
+  const latest=new Map(log.map(x=>[x.term.toLowerCase(),x.ok]));
+  function add(term,prompt,source){
+    const key=term.toLowerCase();
+    if(seen.has(key)||!prompt.trim()||!/[\p{L}\d]/u.test(prompt)||prompt.toLowerCase().includes(key))return;
+    seen.add(key);
+    concepts.push({term,prompt,source,retry:latest.get(key)===false});
+  }
+  for(const row of rows){
+    const match=row.text.match(/^([^=]{1,80}?)\s*=\s*([^=].*)$/);
+    if(match && match[1].trim())add(match[1].trim(),match[2].trim(),row.text);
+  }
+  for(const row of rows){
+    if(row.text.includes("=")||!row.term||row.tokens.length<2)continue;
+    add(row.term,row.text.replaceAll(row.term,"_____"),row.text);
+  }
+  concepts.sort((a,b)=>Number(b.retry)-Number(a.retry));
+  return {summary:summary.length?summary:rows.slice(0,4).map(r=>r.text),concepts:concepts.slice(0,8)};
+}

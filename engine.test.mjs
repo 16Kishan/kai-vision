@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { index, search, searchLibrary, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
+import { lectureReview, index, search, searchLibrary, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 
 const rows = index(["Paging is a memory management technique.", "Deadlock is an indefinite wait for resources."]);
 test("page numbers survive extraction", () => assert.equal(search(rows,"What is deadlock?")[0].page,2));
@@ -102,4 +102,14 @@ test("lecture search keeps the original page number and excludes ink and scores"
   assert.match(notePrompt(turn,"exam"),/exam answer/);
   assert.doesNotMatch(notePrompt(turn),/ink-secret|log-secret/);
   assert.equal(recallCheck(noteTurn(docs,"unrelated")),null);
+});
+
+test("lecture review mixes definitions and prose, prioritizes retries and ignores duplicates",()=>{
+  const text="RAM = Random access memory\nram = A duplicate\nPaging is a memory management technique.";
+  const review=lectureReview(text,[{term:"Paging",ok:false}]);
+  assert.deepEqual(review.concepts.map(x=>x.term),["Paging","RAM"]);
+  assert.equal(review.concepts[1].prompt,"Random access memory");
+  assert.ok(review.summary.every(line=>text.includes(line)));
+  assert.deepEqual(lectureReview("  "),{summary:[],concepts:[]});
+  assert.equal(lectureReview("Only").concepts.length,0);
 });
