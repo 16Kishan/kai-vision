@@ -322,19 +322,29 @@ function syntheticPdf() {
     await page.locator("#pdf").click();
     const bytes=await readFile(await (await downloading).path());
     assert.equal(bytes.subarray(0,4).toString(),"%PDF");
-    assert.equal(await page.evaluate(async encoded=>{
+    const pdfPages=bytes=>page.evaluate(async encoded=>{
       const pdf=await import("./pdf.min.mjs");
       pdf.GlobalWorkerOptions.workerSrc="./pdf.worker.min.mjs";
       const doc=await pdf.getDocument({data:Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))}).promise;
       const n=doc.numPages;
       await doc.destroy();
       return n;
-    },bytes.toString("base64")),2);
+    },bytes.toString("base64"));
+    assert.equal(await pdfPages(bytes),2);
     await page.locator("#leave").click();
     await page.evaluate(()=>delete document.fullscreenEnabled);
     await page.locator("#more").selectOption("copy");
     assert.equal(await page.locator("#subject").inputValue(),"Lecture test (copy)");
     assert.equal(await page.locator("#paper").inputValue(),"ruled");
+    await page.locator("#bookOpen").click();
+    await page.locator("#noSheets").click();
+    assert.ok(await page.locator("#bookSave").isDisabled());
+    await page.locator("#sheetList input").nth(0).check();
+    await page.locator("#sheetList input").nth(1).check();
+    const combined=page.waitForEvent("download");
+    await page.locator("#bookSave").click();
+    assert.equal(await pdfPages(await readFile(await (await combined).path())),4);
+    assert.equal(await page.locator("#subject").inputValue(),"Lecture test (copy)");
     await page.locator("#browse").click();
     await page.locator("#pageQuery").fill("no such lecture");
     assert.match(await page.locator("#pageCount").innerText(),/No matching/);

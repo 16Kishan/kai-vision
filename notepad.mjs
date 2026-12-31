@@ -1,4 +1,4 @@
-import {sheet,pagePDF} from "./pad-export.mjs";
+import {sheet,pagePDF,pdfWriter} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
 import {validatePad,geometry,enclosed} from "./pad-data.mjs";
@@ -106,7 +106,19 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #wideView #extras{max-height:55dvh;overflow:auto}
 #wideView #selection:not([hidden]){position:absolute;z-index:3;top:22%;left:50%;transform:translate(-50%,-50%);background:var(--panel);color:var(--ink);border:1px solid var(--hair);border-radius:12px;padding:10px;width:max-content;max-width:95%}
 #wideView #selection[hidden]{display:none}
+#sheetList{max-height:40dvh;overflow:auto;margin:14px 0}
+#sheetList label{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--hair);padding:10px 0;overflow-wrap:anywhere;cursor:pointer}
+#sheetList input{flex:none;width:18px;height:18px;accent-color:var(--ink)}
 </style>
+<dialog id=pdfBook aria-label="Export pages">
+<h2>Export pages</h2>
+<p>Choose pages in notebook order. Long notes may use extra PDF pages.</p>
+<div class=actions><button id=allSheets>All pages</button><button id=folderSheets>Same folder</button><button id=noSheets>Clear</button></div>
+<div id=sheetList></div>
+<p id=bookStatus role=status></p>
+<div class=actions><button id=bookSave class=on>Download PDF</button><button id=bookCancel>Cancel</button></div>
+</dialog>
+
 <dialog id=lectureView aria-label="Lecture mode">
 <header><strong>Lecture mode</strong><small role=status id=lectureStatus></small><button id=lectureClose>Close</button></header>
 <div id=lectureEdit>
@@ -124,7 +136,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 </dialog>
 <dialog id=wideView aria-label="Wide writing mode"></dialog>
 <div id=editor>
-<header><strong>Notepad</strong><button id=lectureMode>Lecture mode</button><button id=wide>Wide screen</button><button id=save class=on>Save</button><button id=pdf>Save PDF</button><button id=report>Progress report</button></header>
+<header><strong>Notepad</strong><button id=lectureMode>Lecture mode</button><button id=wide>Wide screen</button><button id=save class=on>Save</button><button id=pdf>Save PDF</button><button id=bookOpen>Export pages</button><button id=report>Progress report</button></header>
 <div class=actions><button id=browse>Find notes</button><button id=folderButton>Organise page</button><select id=pages aria-label="Notepad pages"></select><button id=add>＋ New page</button>
 <select id=more aria-label="Page actions"><option value="">Page options</option><option value=copy>Duplicate page</option><option value=png>Save ink as PNG</option><option value=clear>Clear ink</option><option value=remove>Delete page</option><option value=restore>Import notebook</option></select>
 <input type=file id=importFile accept=".json" hidden><small id=statusLine role=status></small></div>
@@ -655,7 +667,7 @@ async function syncPad(manual=false){
       const row=await cloudRequest('notepad?download','GET',undefined,revision,owner);
       const remote=validatePad(row.payload);
       agreed=await digest(remote);
-      if(!unchanged()||!host.isConnected||$('quiz').open||$('folderDialog').open||$("lectureView").open||browserDialog.open||$('progress').open){
+      if(!unchanged()||!host.isConnected||$('quiz').open||$('folderDialog').open||$("lectureView").open||book.open||browserDialog.open||$('progress').open){
         status.textContent='Cloud update available. Check again after editing.';return
       }
       if(hash!==agreed){
@@ -880,11 +892,71 @@ host.addEventListener('keydown',e=>{
 });
 $('paper').onchange=()=>{c.dataset.paper=page.paper=$('paper').value;save()};
 
-function download(blob,ext){
+const book=$('pdfBook'),listBox=$('sheetList');
+let exporting=false;
+function selectedSheets(){
+  return [...listBox.querySelectorAll('input:checked')].map(input=>db.list[Number(input.value)]);
+}
+function countSheets(){
+  const count=selectedSheets().length;
+  $('bookStatus').textContent=count+' of '+db.list.length+' selected';
+  $('bookSave').disabled=!count;
+}
+function selectSheets(match){
+  for(const input of listBox.querySelectorAll('input'))input.checked=match(db.list[Number(input.value)]);
+  countSheets();
+}
+$('allSheets').onclick=()=>selectSheets(()=>true);
+$('noSheets').onclick=()=>selectSheets(()=>false);
+$('folderSheets').onclick=()=>selectSheets(p=>JSON.stringify(p.folder)===JSON.stringify(page.folder));
+listBox.onchange=countSheets;
+$('bookCancel').onclick=()=>book.close();
+$('bookOpen').onclick=()=>{
+  if(exporting)return;
+  finish();
+  listBox.replaceChildren();
+  db.list.forEach((p,i)=>{
+    const label=document.createElement('label'),input=document.createElement('input');
+    input.type='checkbox';input.checked=p===page;input.value=i;
+    label.append(input,document.createTextNode((i+1)+'. '+(p.title||'Untitled')+(p.folder?' · '+p.folder.join(' / '):'')));
+    listBox.append(label);
+  });
+  $('folderSheets').disabled=!page.folder;
+  countSheets();book.showModal();listBox.scrollTop=0;
+};
+$('bookSave').onclick=async()=>{
+  const selected=selectedSheets();
+  if(exporting||!selected.length)return;
+  exporting=true;
+  const controls=[...book.querySelectorAll('button:enabled,input')].filter(el=>el!==$('bookCancel'));
+  controls.forEach(el=>el.disabled=true);
+  const ink=document.createElement('canvas');
+  try{
+    ink.width=1600;ink.height=960;
+    const brush=ink.getContext('2d'),pdf=pdfWriter();
+    for(const [i,p] of selected.entries()){
+      $('bookStatus').textContent='Preparing '+(i+1)+' of '+selected.length;
+      await new Promise(resolve=>setTimeout(resolve,16));
+      if(!book.open||!host.isConnected)return;
+      brush.clearRect(0,0,1600,960);
+      for(const l of p.lines)l.points.forEach((b,n)=>segment(l,l.points[n-1]||b,b,brush));
+      pdf.add(p,ink);
+    }
+    download(pdf.finish(),'.pdf',selected.length===1?selected[0].title:'KAI Vision notes');
+    book.close();
+  }catch{
+    $('bookStatus').textContent='Export failed. Try fewer pages at a time.';
+  }finally{
+    ink.width=ink.height=0;
+    controls.forEach(el=>el.disabled=false);
+    exporting=false;
+  }
+};
+function download(blob,ext,title=page.title){
   if(!blob)return;
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
-  a.download=(page.title.trim()||'Lecture').slice(0,100)+ext;
+  a.download=(title.trim()||'Lecture').slice(0,100)+ext;
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
 $('pdf').onclick=()=>{finish();resetSelection();draw();download(pagePDF(page,c),'.pdf')};
