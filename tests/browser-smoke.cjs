@@ -194,6 +194,39 @@ function syntheticPdf() {
     await page.locator("#lectures button").first().click();
     assert.match(await page.locator("#stats").innerText(),/3 correct · 1 incorrect · 1 skipped/);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.length),1);
+    await page.locator("#wide").click();
+    for(const width of [1440,1024,390]){
+      await page.setViewportSize({width,height:844});
+      const box=await page.locator("#viewport").boundingBox();
+      assert.ok(box.width>width*.9 && box.width<=width);
+    }
+    await page.locator("#paper").selectOption("ruled");
+    await page.locator("#weight").selectOption("9");
+    await page.locator("#zoom").selectOption("150");
+    await page.locator("#marker").click();
+    await page.locator("#pad").click({position:{x:65,y:70}});
+    await page.locator("#save").click();
+    assert.match(await page.locator("#statusLine").innerText(),/Saved locally/);
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0]);
+    assert.equal(saved.paper,"ruled");
+    assert.equal(saved.lines.at(-1).width,9);
+    assert.equal(saved.lines.at(-1).marker,true);
+    const downloading=page.waitForEvent("download");
+    await page.locator("#pdf").click();
+    const bytes=await readFile(await (await downloading).path());
+    assert.equal(bytes.subarray(0,4).toString(),"%PDF");
+    assert.equal(await page.evaluate(async encoded=>{
+      const pdf=await import("./pdf.min.mjs");
+      pdf.GlobalWorkerOptions.workerSrc="./pdf.worker.min.mjs";
+      const doc=await pdf.getDocument({data:Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))}).promise;
+      const n=doc.numPages;
+      await doc.destroy();
+      return n;
+    },bytes.toString("base64")),2);
+    await page.locator("#wide").click();
+    await page.locator("#more").selectOption("copy");
+    assert.equal(await page.locator("#subject").inputValue(),"Lecture test (copy)");
+    assert.equal(await page.locator("#paper").inputValue(),"ruled");
     await page.getByRole("button",{name:"Overview",exact:true}).click();
     await page.locator("#extracts .ref").first().click();
     assert.ok(await page.locator(".source-sheet aside").isVisible());
