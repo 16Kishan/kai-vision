@@ -165,6 +165,14 @@ function syntheticPdf() {
     await openWriting();
     assert.ok(await tablet.locator("#pencil").isChecked());
     const pad=tablet.locator("#pad");
+    const selectionGuard=await tablet.locator("#pencil").evaluate(input=>{
+      const label=input.parentElement,root=input.getRootNode();
+      const check=(node,event)=>node.dispatchEvent(new Event(event,{bubbles:true,cancelable:true}));
+      return [getComputedStyle(label).userSelect,check(label,"selectstart"),
+        check(root.querySelector("#pad"),"contextmenu"),check(root.querySelector("#notes"),"selectstart"),
+        getComputedStyle(root.querySelector("#notes")).userSelect];
+    });
+    assert.deepEqual(selectionGuard,["none",false,false,true,"text"]);
     await pad.tap();
     const strokeCount=()=>tablet.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.length);
     assert.equal(await strokeCount(),0);
@@ -182,6 +190,16 @@ function syntheticPdf() {
       g.save();g.translate(300,600);g.rotate(-Math.PI/6);
       g.fillStyle="#222";g.font="64px Arial";g.fillText("Memory paging",0,0);g.restore();
     });
+    assert.equal(await tablet.evaluate(async()=>{
+      const {inkRows}=await import("./ocr.mjs");
+      const image=document.createElement("canvas");
+      image.width=600;image.height=240;
+      const ctx=image.getContext("2d");
+      ctx.fillStyle="white";ctx.fillRect(0,0,600,240);
+      ctx.fillStyle="black";ctx.font="40px Arial";
+      ctx.fillText("Lecture notes",20,70);ctx.fillText("Second line",30,180);
+      return inkRows(image).length;
+    }),2);
     await tablet.locator("#scan").click();
     await tablet.waitForFunction(()=>!document.querySelector("main > div").shadowRoot.querySelector("#scan").disabled,null,{timeout:60000});
     assert.match(await tablet.locator("#draft").inputValue(),/memory/i,await tablet.locator("#scanStatus").innerText());
