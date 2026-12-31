@@ -132,6 +132,14 @@ function syntheticPdf() {
     assert.ok(!await fresh.getByLabel("Complete OS final today").isChecked());
     await fresh.getByLabel("Exam timetable",{exact:true}).selectOption("1");
     await fresh.getByRole("heading",{name:/DBMS ·/}).waitFor();
+    await fresh.getByRole("button",{name:"Move daily session to 17:30"}).click();
+    assert.equal(await fresh.getByText(/Time clash with/).count(),0);
+    assert.ok(await fresh.getByLabel("Complete DBMS today").isChecked());
+    const exporting=fresh.waitForEvent("download");
+    await fresh.getByRole("button",{name:"Export 7 days (.ics)"}).click();
+    const ics=await readFile(await (await exporting).path(),"utf8");
+    assert.equal(ics.match(/BEGIN:VEVENT/g).length,7);
+    assert.match(ics,/T173000/);
     assert.ok(await fresh.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     fresh.once("dialog",dialog=>dialog.accept());
     await fresh.locator("#prep-controls").getByRole("button",{name:"Remove"}).click();

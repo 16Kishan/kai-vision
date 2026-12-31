@@ -114,3 +114,55 @@ export function examClashes(plans,index,today=dayKey()){
       && start<from+other.minutes && from<start+selected.minutes;
   });
 }
+
+// A nearest free slot either ends at another start or starts at another end.
+export function freeExamTime(plans,index,today=dayKey()){
+  const plan=plans[index];
+  const minute=p=>Number(p.time.slice(0,2))*60+Number(p.time.slice(3));
+  const original=minute(plan);
+  const candidates=new Set([original]);
+  for(const p of plans){
+    candidates.add(minute(p)+p.minutes);
+    candidates.add(minute(p)-plan.minutes);
+  }
+  const trial=plans.slice();
+  for(const n of [...candidates].sort((a,b)=>Math.abs(a-original)-Math.abs(b-original)||b-a)){
+    if(n<0||n+plan.minutes>=1440)continue;
+    trial[index]={...plan,time:clock(n)};
+    if(!examClashes(trial,index,today).length)return clock(n);
+  }
+  return null;
+}
+
+// RFC 5545 text escaping and line folding at UTF-8 character boundaries.
+const calendarText=s=>s.replace(/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]/g," ")
+  .replace(/[\\;,]/g,"\\$&").replace(/\r\n?|\n/g,"\\n");
+function foldLine(line){
+  let result="",size=0;
+  const encoder=new TextEncoder();
+  for(const c of line){
+    const bytes=encoder.encode(c).length;
+    if(size+bytes>75){result+="\r\n ";size=1;}
+    result+=c;
+    size+=bytes;
+  }
+  return result;
+}
+export function studyCalendar(plans,now=new Date()){
+  const stamp=now.toISOString().replace(/[-:]/g,"").split(".")[0]+"Z";
+  const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//KAI Vision//Study Planner//EN"];
+  for(const [i,p] of plans.entries()){
+    const week=examWeek(p,dayKey(now));
+    for(const day of week.days){
+      if(p.done?.includes(day.key))continue;
+      const date=day.key.replaceAll("-","")+"T";
+      const [start,end]=day.slot.replaceAll(":","").split(" – ");
+      lines.push("BEGIN:VEVENT","UID:"+date+start+"-"+i+"-"+p.date+"@kai-vision.local",
+        "DTSTAMP:"+stamp,"DTSTART:"+date+start+"00","DTEND:"+date+end+"00",
+        "SUMMARY:"+calendarText((day.review?"Review · ":"Study · ")+p.name),
+        "DESCRIPTION:"+calendarText(day.items.join("\n")),"END:VEVENT");
+    }
+  }
+  if(lines.length===3)return null;
+  return [...lines,"END:VCALENDAR"].map(foldLine).join("\r\n")+"\r\n";
+}

@@ -83,3 +83,22 @@ test("clashes require overlapping dates and minutes",()=>{
  assert.deepEqual(examClashes(plans,0,prep.start),[plans[1],plans[4]]);
  assert.deepEqual(examClashes(plans,0,prep.date),[]);
 });
+
+import {freeExamTime,studyCalendar} from "./focus.mjs";
+test("nearest recurring slot respects busy neighbours and midnight",()=>{
+ const p={...prep,time:"18:00",minutes:30};
+ assert.equal(freeExamTime([p,p],0,p.start),"18:30");
+ assert.equal(freeExamTime([p,p,{...p,time:"18:30"}],0,p.start),"17:30");
+ const full=Array.from({length:12},(_,i)=>({...p,time:String(i*2).padStart(2,"0")+":00",minutes:i===11?119:120}));
+ assert.equal(freeExamTime([p,...full],0,p.start),null);
+});
+test("calendar skips checked sessions and folds escaped Unicode safely",()=>{
+ const now=new Date(2028,1,28,12);
+ const p={...prep,date:"2028-04-01",done:[prep.start],name:"A,B;C\nEND:VEVENT",topics:["📚".repeat(50)]};
+ const data=studyCalendar([p],now);
+ assert.equal(data.match(/BEGIN:VEVENT/g).length,6);
+ assert.ok(data.split("\r\n").every(line=>Buffer.byteLength(line)<=75));
+ assert.ok(data.includes("A\\,B\\;C\\nEND:VEVENT"));
+ assert.ok(data.includes("DTSTART:20280229T184500\r\nDTEND:20280229T192500"));
+ assert.equal(studyCalendar([],now),null);
+});
