@@ -162,4 +162,4 @@ Exam plans are included in JSON and manual cloud backups. Enable automatic sync 
 
 Unchecked study days carry unfinished topics forward when Planner reopens. Remaining topics share the available days, keeping each daily time slot fixed. The selected timetable flags overlapping study slots. Change the start time under Edit plan to resolve them.
 
-When slots clash, use the suggested time to move the selected daily session to the nearest available KAI Vision slot. External calendars are not checked. Export 7 days (.ics) downloads unchecked sessions for all exams, including today, in local time. In Google Calendar on desktop, use Settings → Import & export → Import. This is a snapshot. Importing again may duplicate events.
+When slots clash, use the suggested time to move the selected daily session to the nearest available KAI Vision slot. External calendars are not checked. Export calendar previews unchecked sessions for selected exams over 1, 7, 14 or 30 days starting today. Download the .ics file in local time. In Google Calendar on desktop, use Settings → Import & export → Import. This is a snapshot. Importing again may duplicate events.

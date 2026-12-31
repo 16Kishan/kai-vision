@@ -102,3 +102,15 @@ test("calendar skips checked sessions and folds escaped Unicode safely",()=>{
  assert.ok(data.includes("DTSTART:20280229T184500\r\nDTEND:20280229T192500"));
  assert.equal(studyCalendar([],now),null);
 });
+test("calendar filters exams without renumbering events and respects the horizon",()=>{
+ const plans=[prep,{...prep,name:"DBMS",date:"2028-05-01"}];
+ const now=new Date(2028,1,28,12);
+ for(const n of [1,7,14,30]){
+   const data=studyCalendar(plans,now,n,[1]);
+   assert.equal(data.match(/BEGIN:VEVENT/g).length,n);
+   assert.match(data,/1845-1-2028-05-01/);
+   assert.doesNotMatch(data,/· OS/);
+ }
+ assert.equal(studyCalendar(plans,now,1,[]),null);
+ assert.throws(()=>studyCalendar(plans,now,31));
+});
