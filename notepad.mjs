@@ -5,7 +5,7 @@ import {validatePad} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck} from "./engine.mjs";
 import {createLocalOCR,prepareInk} from "./ocr.mjs";
 
-export function notepad(main,publish){
+export function notepad(main,publish,requestedPage){
 const host=document.createElement("div");
 main.replaceChildren(host);
 const root=host.attachShadow({mode:"open"});
@@ -736,5 +736,5 @@ $('importFile').onchange=async e=>{
     const i=db.list.length;db.list=db.list.concat(list);openPage(i);
   }catch{$('statusLine').textContent='Import failed. Choose a valid notebook JSON under 10 MB.'}
 };
-openPage(db.i)
+openPage(Number.isInteger(requestedPage)&&db.list[requestedPage]?requestedPage:db.i)
 }

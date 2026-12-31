@@ -341,6 +341,17 @@ function syntheticPdf() {
     await page.locator("#pageFilter").selectOption("unfiled");
     assert.equal(await page.locator("#pageResults button").count(),2);
     await page.locator("#pageResults button").first().click();
+    await page.context().setOffline(true);
+    await page.getByRole("button",{name:"Ask notes",exact:true}).click();
+    await page.getByLabel("Search in").selectOption("lectures");
+    await page.getByLabel("Answer style").selectOption("exam");
+    await page.getByRole("textbox",{name:"Question"}).fill("What is Stack?");
+    await page.getByRole("button",{name:"Ask ↑"}).click();
+    await page.locator(".doubt-check summary").click();
+    assert.match(await page.locator(".doubt-check").innerText(),/Stack/);
+    await page.getByRole("button",{name:"Open Notepad page →"}).click();
+    assert.equal(await page.locator("#subject").inputValue(),"Lecture test");
+    await page.context().setOffline(false);
     await page.getByRole("button",{name:"Overview",exact:true}).click();
     await page.locator("#extracts .ref").first().click();
     assert.ok(await page.locator(".source-sheet aside").isVisible());

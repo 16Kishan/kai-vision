@@ -831,3 +831,8 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 #prep-priorities input{width:18px;height:18px;flex:none;padding:0;margin:0;accent-color:var(--ink)}
 #prep-preview{white-space:pre-line;line-height:1.7;overflow-wrap:anywhere;font-size:14px}
 .prep-form details{min-width:0}
+.doubt-check{margin:14px 0;padding:12px;border:1px solid var(--hair);border-radius:8px;overflow-wrap:anywhere}
+.doubt-check summary{cursor:pointer}
+.doubt-check p{margin-bottom:0}
+#conversation .ask-settings label{max-width:100%;min-width:0}
+#answers .ref,#answers section{overflow-wrap:anywhere;white-space:normal;max-width:100%}
