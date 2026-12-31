@@ -1,6 +1,6 @@
 import {notepad} from "./notepad.mjs";
 import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
-import {dayKey,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
+import {dayKey,folderSyllabi,sessionBreakdown,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
 import { profile } from "./profile.mjs";
 import { index, noteTurn, notePrompt, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 import { studyPlan, performanceDashboard } from "./planner.mjs";
@@ -577,11 +577,17 @@ function renderExamPlan(selected=0){
   }
   function edit(plan,index){
     root.innerHTML=`<form class="prep-form">
+      <h3 class="prep-wide">Exam prep</h3>
+      <label class="prep-wide">Import syllabus from Notepad<select id="prep-source"><option value="">Choose a subject or enter topics manually</option></select></label>
       <label>Exam name<input name="exam" maxlength="80" placeholder="Operating Systems" required></label>
       <label>Exam date<input name="date" type="date" min="${today}" max="9999-12-31" required></label>
       <label>Daily start<input name="time" type="time" value="18:00" required></label>
       <label>Minutes per day<input name="minutes" type="number" min="10" max="120" value="30" required></label>
       <label class="prep-wide">Topics, one per line<textarea name="topics" rows="4" maxlength="7260" placeholder="Paging&#10;Deadlocks&#10;Scheduling" required></textarea></label>
+      <details class="prep-wide" open><summary>Priority chapters</summary>
+      <p class="muted">Imported chapters with missed or skipped terms are starred. Adjust the list below. Starred topics come first, get twice the time in mixed sessions and repeat more often during revision.</p>
+      <div id="prep-priorities"></div></details>
+      <output id="prep-preview" class="prep-wide" aria-live="polite"></output>
       <p class="prep-wide muted">Unchecked topics roll forward the next day. Changing topics or the exam date restarts the schedule and clears checkmarks.</p>
       <div class="prep-wide"><button type="submit" class="primary">Save timetable</button> <button type="button" id="prep-cancel">Cancel</button></div>
       <span role="alert" class="prep-wide"></span></form>`;
@@ -593,12 +599,70 @@ function renderExamPlan(selected=0){
       fields.minutes.value=plan.minutes;
       fields.topics.value=plan.topics.join("\n");
     }
+    const source=$("#prep-source"),preview=$("#prep-preview");
+    let syllabi=[];
+    try{syllabi=folderSyllabi(JSON.parse(localStorage.getItem("kaiVisionNotepad1"))?.list??[])}catch{}
+    syllabi.forEach((s,i)=>source.add(new Option(s.semester+" · "+s.subject+" ("+s.topics.length+")",String(i))));
+    if(!syllabi.length){
+      source.disabled=true;
+      source.options[0].text="No folders yet · enter topics below";
+    }
+    const topics=()=>fields.topics.value.split("\n").map(t=>t.trim()).filter(Boolean);
+    function forecast(){
+      const list=topics();
+      preview.replaceChildren();
+      if(!list.length)return;
+      const priorities=list.filter(t=>t.startsWith("★ ")).length;
+      let message=list.length+" topics · "+priorities+" priority";
+      if(fields.date.value&&fields.time.value&&fields.minutes.value){
+        try{
+          const minutes=Number(fields.minutes.value);
+          const unchanged=plan&&plan.date===fields.date.value&&JSON.stringify(plan.topics)===JSON.stringify(list);
+          const schedule=examWeek({name:"Preview",start:unchanged?plan.start:dayKey(),done:unchanged?plan.done:[],date:fields.date.value,time:fields.time.value,minutes,topics:list});
+          message+=" · "+schedule.left+" study days · "+schedule.left*minutes+" min available";
+          if(!schedule.left)message+=" · No study days before this exam.";
+          else{
+            if(schedule.left*minutes<list.length*5)message+=" · Less than 5 minutes per topic on average.";
+            message+="\nFirst session · "+sessionBreakdown(schedule.days[0],minutes).join("  /  ");
+          }
+        }catch(error){message+=" · "+error.message}
+      }
+      preview.textContent=message;
+    }
+    function listPriorities(){
+      const area=$("#prep-priorities");
+      const list=topics();
+      area.replaceChildren();
+      list.slice(0,60).forEach((topic,i)=>{
+        const row=document.createElement("label"),box=document.createElement("input");
+        box.type="checkbox";box.checked=topic.startsWith("★ ");
+        row.append(box,topic.replace(/^★ /,""));
+        box.onchange=()=>{
+          const current=topics();
+          current[i]=(box.checked?"★ ":"")+current[i].replace(/^★ /,"");
+          fields.topics.value=current.join("\n");forecast();
+        };
+        area.append(row);
+      });
+      forecast();
+    }
+    source.onchange=()=>{
+      if(source.value==="")return;
+      const s=syllabi[Number(source.value)];
+      if(topics().length&&!confirm("Replace the syllabus in this form with the selected chapters?")){source.value="";return}
+      if(!fields.exam.value.trim())fields.exam.value=s.subject;
+      fields.topics.value=s.topics.join("\n");listPriorities();
+    };
+    fields.topics.oninput=listPriorities;
+    for(const input of [fields.date,fields.minutes,fields.time])input.oninput=forecast;
+    listPriorities();
     $("#prep-cancel").onclick=()=>renderExamPlan(selected);
     form.onsubmit=e=>{
       e.preventDefault();
       const next={name:fields.exam.value.trim(),date:fields.date.value,time:fields.time.value,
         minutes:Number(fields.minutes.value),start:dayKey(),
         topics:fields.topics.value.split("\n").map(t=>t.trim()).filter(Boolean)};
+      if(next.topics.some(t=>t==="★")){form.querySelector('[role="alert"]').textContent="Enter a name for each priority topic.";return;}
       try{examWeek(next)}catch(error){form.querySelector('[role="alert"]').textContent=error.message;return;}
       if(plan&&plan.date===next.date&&JSON.stringify(plan.topics)===JSON.stringify(next.topics)){
         next.start=plan.start;
@@ -609,7 +673,8 @@ function renderExamPlan(selected=0){
     fields.exam.focus();
   }
   if(!plan){
-    button("＋ Add exam countdown",()=>edit(null,0),"",root);
+    button("Exam prep",()=>edit(null,0),"primary",root);
+
     return;
   }
   const count=week.left<0?"Exam passed":week.left===0?"Exam today":week.left===1?"1 day left":week.left+" days left";
@@ -617,7 +682,7 @@ function renderExamPlan(selected=0){
   root.innerHTML=`<div class="prep-header"><div><h3>${esc(plan.name)} · ${count}</h3>
     <span class="muted">${esc(label(plan.date))}, ${plan.date.slice(0,4)} · Saved on this device</span></div><div id="prep-controls"></div></div>
     ${week.days.length?`<details open><summary>Daily timetable · next ${week.days.length} ${week.days.length===1?"day":"days"}</summary>
-    ${week.days.map(day=>`<div class="prep-row"><strong>${day.key===today?"Today":esc(label(day.key))}</strong><time>${day.slot}</time><span>${day.review?"Review · ":""}${esc(day.items.join(" · "))}</span></div>`).join("")}</details>`:""}`;
+    ${week.days.map(day=>`<div class="prep-row"><strong>${day.key===today?"Today":esc(label(day.key))}</strong><time>${day.slot}</time><span>${day.review?"Review · ":""}${esc(sessionBreakdown(day,plan.minutes).join("  /  "))}</span></div>`).join("")}</details>`:""}`;
   const sessions=plans.map((p,i)=>({p,i,day:examWeek(p,today).days.find(d=>d.key===today)}))
     .filter(x=>x.day).sort((a,b)=>a.p.time.localeCompare(b.p.time));
   const agenda=document.createElement("div");
@@ -759,7 +824,7 @@ function renderPlanner() {
       <p class="muted">Your entire library, prioritised by due flashcards and missed terms.</p></div>
       <div><span class="planner-date">${esc(new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</span><button id="revision-report">Download report ↓</button></div>
     </div>
-    <section id="exam-plan" aria-label="Exam countdown"></section>
+    <section id="exam-plan" aria-label="Exam prep"></section>
     <section class="planner-stats" aria-label="Study performance">
       ${stats.map(([value,label]) => `<article><small>${label}</small><strong>${value}</strong></article>`).join("")}
     </section>

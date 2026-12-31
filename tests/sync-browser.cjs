@@ -139,7 +139,7 @@ async function waitFor(predicate, label, seconds=30) {
       localStorage.kaiVisionSyncV1=JSON.stringify(baseline);
     },legacyDigest);
     await a.getByRole("button",{name:"Planner",exact:true}).click();
-    await a.getByRole("button",{name:/Add exam countdown/}).click();
+    await a.getByRole("button",{name:/Exam prep/}).click();
     await a.getByRole("textbox",{name:"Exam name"}).fill("Cloud timetable fixture");
     await a.locator('input[name="date"]').fill("2099-01-01");
     await a.getByRole("textbox",{name:"Topics, one per line"}).fill("Paging\nDeadlocks");

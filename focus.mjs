@@ -79,6 +79,10 @@ export function examWeek(plan,today=dayKey(),horizon=7) {
     !Array.isArray(topics)||!topics.length||topics.length>60||
     topics.some(t=>typeof t!=="string"||!t.trim()||t.length>120))
     throw Error("Enter an exam name, valid dates, 10–120 minutes and 1–60 topics (120 characters each).");
+  const priority=topics.filter(t=>t.startsWith("★ "));
+  const regular=topics.filter(t=>!t.startsWith("★ "));
+  const ordered=[...priority,...regular];
+  const cycle=[...ordered,...priority];
   const from=Number(time.slice(0,2))*60+Number(time.slice(-2));
   if(from+minutes>=1440)throw Error("Choose an earlier start so the session finishes before midnight.");
   const left=ordinal(date)-ordinal(today);
@@ -89,7 +93,9 @@ export function examWeek(plan,today=dayKey(),horizon=7) {
     const remaining=ordinal(date)-ordinal(key);
     const first=cursor;
     cursor+=Math.max(1,Math.floor((topics.length-cursor)/remaining));
-    return {items:topics.slice(first%topics.length,first%topics.length+cursor-first),
+    const items=first<ordered.length?ordered.slice(first,cursor):
+      [cycle[(first-ordered.length)%cycle.length]];
+    return {items,
       review:first>=topics.length};
   }
   const prior=(plan.done??[]).filter(d=>d<today).sort();
@@ -162,9 +168,40 @@ export function studyCalendar(plans,now=new Date(),days=7,indices=plans.map((_,i
       lines.push("BEGIN:VEVENT","UID:"+date+start+"-"+i+"-"+p.date+"@kai-vision.local",
         "DTSTAMP:"+stamp,"DTSTART:"+date+start+"00","DTEND:"+date+end+"00",
         "SUMMARY:"+calendarText((day.review?"Review · ":"Study · ")+p.name),
-        "DESCRIPTION:"+calendarText(day.items.join("\n")),"END:VEVENT");
+        "DESCRIPTION:"+calendarText((p.topics.some(t=>t.startsWith("★ "))?sessionBreakdown(day,p.minutes):day.items).join("\n")),"END:VEVENT");
     }
   }
   if(lines.length===3)return null;
   return [...lines,"END:VCALENDAR"].map(foldLine).join("\r\n")+"\r\n";
+}
+
+// Stars travel with the plain-text syllabus through backups and calendar exports.
+export function folderSyllabi(pages){
+  const groups=new Map();
+  for(const p of pages){
+    if(!p.folder)continue;
+    const [semester,subject,chapter]=p.folder;
+    const title=(chapter||p.title).trim();
+    if(!title||(!chapter&&title==='Untitled'))continue;
+    const key=JSON.stringify([semester,subject]);
+    if(!groups.has(key))groups.set(key,{semester,subject,chapters:new Map()});
+    const chapters=groups.get(key).chapters;
+    const latest=new Map(p.log.map(a=>[a.term.toLowerCase(),a.ok]));
+    chapters.set(title,Boolean(chapters.get(title)||[...latest.values()].includes(false)));
+  }
+  return [...groups.values()].map(({semester,subject,chapters})=>({
+    semester,subject,topics:[...chapters].map(([title,weak])=>(weak?'★ ':'')+title)
+  }));
+}
+export function sessionBreakdown(day,minutes){
+  const weights=day.items.map(t=>t.startsWith('★ ')?2:1);
+  const total=weights.reduce((a,b)=>a+b,0);
+  let used=0;
+  return day.items.map((topic,i)=>{
+    const from=Math.round(minutes*60*used/total);
+    used+=weights[i];
+    const seconds=Math.round(minutes*60*used/total)-from;
+    return topic+' · '+(seconds>=60?Math.floor(seconds/60)+' min':'')+
+      (seconds%60?' '+seconds%60+' sec':'');
+  });
 }

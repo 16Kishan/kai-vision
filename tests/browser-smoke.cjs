@@ -98,7 +98,7 @@ function syntheticPdf() {
     await legacy.getByRole("heading",{name:"Study summary"}).waitFor();
     await fresh.getByRole("button",{name:"Planner",exact:true}).click();
     await fresh.setViewportSize({width:320,height:844});
-    await fresh.getByRole("button",{name:/Add exam countdown/}).click();
+    await fresh.getByRole("button",{name:/Exam prep/}).click();
     await fresh.getByLabel("Exam name",{exact:true}).fill("OS final");
     const examDate=await fresh.evaluate(()=>{
       const d=new Date();d.setDate(d.getDate()+4);
@@ -156,7 +156,21 @@ function syntheticPdf() {
     assert.equal(await fresh.getByText(/Time clash with/).count(),0);
     fresh.once("dialog",dialog=>dialog.accept());
     await fresh.locator("#prep-controls").getByRole("button",{name:"Remove"}).click();
-    await fresh.getByRole("button",{name:/Add exam countdown/}).waitFor();
+    await fresh.getByRole("button",{name:/Exam prep/}).waitFor();
+    await fresh.evaluate(()=>localStorage.setItem("kaiVisionNotepad1",JSON.stringify({i:0,list:[
+      {title:"Week 1",folder:["Semester 4","Systems","Processes"],text:"",lines:[],log:[]},
+      {title:"Week 2",folder:["Semester 4","Systems","Paging"],text:"",lines:[],log:[{term:"Frame",ok:false,skip:true,time:1}]}
+    ]})));
+    await fresh.getByRole("button",{name:"Exam prep",exact:true}).click();
+    await fresh.locator("#prep-source").selectOption("0");
+    await fresh.getByLabel("Exam date",{exact:true}).fill(examDate);
+    assert.match(await fresh.locator("#prep-preview").innerText(),/1 priority/);
+    assert.equal(await fresh.getByLabel("Exam name",{exact:true}).inputValue(),"Systems");
+    await fresh.getByLabel("Paging",{exact:true}).uncheck();
+    assert.match(await fresh.locator("#prep-preview").innerText(),/0 priority/);
+    await fresh.getByLabel("Paging",{exact:true}).check();
+    await fresh.getByRole("button",{name:"Save timetable"}).click();
+    assert.match(await fresh.locator(".prep-row").first().innerText(),/★ Paging · 30 min/);
     await legacy.context().close();
     console.log("PASS legacy offline upgrade with another tab open, graphite theme and retained storage");
     const tablet=await browser.newPage({hasTouch:true,userAgent:"Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)",viewport:{width:1024,height:768}});

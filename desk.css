@@ -825,3 +825,9 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 .note-draft:not(:empty){margin:16px 0;white-space:pre-wrap}
 #answers .best-answer{border:0;background:none;padding:0}
 #answers .best-answer p{margin:5px 0 18px}
+#prep-source{width:100%;min-width:0;max-width:100%;padding:12px;border:1px solid var(--hair);background:var(--panel);color:var(--ink);border-radius:7px}
+#prep-priorities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:8px;max-height:240px;overflow:auto}
+#prep-priorities label{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;cursor:pointer}
+#prep-priorities input{width:18px;height:18px;flex:none;padding:0;margin:0;accent-color:var(--ink)}
+#prep-preview{white-space:pre-line;line-height:1.7;overflow-wrap:anywhere;font-size:14px}
+.prep-form details{min-width:0}
