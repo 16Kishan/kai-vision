@@ -1,7 +1,7 @@
 import {sheet,pagePDF} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
-import {validatePad} from "./pad-data.mjs";
+import {validatePad,geometry,enclosed} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
 import {createLocalOCR,prepareInk} from "./ocr.mjs";
 
@@ -54,7 +54,7 @@ button,select{font-size:14px;padding:9px}
 }
 #wideView{inset:0;width:100%;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:white;overscroll-behavior:none}
 #wideView main{display:block}
-#wideView header,#wideView .actions,#wideView aside,#wideView article>:not(nav):not(#viewport):not(#extras):not(#noticePad){display:none}
+#wideView header,#wideView .actions,#wideView aside,#wideView article>:not(nav):not(#viewport):not(#extras):not(#noticePad):not(#selection){display:none}
 #wideView #viewport{position:absolute;inset:0;max-height:none;margin:0;border:0;border-radius:0;scrollbar-width:none;overscroll-behavior:none}
 #wideView #viewport::-webkit-scrollbar{display:none}
 #wideView canvas{width:calc(max(100%, 166.667dvh) * var(--scale,1))}
@@ -100,6 +100,12 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #lectureView details{padding:10px 0;border-top:1px solid var(--hair)}
 #lectureView summary{cursor:pointer;font-weight:600}
 #lectureView footer{margin:12px 0;display:flex;gap:10px;flex-wrap:wrap}
+#advanced,#selection:not([hidden]){display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+#advanced label{display:flex;align-items:center;gap:5px;font-size:14px}
+#advanced input[type=color]{padding:2px;width:32px;height:30px}
+#wideView #extras{max-height:55dvh;overflow:auto}
+#wideView #selection:not([hidden]){position:absolute;z-index:3;top:22%;left:50%;transform:translate(-50%,-50%);background:var(--panel);color:var(--ink);border:1px solid var(--hair);border-radius:12px;padding:10px;width:max-content;max-width:95%}
+#wideView #selection[hidden]{display:none}
 </style>
 <dialog id=lectureView aria-label="Lecture mode">
 <header><strong>Lecture mode</strong><small role=status id=lectureStatus></small><button id=lectureClose>Close</button></header>
@@ -125,12 +131,19 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <main><article><small>Lecture title</small><input maxlength=250 id=subject aria-label=Title placeholder=Untitled>
 <nav aria-label="Writing tools"><button id=pen class=on>Pen</button><button id=marker>Highlight</button><button id=erase>Eraser</button><button id=pan>Pan</button>
 <input type=color id=ink value="#202126" aria-label="Ink color">
-<select id=weight aria-label="Stroke width"><option value=2>Fine</option><option value=5 selected>Medium</option><option value=9>Bold</option></select>
+<select id=weight aria-label="Stroke width"><option value=2>Fine</option><option value=5 selected>Medium</option><option value=9>Bold</option><option value=1>1 px</option><option value=3>3 px</option><option value=4>4 px</option><option value=6>6 px</option><option value=7>7 px</option><option value=8>8 px</option><option value=10>10 px</option><option value=11>11 px</option><option value=12>12 px</option></select>
 <button id=undo>↶ Undo</button><button id=redo>↷ Redo</button>
 <select id=paper aria-label="Paper style"><option value=dots>Dotted</option><option value=ruled>Ruled</option><option value=grid>Grid</option><option value=plain>Plain</option></select>
 <select id=zoom aria-label="Zoom"><option value=100>Fit width</option><option value=125>125%</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
 <label><input type=checkbox id=pencil> Pen only</label><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
+<div id=advanced>
+<select id=shape aria-label="Drawing tool"><option value=pen>Freehand</option><option value=line>Line</option><option value=box>Rectangle</option><option value=oval>Ellipse</option><option value=lasso>Lasso</option></select>
+<label>Highlight <input type=color id=highlightColor aria-label="Highlighter colour" value="#bdebd9"></label>
+<button id=previousSheet>← Page</button><button id=nextSheet>Page →</button><button id=extend>＋ Continue</button>
+<label><input type=checkbox id=autoSheet> Auto page at bottom</label>
+</div>
+<div id=selection hidden><span id=selectedCount></span><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
 <button hidden id=vision>Read handwriting</button> <button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
@@ -183,7 +196,7 @@ let cleared=null,page,stack=[],active=null,mode='pen',cards,index,record
 function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();$('statusLine').textContent='Saved locally · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.';
   $('noticePad').textContent=$('statusLine').textContent;$('noticePad').hidden=false}}
 function menu(){$('pages').replaceChildren(...db.list.map((p,i)=>new Option(p.title||'Untitled',i)));$('pages').value=db.i}
-function openPage(i){finish();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];showFolder();cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
+function openPage(i){finish();resetSelection();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];$('previousSheet').disabled=i===0;$('nextSheet').disabled=i===db.list.length-1;showFolder();cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
 $('pages').onchange=e=>openPage(+e.target.value)
 $('add').onclick=()=>{const next=blank();if(page.folder)next.folder=page.folder.slice();db.list.push(next);openPage(db.list.length-1);$('subject').select()}
 $('subject').oninput=e=>{page.title=e.target.value;menu();save()}
@@ -192,29 +205,114 @@ const c=$('pad'),ctx=c.getContext('2d')
 function segment(l,a,b,brush=ctx){brush.globalCompositeOperation=l.erase?'destination-out':l.marker?'destination-over':'source-over';brush.strokeStyle=l.color;brush.lineWidth=l.erase?8*(l.width||5):l.marker?6*l.width:(l.width||5)*(.4+1.2*b[2]);brush.lineCap='round';brush.beginPath();brush.moveTo(...a);brush.lineTo(b[0]+.01,b[1]);brush.stroke()}
 function draw(){ctx.clearRect(0,0,c.width,c.height);for(let l of page.lines)l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b))}
 let drag=null;
-for(const id of ['pen','marker','erase','pan'])$(id).onclick=()=>{
-  $(mode).className='';mode=id;$(mode).className='on';
+let selection=[],placing=false,origin=null;
+function resetSelection(){
+  selection=[];placing=false;$('selection').hidden=true;
+}
+function markSelection(){
+  draw();
+  if(!selection.length)return;
+  ctx.save();ctx.globalCompositeOperation='source-over';ctx.strokeStyle='#326fd1';ctx.lineWidth=3;ctx.setLineDash([8,5]);
+  ctx.strokeRect(bounds.x-5,bounds.y-5,bounds.w+10,bounds.h+10);ctx.restore();
+}
+let bounds;
+function selectInk(path){
+  selection=enclosed(page.lines,path);
+  if(!selection.length){resetSelection();draw();return}
+  let x=Infinity,y=Infinity,u=-Infinity,v=-Infinity;
+  for(const l of selection)for(const [a,b] of l.points){
+    x=Math.min(x,a);y=Math.min(y,b);u=Math.max(u,a);v=Math.max(v,b);
+  }
+  bounds={x,y,w:u-x,h:v-y};
+  $('selection').hidden=false;$('selectedCount').textContent=selection.length+' selected';
+  markSelection();
+}
+function editInk(target){
+  const chosen=new Set(selection);
+  cleared=page.lines;stack=[];
+  if(target){
+    const {x,y,w,h}=bounds;
+    const dx=Math.max(-x,Math.min(1600-x-w,target[0]-x-w/2));
+    const dy=Math.max(-y,Math.min(960-y-h,target[1]-y-h/2));
+    page.lines=page.lines.map(l=>chosen.has(l)?{...l,points:l.points.map(([a,b,p])=>[a+dx,b+dy,p])}:l);
+  }else page.lines=page.lines.filter(l=>!chosen.has(l));
+  resetSelection();draw();save();
+}
+$('relocate').onclick=()=>{placing=true;$('selectedCount').textContent='Tap destination'};
+$('removeInk').onclick=()=>editInk(null);
+$('cancelInk').onclick=()=>{resetSelection();draw()};
+function useTool(id){
+  if(active!==null)return;
+  resetSelection();draw();
+  for(const key of ['pen','marker','erase','pan'])$(key).className=key===id?'on':'';
+  mode=id;
+  $('shape').value=['line','box','oval','lasso'].includes(id)?id:'pen';
   c.style.cursor=id==='pan'?'grab':'crosshair';
-};
-function point(e){if(active!==e.pointerId)return;let r=c.getBoundingClientRect(),b=[(e.clientX-r.left)*1600/r.width,(e.clientY-r.top)*960/r.height,e.pressure||.5],l=page.lines.at(-1);segment(l,l.points.at(-1)||b,b);l.points.push(b.map(x=>Math.round(x*100)/100))}
+  panel(false);
+}
+for(const id of ['pen','marker','erase','pan'])$(id).onclick=()=>useTool(id);
+$('shape').onchange=e=>useTool(e.target.value);
+function position(e){
+  const r=c.getBoundingClientRect();
+  return [(e.clientX-r.left)*1600/r.width,(e.clientY-r.top)*960/r.height,e.pressure||.5].map(x=>Math.round(x*100)/100);
+}
+function point(e){
+  if(active!==e.pointerId)return;
+  const b=position(e),l=page.lines.at(-1);
+  if(['line','box','oval'].includes(mode)){
+    l.points=geometry(mode,origin,b);draw();return;
+  }
+  if(mode==='lasso'&&l.points.length&&Math.hypot(b[0]-l.points.at(-1)[0],b[1]-l.points.at(-1)[1])<5)return;
+  segment(l,l.points.at(-1)||b,b);l.points.push(b);
+}
+function changeSheet(i){
+  finish();panel(false);
+  if(i>=0&&i<db.list.length)openPage(i);
+}
+function extendSheet(){
+  finish();save();
+  if(unsaved)return;
+  const next=blank();
+  next.title=page.title.replace(/ · p\.\d+$/,'').slice(0,230)+' · p.'+(db.i+2);
+  next.paper=page.paper||'dots';
+  if(page.folder)next.folder=page.folder.slice();
+  db.list.splice(db.i+1,0,next);
+  changeSheet(db.i+1);
+}
+$('previousSheet').onclick=()=>changeSheet(db.i-1);
+$('nextSheet').onclick=()=>changeSheet(db.i+1);
+$('extend').onclick=extendSheet;
 c.onpointerdown=e=>{
   if(drag||pinch)return;
   if(mode==='pan'&&active===null){
     drag={id:e.pointerId,x:e.clientX+viewport.scrollLeft,y:e.clientY+viewport.scrollTop};
     c.setPointerCapture(e.pointerId);return;
   }
-  if(active!==null||(pencil.checked&&e.pointerType!=='pen'))return;active=e.pointerId;c.setPointerCapture(active);cleared=null;stack=[];page.lines.push({erase:mode==='erase',color:mode==='marker'?'#bdebd9':$('ink').value,marker:mode==='marker',width:Number($('weight').value),points:[]});point(e)}
+  if(active!==null||(pencil.checked&&e.pointerType!=='pen'))return;
+  if(placing){editInk(position(e));tentative=null;return}
+  if(selection.length){resetSelection();draw()}
+  origin=position(e);active=e.pointerId;c.setPointerCapture(active);
+  if(mode!=='lasso'){cleared=null;stack=[]}
+  page.lines.push({erase:mode==='erase',color:mode==='marker'?$('highlightColor').value:mode==='lasso'?'#326fd1':$('ink').value,marker:mode==='marker',width:Number($('weight').value),points:[]});point(e)}
 c.onpointermove=e=>{
   if(drag?.id===e.pointerId){viewport.scrollTo(drag.x-e.clientX,drag.y-e.clientY);return}
   const events=e.getCoalescedEvents?.();
   if(events?.length)events.forEach(point);else point(e)
 };
-function finish(){drag=null;if(active!==null){active=null;save()}}
+function finish(){
+  drag=null;
+  if(active===null)return;
+  active=null;
+  if(mode==='lasso'){selectInk(page.lines.pop().points);return}
+  save();
+}
 c.onlostpointercapture=c.onpointerup=c.onpointercancel=e=>{
+  const extend=active===e.pointerId&&e.type==='pointerup'&&mode==='pen'&&$('autoSheet').checked&&position(e)[1]>=938;
   if(active===e.pointerId||drag?.id===e.pointerId)finish();
+  if(extend&&!unsaved)extendSheet();
 };
 function move(a,b){if(a.length&&active===null){b.push(a.pop());draw();save()}}
-$('undo').onclick=()=>{if(cleared){page.lines=cleared;cleared=null;draw();save()}else move(page.lines,stack)};$('redo').onclick=()=>move(stack,page.lines)
+$('undo').onclick=()=>{resetSelection();draw();if(cleared){page.lines=cleared;cleared=null;draw();save()}else move(page.lines,stack)};$('redo').onclick=()=>move(stack,page.lines)
 function update(){
 $('publish').disabled=!page.text.trim();
 let lines=page.text.split('\n').map(x=>x.trim()).filter(Boolean)
@@ -629,7 +727,7 @@ for(const [id,path] of Object.entries(paths)){
   el.setAttribute('aria-label',el.title);
   el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');
 }
-const slots=['ink','weight','paper','zoom','pencil','scribble','save','pdf'].map(id=>{
+const slots=['ink','weight','paper','zoom','advanced','pencil','scribble','save','pdf'].map(id=>{
   const element=id==='pencil'?$(id).parentNode:$(id);
   const slot=document.createComment(id);element.before(slot);
   return {element,slot};
@@ -789,10 +887,11 @@ function download(blob,ext){
   a.download=(page.title.trim()||'Lecture').slice(0,100)+ext;
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
-$('pdf').onclick=()=>download(pagePDF(page,c),'.pdf');
+$('pdf').onclick=()=>{finish();resetSelection();draw();download(pagePDF(page,c),'.pdf')};
 $('more').onchange=e=>{
   const action=e.target.value;e.target.value='';
   if(active!==null)return;
+  if(action==='png'){resetSelection();draw()}
   if(action==='png')sheet(page,c).toBlob(blob=>download(blob,'.png'));
   if(action==='copy'){
     const copy=structuredClone(page);
@@ -800,7 +899,7 @@ $('more').onchange=e=>{
     db.list.splice(db.i+1,0,copy);openPage(db.i+1);
   }
   if(action==='clear'&&page.lines.length&&confirm('Clear all ink on this page? Undo restores the ink before drawing again or changing pages.')){
-    cleared=page.lines;stack=[];page.lines=[];draw();save();
+    resetSelection();cleared=page.lines;stack=[];page.lines=[];draw();save();
   }
   if(action==='remove'&&confirm('Delete this page, its ink and scores from this notebook and synced copies?')){
     db.list.splice(db.i,1);if(!db.list.length)db.list.push(blank());openPage(Math.min(db.i,db.list.length-1));
