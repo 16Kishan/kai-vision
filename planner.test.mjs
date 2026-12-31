@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { studyPlan, performanceDashboard, studentDashboard } from "./planner.mjs";
+import { studyPlan, performanceDashboard, studentDashboard, dailyRevision } from "./planner.mjs";
 import { deck,index } from "./engine.mjs";
 
 const now = new Date(2026,11,24,12).getTime();
@@ -125,4 +125,22 @@ test("dashboard combines local activity and preserves the selected exam index",(
   assert.deepEqual(result.subjects,[{name:"OS",total:4,correct:2,answered:2,skipped:2}]);
   assert.deepEqual(result.upcoming.map(e=>e.id),[2,1]);
   assert.deepEqual(result.weak,[]);
+});
+
+test("revision reserves time for retries and excludes finished or future sessions",()=>{
+  const plan={name:"OS",start:"2026-12-22",date:"2026-12-25",time:"10:00",topics:["Scheduling"],minutes:60};
+  const upcoming=[{...plan,id:0,done:["2026-12-24"]},{...plan,id:1},{...plan,id:2,start:"2026-12-26",date:"2026-12-30"}];
+  const weak=[{pad:true,id:3,term:"CPU"},{pad:true,id:3,term:"RAM"}];
+  const result=dailyRevision([doc("OS")],{weak,upcoming},15,new Date(now));
+  assert.deepEqual(result.map(t=>[t.type,t.id,t.minutes]),[["exam",1,10],["pad",3,5]]);
+  assert.equal(result[0].partial,true);
+  assert.match(result[1].detail,/CPU, RAM/);
+});
+test("revision opens the weak card first and leaves future cards alone",()=>{
+  const due={[cards[0].question]:{next:now+3600000,days:1}};
+  const source=doc("OS",{due,misses:{[cards[1].term]:3}});
+  const [task]=dailyRevision([source],{weak:[],upcoming:[]},30,new Date(now));
+  assert.equal(task.queue[0].term,cards[1].term);
+  assert.ok(task.queue.every(c=>c.question!==cards[0].question));
+  assert.equal(task.minutes,task.queue.length);
 });
