@@ -194,17 +194,22 @@ function syntheticPdf() {
     await page.locator("#lectures button").first().click();
     assert.match(await page.locator("#stats").innerText(),/3 correct · 1 incorrect · 1 skipped/);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.length),1);
-    await page.locator("#wide").click();
+    await page.locator("#zoom").selectOption("125");
     for(const width of [1440,1024,390]){
       await page.setViewportSize({width,height:844});
       const box=await page.locator("#viewport").boundingBox();
       assert.ok(box.width>width*.9 && box.width<=width);
+      assert.ok(box.height>=840);
+      assert.ok(await page.locator("#subject").isHidden());
+      assert.ok(await page.locator("#notes").isHidden());
     }
+    await page.locator("#tools").click();
     await page.locator("#paper").selectOption("ruled");
     await page.locator("#weight").selectOption("9");
     await page.locator("#zoom").selectOption("150");
     await page.locator("#marker").click();
-    await page.locator("#pad").click({position:{x:65,y:70}});
+    await page.locator("#pad").click({position:{x:65,y:180}});
+    await page.locator("#tools").click();
     await page.locator("#save").click();
     assert.match(await page.locator("#statusLine").innerText(),/Saved locally/);
     const saved=await page.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0]);
@@ -212,6 +217,7 @@ function syntheticPdf() {
     assert.equal(saved.lines.at(-1).width,9);
     assert.equal(saved.lines.at(-1).marker,true);
     const downloading=page.waitForEvent("download");
+    await page.locator("#tools").click();
     await page.locator("#pdf").click();
     const bytes=await readFile(await (await downloading).path());
     assert.equal(bytes.subarray(0,4).toString(),"%PDF");
@@ -223,7 +229,7 @@ function syntheticPdf() {
       await doc.destroy();
       return n;
     },bytes.toString("base64")),2);
-    await page.locator("#wide").click();
+    await page.locator("#leave").click();
     await page.locator("#more").selectOption("copy");
     assert.equal(await page.locator("#subject").inputValue(),"Lecture test (copy)");
     assert.equal(await page.locator("#paper").inputValue(),"ruled");

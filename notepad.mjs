@@ -34,13 +34,6 @@ dialog{width:min(92%,480px);border:1px solid var(--hair);border-radius:14px;back
 dialog::backdrop{background:#0008}
 #total{white-space:pre-line} #lectures button{display:block;width:100%;text-align:left;margin:12px 0;white-space:pre-line;overflow-wrap:anywhere} #stats{white-space:pre-line}
 @media(max-width:980px){main{display:block}article{margin-bottom:18px}}
-#wideView{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;padding:12px clamp(10px,2vw,32px);border:0;border-radius:0;overscroll-behavior:contain;background:var(--bg)}
-#wideView main{display:block}
-#wideView aside,#wideView strong,#wideView #report,#wideView article>small:first-child{display:none}
-#wideView #subject{font-size:22px;margin:0}
-#wideView header{padding-bottom:10px;margin-bottom:0}
-#wideView nav{position:sticky;top:-12px;z-index:1;background:var(--bg)}
-#wideView #viewport{max-height:calc(100dvh - 195px)}
 #pages{max-width:min(100%,240px)}
 #viewport{overflow:auto;margin:12px 0;max-height:75dvh;border:1px solid var(--hair);border-radius:8px;background:white}
 canvas{margin:0;border:0;border-radius:0;background-size:2.5% 4.16666667%;background-position:-1.25% -2.083333%;background-color:white}
@@ -52,16 +45,30 @@ nav button,nav select{font-size:14px;padding:8px 10px}
 #save{font-weight:600}
 #statusLine{display:block;overflow-wrap:anywhere}
 .actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}
-#wideView .actions{margin-bottom:4px}
-#wideView #viewport{margin-top:5px}
 @media(max-width:650px){
 strong{font-size:26px}
 header{margin-bottom:10px;padding-bottom:10px}
 nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
 nav>*{flex:none}
 button,select{font-size:14px;padding:9px}
-#wideView #viewport{max-height:65dvh}
 }
+#wideView{inset:0;width:100%;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:white;overscroll-behavior:none}
+#wideView main{display:block}
+#wideView header,#wideView .actions,#wideView aside,#wideView article>:not(nav):not(#viewport):not(#extras):not(#noticePad){display:none}
+#wideView #viewport{position:absolute;inset:0;max-height:none;margin:0;border:0;border-radius:0;scrollbar-width:none;overscroll-behavior:none}
+#wideView #viewport::-webkit-scrollbar{display:none}
+#wideView canvas{width:calc(max(100%, 166.667dvh) * var(--scale,1))}
+nav svg,#tools,#leave,#extras,#noticePad{display:none}
+#wideView nav,#wideView #extras,#wideView #noticePad{position:absolute;z-index:1;left:50%;transform:translateX(-50%);background:var(--panel);color:var(--ink);border:1px solid var(--hair);box-shadow:0 3px 18px #0002;border-radius:16px;padding:5px;gap:2px;max-width:calc(100% - 12px);width:max-content}
+#wideView nav{top:max(12px,env(safe-area-inset-top));flex-wrap:nowrap;overflow:auto;scrollbar-width:none}
+#wideView nav button{display:grid;place-items:center;flex:none;width:clamp(31px,11vw,44px);height:42px;padding:0;border:0;border-radius:11px;font-size:0}
+#wideView nav svg{display:block;width:21px;height:21px}
+#wideView nav button:not(.on):hover{background:var(--hair);color:var(--ink)}
+#wideView #extras:not([hidden]){display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;top:calc(max(12px,env(safe-area-inset-top)) + 62px);padding:10px}
+#wideView #noticePad:not([hidden]){display:block;bottom:24px;padding:8px 16px;font-size:14px}
+#wideView.bottom nav{top:auto;bottom:max(12px,env(safe-area-inset-bottom))}
+#wideView.bottom #extras:not([hidden]){top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px)}
+#wideView.bottom #noticePad:not([hidden]){top:24px;bottom:auto}
 </style>
 <dialog id=wideView aria-label="Wide writing mode"></dialog>
 <div id=editor>
@@ -76,7 +83,8 @@ button,select{font-size:14px;padding:9px}
 <button id=undo>↶ Undo</button><button id=redo>↷ Redo</button>
 <select id=paper aria-label="Paper style"><option value=dots>Dotted</option><option value=ruled>Ruled</option><option value=grid>Grid</option><option value=plain>Plain</option></select>
 <select id=zoom aria-label="Zoom"><option value=100>Fit width</option><option value=125>125%</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
-<label><input type=checkbox id=pencil> Pen only</label></nav>
+<label><input type=checkbox id=pencil> Pen only</label><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
+<div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
 <button id=scan>Read ink</button> <small role=status id=scanStatus></small><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
@@ -103,7 +111,8 @@ try{
   return;
 }
 let cleared=null,page,stack=[],active=null,mode='pen',cards,index,record
-function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();$('statusLine').textContent='Saved locally · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.'}}
+function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();$('statusLine').textContent='Saved locally · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.';
+  $('noticePad').textContent=$('statusLine').textContent;$('noticePad').hidden=false}}
 function menu(){$('pages').replaceChildren(...db.list.map((p,i)=>new Option(p.title||'Untitled',i)));$('pages').value=db.i}
 function openPage(i){finish();$('scanStatus').textContent='';db.i=i;page=db.list[i];cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
 $('pages').onchange=e=>openPage(+e.target.value)
@@ -120,7 +129,7 @@ for(const id of ['pen','marker','erase','pan'])$(id).onclick=()=>{
 };
 function point(e){if(active!==e.pointerId)return;let r=c.getBoundingClientRect(),b=[(e.clientX-r.left)*1600/r.width,(e.clientY-r.top)*960/r.height,e.pressure||.5],l=page.lines.at(-1);segment(l,l.points.at(-1)||b,b);l.points.push(b.map(x=>Math.round(x*100)/100))}
 c.onpointerdown=e=>{
-  if(drag)return;
+  if(drag||pinch)return;
   if(mode==='pan'&&active===null){
     drag={id:e.pointerId,x:e.clientX+viewport.scrollLeft,y:e.clientY+viewport.scrollTop};
     c.setPointerCapture(e.pointerId);return;
@@ -297,24 +306,145 @@ if(document.documentElement.dataset.padCloud){
   window.addEventListener('focus',schedule);
 }
 const editor=$('editor'),wide=$('wideView'),viewport=$('viewport');
+const bar=root.querySelector('nav'),extras=$('extras');
+const paths={
+  pen:'M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4',
+  marker:'M3 21h11 M5 17l4-4 3 3-4 2z M8 12l9-10 5 5-9 10z',
+  erase:'M3 14L14 3l7 7-10 11H9z M8 9l7 7 M11 21h10',
+  pan:'M12 2v20 M2 12h20 M9 5l3-3 3 3 M9 19l3 3 3-3 M5 9l-3 3 3 3 M19 9l3 3-3 3',
+  undo:'M9 5l-6 6 6 6 M3 11h11q7 0 7 8',
+  redo:'M15 5l6 6-6 6 M21 11H10q-7 0-7 8',
+  tools:'M3 7h5m4 0h9 M3 17h10m4 0h4 M8 5h4v4H8z M13 15h4v4h-4z',
+  leave:'M9 3v6H3 M15 3v6h6 M9 21v-6H3 M15 21v-6h6'
+};
+for(const [id,path] of Object.entries(paths)){
+  const el=$(id);
+  el.title=el.textContent;
+  el.setAttribute('aria-label',el.title);
+  el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');
+}
+const slots=['ink','weight','paper','zoom','pencil','save','pdf'].map(id=>{
+  const element=id==='pencil'?$(id).parentNode:$(id);
+  const slot=document.createComment(id);element.before(slot);
+  return {element,slot};
+});
+function panel(open){
+  extras.hidden=!open;
+  $('tools').setAttribute('aria-expanded',String(open));
+}
+$('tools').onclick=()=>panel(extras.hidden);
+$('dock').onclick=()=>{wide.classList.toggle('bottom');panel(false)};
+$('leave').onclick=exitWide;
 function exitWide(){
-  if(wide.open)wide.close();
-  if(editor.parentNode===wide)wide.after(editor);
-  $('wide').textContent='Wide screen';
+  if(!wide.open)return;
+  fingers.clear();pinch=null;tentative=null;
+  finish();panel(false);wide.close();
+  if(root.fullscreenElement===editor)document.exitFullscreen().catch(()=>{});
+  for(const {element,slot} of slots)slot.after(element);
+  wide.after(editor);
+  $('zoom').value='100';c.style.removeProperty('--scale');
+  $('noticePad').hidden=true;viewport.scrollTo(0,0);
+  $('wide').focus({preventScroll:true});
 }
 wide.oncancel=e=>{e.preventDefault();exitWide()};
-$('wide').onclick=()=>{
-  if(wide.open)return exitWide();
+editor.onfullscreenchange=()=>{if(!document.fullscreenElement)exitWide()};
+function enterWide(){
+  if(wide.open)return;
+  finish();
+  for(const {element} of slots)extras.insertBefore(element,$('dock'));
   wide.append(editor);
-  $('wide').textContent='Exit wide screen';
+  for(const id of fingers.keys())if(c.isConnected){try{c.setPointerCapture(id)}catch{}}
   wide.showModal();
+  viewport.scrollTo(0,0);
+  if(document.fullscreenEnabled&&editor.requestFullscreen){
+    editor.requestFullscreen({navigationUI:'hide'}).catch(()=>{});
+  }
+}
+$('wide').onclick=enterWide;
+function zoomTo(scale,x=viewport.clientWidth/2,y=viewport.clientHeight/2){
+  const left=(viewport.scrollLeft+x)/c.offsetWidth,top=(viewport.scrollTop+y)/c.offsetHeight;
+  c.style.setProperty('--scale',scale);
+  viewport.scrollTo(left*c.offsetWidth-x,top*c.offsetHeight-y);
+}
+$('zoom').onchange=()=>{
+  const scale=Number($('zoom').value)/100;
+  if(scale>1)enterWide();
+  if(wide.open)zoomTo(scale);
+  panel(false);
 };
+bar.addEventListener('click',e=>{if(!e.target.closest('#tools'))panel(false)});
+c.addEventListener('pointerdown',()=>panel(false));
+c.addEventListener('wheel',e=>{
+  if(!(e.ctrlKey||e.metaKey))return;
+  e.preventDefault();
+  if(!wide.open)enterWide();
+  const z=$('zoom');
+  z.selectedIndex=Math.max(0,Math.min(z.options.length-1,z.selectedIndex+Math.sign(-e.deltaY)));
+  zoomTo(Number(z.value)/100,e.clientX,e.clientY);
+},{passive:false});
+// A second finger turns a tentative touch stroke into a pinch, without erasing pen input.
+const fingers=new Map();
+let pinch=null,tentative=null;
+function gesture(){
+  const [a,b]=[...fingers.values()];
+  return {distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+}
+c.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch')return;
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  c.setPointerCapture(e.pointerId);
+  if(fingers.size===1){
+    if(active===null&&mode!=='pan'&&!$('pencil').checked)tentative={id:e.pointerId,stack,cleared};
+    return;
+  }
+  e.stopImmediatePropagation();
+  if(fingers.size!==2||active!==null&&active!==tentative?.id)return;
+  if(active!==null){
+    page.lines.pop();stack=tentative.stack;cleared=tentative.cleared;active=null;draw();
+  }
+  drag=null;tentative=null;
+  const start=gesture();
+  pinch={...start,scale:Number(c.style.getPropertyValue('--scale')||1)};
+},true);
+c.addEventListener('pointermove',e=>{
+  if(!fingers.has(e.pointerId))return;
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(!pinch||fingers.size!==2)return;
+  e.stopImmediatePropagation();
+  const g=gesture();
+  if(!wide.open){
+    if(g.distance<pinch.distance*1.06)return;
+    enterWide();
+    if(!pinch)return;
+  }
+  const scale=Math.max(1,Math.min(3,pinch.scale*g.distance/pinch.distance));
+  zoomTo(scale,pinch.x,pinch.y);
+  viewport.scrollBy(pinch.x-g.x,pinch.y-g.y);
+  pinch.x=g.x;pinch.y=g.y;
+  const z=$('zoom');
+  z.selectedIndex=[...z.options].reduce((best,o,i)=>Math.abs(+o.value-scale*100)<Math.abs(+z.options[best].value-scale*100)?i:best,0);
+},true);
+function releaseFinger(e){
+  fingers.delete(e.pointerId);
+  if(e.pointerId===tentative?.id)tentative=null;
+  if(fingers.size<2)pinch=null;
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(event,releaseFinger,true);
+let toastTimer;
 $('save').onclick=()=>{
   finish();
   save();
+  if(wide.open){
+    panel(false);
+    $('noticePad').textContent=$('statusLine').textContent;
+    $('noticePad').hidden=false;
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>$('noticePad').hidden=true,2500);
+  }
   if(!unsaved&&consent()&&$('cloudPanel').hidden===false){clearTimeout(timer);syncPad()}
 };
 host.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&wide.open){e.preventDefault();exitWide();return}
   if(!(e.ctrlKey||e.metaKey))return;
   const k=e.key.toLowerCase();
   if(k==='s'){e.preventDefault();$('save').click()}
@@ -323,7 +453,7 @@ host.addEventListener('keydown',e=>{
   }
 });
 $('paper').onchange=()=>{c.dataset.paper=page.paper=$('paper').value;save()};
-$('zoom').onchange=()=>{c.style.width=$('zoom').value+'%'};
+
 function download(blob,ext){
   if(!blob)return;
   const a=document.createElement('a');
