@@ -55,14 +55,34 @@ export async function createLocalOCR(progress, signal) {
         return cleanText(result.data.text);
       },
       async readWriting(prepared) {
-        let best={text:"",confidence:-1};
-        for(const [angle,mode] of [[prepared.angle,"6"],[prepared.angle,"11"],[0,"11"]]){
+        async function read(input,mode){
           signal?.throwIfAborted();
-          const input=prepared.render(angle);
           const {data}=await Promise.race([worker.recognize(input,{tessedit_pageseg_mode:mode}),failure]);
           const text=data.text.split(/\n+/).map(cleanText).filter(Boolean).join("\n");
-          if(/[a-z0-9]/i.test(text)&&data.confidence>best.confidence)best={text,confidence:data.confidence};
-          if(best.confidence>=85||(!prepared.angle&&mode==="11"))break;
+          return {text,confidence:/[a-z0-9]/i.test(text)?data.confidence:-1};
+        }
+        const input=prepared.render(prepared.angle);
+        let best=await read(input,"6");
+        if(best.confidence>=85)return best;
+        const lines=inkRows(input);
+        if(lines.length){
+          const parts=[];
+          for(const line of lines){
+            let result=await read(line,"7");
+            if(result.confidence<65){
+              const raw=await read(line,"13");
+              if(raw.confidence>result.confidence&&raw.text.length>=result.text.length*.6)result=raw;
+            }
+            parts.push(result);
+          }
+          const text=parts.map(p=>p.confidence<0?'[unclear]':p.text).join("\n");
+          const score=parts.reduce((sum,p)=>sum+p.confidence,0)/parts.length;
+          if(score>=best.confidence&&score>0&&text.length>=best.text.length*.65)
+            best={text,confidence:Math.min(...parts.map(p=>p.confidence))};
+        }
+        if(best.confidence<65){
+          const alt=await read(prepared.angle?prepared.render(0):input,"11");
+          if(alt.confidence>best.confidence&&alt.text.length>=best.text.length*.8)best=alt;
         }
         return best;
       },
@@ -152,4 +172,38 @@ export function prepareInk(source){
     return out;
   }
   return {angle,render};
+}
+
+// Find separate baselines on the deskewed page. Ignore short blank gaps
+// inside a letter and use the full-page reader for dense or complex layouts.
+export function inkRows(input){
+  const w=input.width,h=input.height;
+  const pixels=input.getContext('2d').getImageData(0,0,w,h).data;
+  const rows=[];
+  for(let y=0;y<h;y++){
+    let left=w,right=-1;
+    for(let x=0;x<w;x++)if(pixels[(y*w+x)*4]<150){
+      left=Math.min(left,x);right=x;
+    }
+    if(right<left)continue;
+    let row=rows.at(-1);
+    if(!row||y-row.bottom>Math.max(7,Math.round(h*.012))){
+      row={top:y,left,right};rows.push(row);
+    }
+    row.left=Math.min(row.left,left);
+    row.right=Math.max(row.right,right);
+    row.bottom=y;
+  }
+  const bands=rows.filter(r=>r.right-r.left>=10&&r.bottom-r.top>=6);
+  if(!bands.length||bands.length>10)return [];
+  return bands.map(({left,right,top,bottom})=>{
+    const width=right-left+1,height=bottom-top+1;
+    const scale=Math.min(2,86/height,1750/width);
+    const out=document.createElement('canvas');
+    out.width=Math.ceil(width*scale)+48;out.height=Math.ceil(height*scale)+40;
+    const g=out.getContext('2d');
+    g.fillStyle='white';g.fillRect(0,0,out.width,out.height);
+    g.drawImage(input,left,top,width,height,24,20,width*scale,height*scale);
+    return out;
+  });
 }

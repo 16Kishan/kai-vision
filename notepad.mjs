@@ -69,6 +69,14 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #wideView.bottom nav{top:auto;bottom:max(12px,env(safe-area-inset-bottom))}
 #wideView.bottom #extras:not([hidden]){top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px)}
 #wideView.bottom #noticePad:not([hidden]){top:24px;bottom:auto}
+#editor,#wideView,nav,nav *,#viewport,canvas,header,.actions,button,label,small{
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
+#editor input[type=text],#editor #subject,#editor textarea,#inkPhoto,#summary,#stats{
+  -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;
+}
+#inkPhoto{display:block;max-width:100%;max-height:36vh;margin:12px auto;object-fit:contain}
+#readerHint{font-size:14px;margin:10px 0}
 </style>
 <dialog id=wideView aria-label="Wide writing mode"></dialog>
 <div id=editor>
@@ -86,7 +94,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <label><input type=checkbox id=pencil> Pen only</label><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
-<button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><label>Ink draft<textarea id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
+<button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
 <section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
@@ -100,6 +108,14 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 `;
 
 const $=id=>root.getElementById(id), blank=()=>({title:'Untitled',text:'',lines:[],log:[]})
+// Safari can start a selection on the label above the canvas before
+// pointer capture runs. Only guard non-editable writing controls.
+for(const event of ['selectstart','contextmenu','dragstart']){
+  root.addEventListener(event,e=>{
+    if(e.target.closest?.('textarea,input:not([type=checkbox]),select,#inkPhoto,#summary,#stats'))return;
+    if(e.target.closest?.('nav,header,.actions,#viewport,button,label,article>small'))e.preventDefault();
+  },true);
+}
 const key="kaiVisionNotepad1";
 let db={i:0,list:[blank()]}, raw;
 try{
@@ -205,11 +221,18 @@ $('useScan').onclick=()=>{
   page.text=$('notes').value=next;
   update();save();$('dismissScan').click();
 };
+let guess='';
+$('showGuess').onclick=()=>{
+  if($('draft').value.trim()&&!confirm('Replace this draft with the uncertain reading?'))return;
+  $('draft').value=guess;$('showGuess').hidden=true;
+};
 $('dismissScan').onclick=()=>{
+  guess='';$('inkPhoto').removeAttribute('src');$('showGuess').hidden=true;
   $('draft').value='';$('preview').hidden=true;$('scanStatus').textContent='';
 };
 $('scan').onclick=async()=>{
   if(!page.lines.length){$('scanStatus').textContent='Write on the pad first.';return}
+  if(!$('preview').hidden&&$('draft').value.trim()&&!confirm('Replace this draft with a new scan?'))return;
   const original=page;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),45000);
@@ -225,13 +248,14 @@ $('scan').onclick=async()=>{
     $('scanStatus').textContent='Reading ink…';
     const {text,confidence}=await worker.readWriting(prepared);
     if(!host.isConnected||page!==original)return;
-    if(!text){
-      $('scanStatus').textContent='No words detected. Try separate block letters or use Scribble for cursive.';
-      return;
-    }
-    $('draft').value=text;
+    const uncertain=!text||confidence<65;
+    guess=text;
+    $('inkPhoto').src=prepared.render(prepared.angle).toDataURL('image/png');
+    $('readerHint').textContent=ipad?'If Live Text is available, hold a word in the image above, copy it and paste into the draft.':'Compare the text with the original ink above.';
+    $('draft').value=uncertain?'':text;
+    $('showGuess').hidden=!uncertain||!text;
     $('preview').hidden=false;
-    $('scanStatus').textContent=confidence<65?'Low confidence. Correct the draft before adding it.':'Review the draft before adding it.';
+    $('scanStatus').textContent=uncertain?'Some words were unclear. Review the image or use Write as text.':'Review the draft before adding it.';
   }catch{
     if(page===original)$('scanStatus').textContent=controller.signal.aborted?'Reading timed out. Try a smaller page.':worker?'Reader stopped. Try again or use Scribble.':'Reader unavailable. Reopen the app online to load English files.';
   }finally{
