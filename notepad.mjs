@@ -86,11 +86,17 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #pageResults b{display:block;font:21px Georgia,serif;margin:4px 0}
 #pageResults canvas{width:25%;flex:none;border:1px solid #ddd;border-radius:5px;background:white;pointer-events:none;touch-action:auto}
 #pageCount{margin-right:auto;flex:1}
+#folderButton{font-size:14px;overflow-wrap:anywhere;text-align:left}
+#folderForm input{display:block;width:100%;font-size:16px;margin:4px 0 14px}
+#folderForm h2{margin-top:0}
+#folderFilters select{min-width:0;flex:1 1 125px;font-size:14px}
+#pageResults button>span{min-width:0}
+#pageResults{max-height:42dvh}
 </style>
 <dialog id=wideView aria-label="Wide writing mode"></dialog>
 <div id=editor>
 <header><strong>Notepad</strong><button id=wide>Wide screen</button><button id=save class=on>Save</button><button id=pdf>Save PDF</button><button id=report>Progress report</button></header>
-<div class=actions><button id=browse>Find notes</button><select id=pages aria-label="Notepad pages"></select><button id=add>＋ New page</button>
+<div class=actions><button id=browse>Find notes</button><button id=folderButton>Organise page</button><select id=pages aria-label="Notepad pages"></select><button id=add>＋ New page</button>
 <select id=more aria-label="Page actions"><option value="">Page options</option><option value=copy>Duplicate page</option><option value=png>Save ink as PNG</option><option value=clear>Clear ink</option><option value=remove>Delete page</option><option value=restore>Import notebook</option></select>
 <input type=file id=importFile accept=".json" hidden><small id=statusLine role=status></small></div>
 <main><article><small>Lecture title</small><input maxlength=250 id=subject aria-label=Title placeholder=Untitled>
@@ -109,9 +115,18 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
 <section hidden id=cloudPanel><h2>Notebook sync</h2><small>Sign in from Profile on each device. Includes all pages, ink and scores up to 1.5 MB.</small><p role=status id=cloudStatus></p><button id=toggleCloud></button> <button hidden id=now>Sync now</button></section>
 <section><h2>Local notebook</h2><p>Saved in this browser. Keep a copy of your notes and scores.</p><button id=backup>Export notebook ↓</button></section></aside></main></div>
+<dialog id=folderDialog aria-label="Organise page">
+<form id=folderForm><h2>Organise page</h2>
+<p>Choose existing folders or type new names. New pages inherit this location.</p>
+<label>Semester<input required maxlength=60 id=editSemester list=listSemester placeholder="Semester 4" autocomplete=off></label><datalist id=listSemester></datalist>
+<label>Subject<input required maxlength=80 id=editSubject list=listSubject placeholder="Operating Systems" autocomplete=off></label><datalist id=listSubject></datalist>
+<label>Chapter (optional)<input maxlength=100 id=editChapter list=listChapter placeholder="Memory management" autocomplete=off></label><datalist id=listChapter></datalist>
+<div class=actions><button class=on id=filePage>Save folder</button><button type=button id=cancelFolder>Cancel</button><button type=button id=unfile>Move to Unfiled</button></div>
+</form></dialog>
 <dialog id=savedPages aria-label="Saved lectures">
 <form method=dialog class=actions><h2>Saved lectures</h2><button>Close</button></form>
-<div class=actions><input id=pageQuery type=search aria-label="Search saved lectures" placeholder="Title or key points"><select id=pageFilter aria-label="Filter lectures"><option value=all>All pages</option><option value=ink>With ink</option><option value=practice>Quiz attempted</option><option value=fresh>No attempts</option></select></div>
+<div class=actions><input id=pageQuery type=search aria-label="Search saved lectures" placeholder="Title, folder or key points"><select id=pageFilter aria-label="Filter lectures"><option value=all>All pages</option><option value=unfiled>Unfiled</option><option value=ink>With ink</option><option value=practice>Quiz attempted</option><option value=fresh>No attempts</option></select></div>
+<div class=actions id=folderFilters><select id=filterSemester aria-label="Filter by semester"></select><select id=filterSubject aria-label="Filter by subject"></select><select id=filterChapter aria-label="Filter by chapter"></select></div>
 <div id=pageResults></div>
 <div class=actions><small role=status id=pageCount></small><button id=backPages>Previous</button><button id=nextPages>Next</button></div>
 </dialog>
@@ -145,9 +160,9 @@ let cleared=null,page,stack=[],active=null,mode='pen',cards,index,record
 function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();$('statusLine').textContent='Saved locally · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.';
   $('noticePad').textContent=$('statusLine').textContent;$('noticePad').hidden=false}}
 function menu(){$('pages').replaceChildren(...db.list.map((p,i)=>new Option(p.title||'Untitled',i)));$('pages').value=db.i}
-function openPage(i){finish();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
+function openPage(i){finish();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];showFolder();cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
 $('pages').onchange=e=>openPage(+e.target.value)
-$('add').onclick=()=>{db.list.push(blank());openPage(db.list.length-1);$('subject').select()}
+$('add').onclick=()=>{const next=blank();if(page.folder)next.folder=page.folder.slice();db.list.push(next);openPage(db.list.length-1);$('subject').select()}
 $('subject').oninput=e=>{page.title=e.target.value;menu();save()}
 $('notes').oninput=e=>{page.text=e.target.value;update();save()}
 const c=$('pad'),ctx=c.getContext('2d')
@@ -200,6 +215,57 @@ function score(log){
   const rate=answered?Math.round(100*correct/answered)+'% accuracy':'No answers yet';
   return rate+'\n'+answered+' answered · '+correct+' correct · '+(answered-correct)+' incorrect · '+skipped+' skipped';
 }
+const levels=['Semester','Subject','Chapter'];
+const folderName=p=>p.folder?.join(' › ')||'Unfiled';
+const folderInputs=levels.map(name=>$('edit'+name));
+const folderFilters=levels.map(name=>$('filter'+name));
+const byName=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+function namesAt(depth,prefix){
+  return [...new Set(db.list.filter(p=>p.folder?.[depth]&&prefix.every((v,i)=>!v||p.folder[i]===v))
+    .map(p=>p.folder[depth]))].sort(byName);
+}
+function showFolder(){
+  $('folderButton').textContent=page.folder?folderName(page):'Organise page';
+  $('folderButton').title=page.folder?'Move page to another folder':'Assign semester, subject and chapter';
+}
+function suggestFolders(){
+  const values=folderInputs.map(el=>el.value.trim());
+  levels.forEach((name,i)=>{
+    $('list'+name).replaceChildren(...namesAt(i,values.slice(0,i)).map(v=>new Option(v,v)));
+    folderInputs[i].setCustomValidity('');
+  });
+}
+$('folderButton').onclick=()=>{
+  folderInputs.forEach((el,i)=>el.value=page.folder?.[i]||'');
+  $('unfile').hidden=!page.folder;
+  suggestFolders();$('folderDialog').showModal();
+};
+folderInputs.forEach(el=>el.oninput=suggestFolders);
+$('folderForm').onsubmit=e=>{
+  e.preventDefault();
+  const values=folderInputs.map(el=>el.value.trim());
+  for(let i=0;i<2;i++)if(!values[i]){
+    folderInputs[i].setCustomValidity('Enter a '+levels[i].toLowerCase()+'.');
+    folderInputs[i].reportValidity();return;
+  }
+  if(!values[2])values.pop();
+  page.folder=values;
+  showFolder();save();$('folderDialog').close();
+};
+$('unfile').onclick=()=>{
+  delete page.folder;showFolder();save();$('folderDialog').close();
+};
+$('cancelFolder').onclick=()=>$('folderDialog').close();
+function refreshFilters(start=0){
+  for(let i=start;i<3;i++){
+    const prefix=folderFilters.slice(0,i).map(el=>el.value);
+    const options=namesAt(i,prefix);
+    const select=folderFilters[i];
+    select.replaceChildren(new Option('All '+levels[i].toLowerCase()+'s',''),...options.map(v=>new Option(v,v)));
+    select.disabled=!options.length;
+  }
+}
+folderFilters.forEach((el,i)=>el.onchange=()=>{refreshFilters(i+1);renderPages()});
 const browserDialog=$('savedPages');
 let offset=0;
 function renderPages(reset=true){
@@ -208,11 +274,13 @@ function renderPages(reset=true){
   const filter=$('pageFilter').value;
   const matches=[];
   db.list.forEach((p,i)=>{
+    if(filter==='unfiled'&&p.folder)return;
+    if(folderFilters.some((el,d)=>el.value&&p.folder?.[d]!==el.value))return;
     if(filter==='ink'&&!p.lines.length)return;
     if(filter==='practice'&&!p.log.length)return;
     if(filter==='fresh'&&p.log.length)return;
     const at=p.text.toLowerCase().indexOf(query);
-    if(at<0&&!(p.title||'Untitled').toLowerCase().includes(query))return;
+    if(at<0&&!folderName(p).toLowerCase().includes(query)&&!(p.title||'Untitled').toLowerCase().includes(query))return;
     matches.push({p,i,at});
   });
   $('pageCount').textContent=matches.length? (offset+1)+'–'+Math.min(offset+8,matches.length)+' of '+matches.length:'No matching pages. Try another title or key point.';
@@ -224,6 +292,7 @@ function renderPages(reset=true){
     const detail=document.createElement('span');
     const meta=document.createElement('small');
     meta.textContent='Page '+(i+1)+(p===page?' · Current':'')+' · '+(p.log.length?score(p.log).split('\n')[0]:'No quiz attempts');
+    meta.textContent+=' · '+folderName(p);
     const name=document.createElement('b');
     name.textContent=p.title||'Untitled';
     const snippet=document.createElement('span');
@@ -250,7 +319,7 @@ function renderPages(reset=true){
 }
 $('browse').onclick=()=>{
   $('pageQuery').value='';$('pageFilter').value='all';
-  renderPages();browserDialog.showModal();$('pageQuery').focus();
+  refreshFilters();renderPages();browserDialog.showModal();$('pageQuery').focus();
 };
 $('pageQuery').oninput=$('pageFilter').onchange=()=>renderPages();
 $('pageQuery').onkeydown=e=>{
@@ -407,7 +476,7 @@ async function syncPad(manual=false){
       const row=await cloudRequest('notepad?download','GET',undefined,revision,owner);
       const remote=validatePad(row.payload);
       agreed=await digest(remote);
-      if(!unchanged()||!host.isConnected||$('quiz').open||browserDialog.open||$('progress').open){
+      if(!unchanged()||!host.isConnected||$('quiz').open||$('folderDialog').open||browserDialog.open||$('progress').open){
         status.textContent='Cloud update available. Check again after editing.';return
       }
       if(hash!==agreed){

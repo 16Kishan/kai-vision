@@ -87,6 +87,10 @@ async function waitFor(predicate, label, seconds=30) {
     const openPad=page=>page.getByRole("button",{name:"Notepad",exact:true}).click();
     await openPad(a);
     await a.locator("#subject").fill("Lecture A");
+    await a.locator("#folderButton").click();
+    await a.locator("#editSemester").fill("Semester 4");
+    await a.locator("#editSubject").fill("Algorithms");
+    await a.locator("#filePage").click();
     await a.locator("#weight").selectOption("9");
     await a.locator("#pad").click();
     await a.locator("#vision").click();
@@ -106,6 +110,7 @@ async function waitFor(predicate, label, seconds=30) {
     await b.waitForFunction(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].title==="Lecture A");
     assert.equal(await b.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.length),1);
     assert.match(await b.locator("#stats").innerText(),/1 skipped/);
+    assert.equal(await b.locator("#folderButton").innerText(),"Semester 4 › Algorithms");
     await contexts[1].setOffline(true);
     await b.locator("#subject").fill("Offline B");
     await a.locator("#subject").fill("Online A");
