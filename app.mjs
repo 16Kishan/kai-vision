@@ -4,7 +4,7 @@ import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
 import {readFocus,dayKey,folderSyllabi,sessionBreakdown,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
 import { profile } from "./profile.mjs";
 import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
-import { studyPlan, performanceDashboard, studentDashboard } from "./planner.mjs";
+import { studyPlan, performanceDashboard, studentDashboard, dailyRevision } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } from "./review.mjs";
 import { loadLibrary, recordMiss } from "./integrity.mjs";
@@ -1227,7 +1227,8 @@ function renderStudentDashboard(){
   const pages=local("Notepad","kaiVisionNotepad1",raw=>validatePad(JSON.parse(raw)).list);
   const sessions=local("Focus","kaiVisionFocusV1",raw=>readFocus(raw).sessions);
   const exams=local("Planner",EXAM_PLAN_KEY,raw=>examPlans(JSON.parse(raw)));
-  const {days,subjects,upcoming,weak}=studentDashboard(docs,pages,sessions,exams);
+  const dashboard=studentDashboard(docs,pages,sessions,exams);
+  const {days,subjects,upcoming,weak}=dashboard;
   const today=days.at(-1);
   const minutes=s=>Math.round(s/60);
   main.innerHTML=`<div class="student">
@@ -1235,6 +1236,9 @@ function renderStudentDashboard(){
     <h2>${minutes(today.seconds)} min of focus</h2>
     <p>${today.answered} questions answered · ${today.reviews} flashcard reviews</p>
     ${missing.length?`<p role="status">Unavailable on this device — ${missing.join(", ")}</p>`:""}
+    <section><div class="student-row"><h3>Today’s revision</h3>
+    <select id="revision-budget" aria-label="Available revision time"><option value="15">15 min</option><option selected value="30">30 min</option><option value="60">60 min</option></select></div>
+    <p id="revision-summary" aria-live="polite"></p><div id="revision-tasks"></div></section>
     <section><div class="student-row"><h3>Last 7 days</h3>
     <select aria-label="Weekly metric" id="weekly-metric"><option value="seconds">Focus minutes</option><option value="answered">Questions answered</option><option value="reviews">Flashcard reviews</option></select></div>
     <div id="weekly-bars"></div><p id="weekly-total" aria-live="polite"></p></section>
@@ -1245,6 +1249,7 @@ function renderStudentDashboard(){
       <span>${s.total?s.correct+" / "+s.total+" correct · "+s.skipped+" skipped":"No attempts yet"}</span></div>
       ${s.total?`<progress aria-label="${esc(s.name).replaceAll('"',"&quot;")} score" value="${s.correct}" max="${s.total}"></progress>`:""}`).join("")||"Take a quiz to see your results."}</section>
     </div>`;
+  renderDailyRevision(dashboard);
   const metric=$("#weekly-metric");
   metric.onchange=()=>{
     const focus=metric.value==="seconds";
@@ -1272,4 +1277,34 @@ function renderStudentDashboard(){
     const reason=w.pad?(w.skip?"Skipped":"Last try incorrect"):w.count+" past "+(w.count===1?"miss":"misses");
     button(w.term+" · "+w.source+" — "+reason,()=>w.pad?show("Notepad",w.id):openDoc(docs[w.id],"Quiz"),"student-link",topics);
   }
+}
+
+function renderDailyRevision(data){
+  const select=$("#revision-budget"),list=$("#revision-tasks");
+  function refresh(){
+    const tasks=dailyRevision(docs,data,Number(select.value));
+    list.replaceChildren();
+    $("#revision-summary").textContent=tasks.length?
+      "About "+tasks.reduce((sum,t)=>sum+t.minutes,0)+" min · Updates when you reopen Dashboard after practice.":
+      "Nothing due right now. Add a plan in Planner or import notes to get started.";
+    for(const task of tasks){
+      const row=document.createElement("div");
+      row.className="revision-task";
+      const kind=task.type==="exam"?(task.partial?"Exam prep · partial session":"Exam prep"):
+        task.type==="pad"?"Notepad":task.queue.length+(task.queue.length===1?" card":" cards");
+      row.innerHTML=`<div><small>${task.minutes} min · ${kind}</small><strong>${esc(task.title)}</strong><span>${esc(task.detail)}</span></div>`;
+      button(task.type==="exam"?"View plan":task.type==="pad"?"Open page":"Start review",()=>{
+        if(dayKey()!==dayKey(data.days.at(-1).date))return show("Dashboard");
+        if(task.type==="pad")return show("Notepad",task.id);
+        if(task.type==="exam"){
+          show("Planner");renderExamPlan(task.id);$("#exam-plan").scrollIntoView();return;
+        }
+        openDoc(docs[task.id],"Flashcards");
+        renderFlashSession({queue:task.queue,position:0,counts:{Again:0,Hard:0,Good:0,Easy:0}});
+      },"",row);
+      list.append(row);
+    }
+  }
+  select.onchange=refresh;
+  refresh();
 }

@@ -1,6 +1,7 @@
+import {examWeek} from "./focus.mjs";
 import { deck, index } from "./engine.mjs";
 import {missCount} from "./integrity.mjs";
-import { reviewStats } from "./review.mjs";
+import { reviewStats, reviewQueue, cardPriority } from "./review.mjs";
 import {reviewDayKey} from "./backup.mjs";
 
 // The planner reads existing study history, without creating synthetic scores
@@ -188,4 +189,48 @@ export function studentDashboard(docs, pages, sessions, exams, now=new Date()) {
   const upcoming=exams.map((exam,id)=>({...exam,id})).filter(e=>e.date>=today)
     .sort((a,b)=>a.date.localeCompare(b.date));
   return {days,subjects,upcoming,weak:weak.sort((a,b)=>b.count-a.count)};
+}
+
+// A time-boxed suggestion. Only the underlying study tools record completion.
+export function dailyRevision(docs,{weak,upcoming},budget=30,now=new Date()){
+  const today=reviewDayKey(now);
+  const candidates=[];
+  for(const exam of upcoming){
+    if(exam.done?.includes(today))continue;
+    const week=examWeek(exam,today,1);
+    const session=week.days[0];
+    if(!session)continue;
+    candidates.push({type:"exam",id:exam.id,title:exam.name,minutes:exam.minutes,
+      rank:week.left<=2?0:week.left<=7?2:4,
+      detail:(week.left===1?"Exam tomorrow":week.left+" days left")+" · "+session.items.join(", ")});
+  }
+  const byPage=new Map();
+  for(const item of weak){
+    if(!item.pad)continue;
+    if(!byPage.has(item.id))byPage.set(item.id,{type:"pad",id:item.id,title:item.source||"Notepad",rank:1,minutes:5,terms:[]});
+    byPage.get(item.id).terms.push(item.term);
+  }
+  for(const page of byPage.values()){
+    page.detail="Retry missed or skipped terms · "+page.terms.slice(0,3).join(", ");
+    candidates.push(page);
+  }
+  docs.forEach((doc,id)=>{
+    const queue=reviewQueue(deck(index(doc.pages)),doc,"due",10,+now);
+    if(!queue.length)return;
+    const first=cardPriority(queue[0],doc,+now);
+    candidates.push({type:"cards",id,title:doc.name,queue,minutes:queue.length,
+      rank:first.weak?1:first.state?3:5,
+      detail:(first.weak?"Weak topic":first.state?"Due for review":"New cards")+" · "+queue[0].term});
+  });
+  const tasks=[];
+  let left=budget;
+  for(const item of candidates.sort((a,b)=>a.rank-b.rank)){
+    if(left<=0)break;
+    if(item.type!=="cards"&&left<5)continue;
+    const minutes=Math.min(left,item.minutes,item.type==="exam"?Math.max(10,Math.floor(budget/2)):10);
+    if(item.queue)item.queue=item.queue.slice(0,minutes);
+    tasks.push({...item,minutes,partial:item.type==="exam"&&minutes<item.minutes});
+    left-=minutes;
+  }
+  return tasks;
 }

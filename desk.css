@@ -850,3 +850,8 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 #weekly-bars i {display:block;margin:6px auto;background:var(--sub);width:min(54%,40px);border-radius:3px 3px 0 0;border-bottom:1px solid var(--hair)}
 #weekly-bars div:last-child {font-weight:bold}
 #weekly-bars div:last-child i {background:var(--ink)}
+.revision-task {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;flex-wrap:wrap}
+.revision-task + .revision-task {border-top:1px solid var(--hair)}
+.revision-task div {flex:1 1 190px;min-width:0}
+.revision-task strong,.revision-task span {display:block}
+.revision-task span {font-size:14px;color:var(--sub)}

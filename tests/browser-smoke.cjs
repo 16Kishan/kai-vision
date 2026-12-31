@@ -353,6 +353,8 @@ function syntheticPdf() {
     assert.equal(await page.locator("#subject").inputValue(),"Lecture test");
     await page.getByRole("button",{name:"Dashboard",exact:true}).click();
     assert.equal(await page.locator("#weekly-bars div").count(),7);
+    await page.locator("#revision-budget").selectOption("15");
+    assert.match(await page.locator("#revision-summary").innerText(),/About|Nothing due/);
     await page.locator("#weekly-metric").selectOption("answered");
     assert.match(await page.locator("#weekly-total").innerText(),/questions answered/);
     assert.ok(await page.locator(".student").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
