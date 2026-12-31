@@ -390,6 +390,20 @@ function syntheticPdf() {
     await page.getByRole("textbox",{name:"Question"}).fill("What is revision?");
     await page.getByRole("button",{name:"Ask ↑"}).click();
     await page.getByText(/Revision is the practice of recalling learned information/).first().waitFor();
+    await page.evaluate(()=>Object.defineProperty(window,"LanguageModel",{configurable:true,value:{
+      availability:async()=>"available",create:async()=>({
+        prompt:async input=>input.includes("What is revision?")&&input.includes("Explain it simply")?"Fixture answer [1]":"Missing context",
+        destroy(){}
+      })
+    }}));
+    await page.getByLabel("Local AI",{exact:true}).check();
+    await page.getByRole("textbox",{name:"Question"}).fill("Explain it simply");
+    await page.getByRole("button",{name:"Ask ↑"}).click();
+    await page.getByText("Fixture answer [1]").waitFor();
+    await page.getByText(/Following up on/).waitFor();
+    await page.getByRole("button",{name:"New chat"}).click();
+    assert.equal(await page.locator("#answers section").count(),0);
+    await page.getByLabel("Local AI",{exact:true}).uncheck();
     await page.getByRole("textbox",{name:"Question"}).fill("compiler");
     await page.getByRole("button",{name:"Ask ↑"}).click();
     await page.getByText(/No matching passage in this search scope/).waitFor();
