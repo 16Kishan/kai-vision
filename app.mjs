@@ -1,5 +1,5 @@
 import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
-import {dayKey,examWeek,examClashes} from "./focus.mjs";
+import {dayKey,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
 import { profile } from "./profile.mjs";
 import { index, searchLibrary, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
 import { studyPlan, performanceDashboard } from "./planner.mjs";
@@ -626,6 +626,24 @@ function renderExamPlan(selected=0){
     picker.append(select);
   }
   if(plans.length<20)button("＋ Add another exam",()=>edit(null,plans.length),"",picker);
+  button("Export 7 days (.ics)",()=>{
+    if(localStorage.getItem(key)!==raw||dayKey()!==today){
+      renderExamPlan();
+      status.textContent="Timetable refreshed. Check the new schedule before exporting.";
+      return;
+    }
+    const data=studyCalendar(plans);
+    if(!data){status.textContent="No unchecked sessions in the next seven days.";return;}
+    const url=URL.createObjectURL(new Blob([data],{type:"text/calendar;charset=utf-8"}));
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="kai-vision-"+today+".ics";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
+    status.textContent="Import the file in Google Calendar using your local time zone. Later changes won’t sync.";
+  },"",picker).title="All exams · unchecked sessions from today through the next six days";
   agenda.append(picker);
   const clashes=examClashes(plans,selected,today);
   if(clashes.length){
@@ -633,6 +651,12 @@ function renderExamPlan(selected=0){
     warning.setAttribute("role","status");
     warning.textContent="Time clash with "+clashes.map(p=>p.name+" ("+p.time+")").join(", ")+". Use Edit plan to change the start time.";
     agenda.append(warning);
+    const slot=freeExamTime(plans,selected,today);
+    if(slot)button("Move daily session to "+slot,()=>{
+      if(dayKey()!==today)return renderExamPlan(selected);
+      storePlan({...plan,time:slot});
+    },"",agenda);
+    else warning.textContent+=" No free daily slot fits this duration.";
   }
   if(week.missed){
     const note=document.createElement("p");
