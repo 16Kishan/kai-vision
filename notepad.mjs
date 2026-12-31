@@ -347,17 +347,17 @@ function exitWide(){
   $('wide').focus({preventScroll:true});
 }
 wide.oncancel=e=>{e.preventDefault();exitWide()};
-editor.onfullscreenchange=()=>{if(!document.fullscreenElement)exitWide()};
+editor.onfullscreenchange=()=>{if(!document.fullscreenElement&&wide.open&&wide.dataset.native==='yes')exitWide()};
 function enterWide(){
   if(wide.open)return;
   finish();
   for(const {element} of slots)extras.insertBefore(element,$('dock'));
-  wide.append(editor);
+  wide.dataset.native='no';wide.append(editor);
   for(const id of fingers.keys())if(c.isConnected){try{c.setPointerCapture(id)}catch{}}
   wide.showModal();
   viewport.scrollTo(0,0);
   if(document.fullscreenEnabled&&editor.requestFullscreen){
-    editor.requestFullscreen({navigationUI:'hide'}).catch(()=>{});
+    editor.requestFullscreen({navigationUI:'hide'}).then(()=>{if(root.fullscreenElement===editor)wide.dataset.native='yes'}).catch(()=>{});
   }
 }
 $('wide').onclick=enterWide;

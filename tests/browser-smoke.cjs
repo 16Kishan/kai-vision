@@ -194,6 +194,13 @@ function syntheticPdf() {
     await page.locator("#lectures button").first().click();
     assert.match(await page.locator("#stats").innerText(),/3 correct · 1 incorrect · 1 skipped/);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.length),1);
+    // Test the native transition independently. Chromium disallows resizing
+    // a native fullscreen window, so exercise the viewport fallback below.
+    await page.locator("#wide").click();
+    await page.locator("#leave").waitFor();
+    await page.locator("#leave").click();
+    await page.waitForFunction(()=>!document.fullscreenElement);
+    await page.evaluate(()=>Object.defineProperty(document,"fullscreenEnabled",{value:false,configurable:true}));
     await page.locator("#zoom").selectOption("125");
     for(const width of [1440,1024,390]){
       await page.setViewportSize({width,height:844});
@@ -230,6 +237,7 @@ function syntheticPdf() {
       return n;
     },bytes.toString("base64")),2);
     await page.locator("#leave").click();
+    await page.evaluate(()=>delete document.fullscreenEnabled);
     await page.locator("#more").selectOption("copy");
     assert.equal(await page.locator("#subject").inputValue(),"Lecture test (copy)");
     assert.equal(await page.locator("#paper").inputValue(),"ruled");
