@@ -293,6 +293,16 @@ function syntheticPdf() {
     await page.locator("#more").selectOption("copy");
     assert.equal(await page.locator("#subject").inputValue(),"Lecture test (copy)");
     assert.equal(await page.locator("#paper").inputValue(),"ruled");
+    await page.locator("#browse").click();
+    await page.locator("#pageQuery").fill("no such lecture");
+    assert.match(await page.locator("#pageCount").innerText(),/No matching/);
+    await page.locator("#pageQuery").fill("LAST IN FIRST");
+    assert.equal(await page.locator("#pageResults canvas").count(),2);
+    await page.locator("#pageFilter").selectOption("practice");
+    assert.equal(await page.locator("#pageResults button").count(),1);
+    await page.locator("#pageResults button").click();
+    assert.equal(await page.locator("#subject").inputValue(),"Lecture test");
+    assert.match(await page.locator("#stats").innerText(),/3 correct/);
     await page.getByRole("button",{name:"Overview",exact:true}).click();
     await page.locator("#extracts .ref").first().click();
     assert.ok(await page.locator(".source-sheet aside").isVisible());

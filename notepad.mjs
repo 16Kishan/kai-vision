@@ -77,11 +77,20 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 }
 #inkPhoto{display:block;max-width:100%;max-height:36vh;margin:12px auto;object-fit:contain}
 #readerHint{font-size:14px;margin:10px 0}
+#savedPages{width:min(94vw,680px);padding:clamp(12px,3vw,24px)}
+#savedPages h2{margin:0 auto 0 0}
+#pageQuery{flex:1;min-width:140px;font-size:16px}
+#pageResults{max-height:50dvh;overflow:auto;margin:8px 0 16px}
+#pageResults button{display:flex;width:100%;align-items:center;text-align:left;gap:14px;padding:14px 6px;border:0;border-top:1px solid var(--hair);border-radius:0;overflow-wrap:anywhere}
+#pageResults button:hover,#pageResults button[aria-current]{background:color-mix(in srgb,var(--ink) 6%,var(--panel));color:var(--ink)}
+#pageResults b{display:block;font:21px Georgia,serif;margin:4px 0}
+#pageResults canvas{width:25%;flex:none;border:1px solid #ddd;border-radius:5px;background:white;pointer-events:none;touch-action:auto}
+#pageCount{margin-right:auto;flex:1}
 </style>
 <dialog id=wideView aria-label="Wide writing mode"></dialog>
 <div id=editor>
 <header><strong>Notepad</strong><button id=wide>Wide screen</button><button id=save class=on>Save</button><button id=pdf>Save PDF</button><button id=report>Progress report</button></header>
-<div class=actions><select id=pages aria-label="Notepad pages"></select><button id=add>＋ New page</button>
+<div class=actions><button id=browse>Find notes</button><select id=pages aria-label="Notepad pages"></select><button id=add>＋ New page</button>
 <select id=more aria-label="Page actions"><option value="">Page options</option><option value=copy>Duplicate page</option><option value=png>Save ink as PNG</option><option value=clear>Clear ink</option><option value=remove>Delete page</option><option value=restore>Import notebook</option></select>
 <input type=file id=importFile accept=".json" hidden><small id=statusLine role=status></small></div>
 <main><article><small>Lecture title</small><input maxlength=250 id=subject aria-label=Title placeholder=Untitled>
@@ -100,6 +109,12 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
 <section hidden id=cloudPanel><h2>Notebook sync</h2><small>Sign in from Profile on each device. Includes all pages, ink and scores up to 1.5 MB.</small><p role=status id=cloudStatus></p><button id=toggleCloud></button> <button hidden id=now>Sync now</button></section>
 <section><h2>Local notebook</h2><p>Saved in this browser. Keep a copy of your notes and scores.</p><button id=backup>Export notebook ↓</button></section></aside></main></div>
+<dialog id=savedPages aria-label="Saved lectures">
+<form method=dialog class=actions><h2>Saved lectures</h2><button>Close</button></form>
+<div class=actions><input id=pageQuery type=search aria-label="Search saved lectures" placeholder="Title or key points"><select id=pageFilter aria-label="Filter lectures"><option value=all>All pages</option><option value=ink>With ink</option><option value=practice>Quiz attempted</option><option value=fresh>No attempts</option></select></div>
+<div id=pageResults></div>
+<div class=actions><small role=status id=pageCount></small><button id=backPages>Previous</button><button id=nextPages>Next</button></div>
+</dialog>
 <dialog id=progress aria-label="Lecture progress">
 <h2>Lecture progress</h2><p id=total></p>
 <small>Accuracy excludes skips. Select a lecture to review its notes.</small>
@@ -136,7 +151,7 @@ $('add').onclick=()=>{db.list.push(blank());openPage(db.list.length-1);$('subjec
 $('subject').oninput=e=>{page.title=e.target.value;menu();save()}
 $('notes').oninput=e=>{page.text=e.target.value;update();save()}
 const c=$('pad'),ctx=c.getContext('2d')
-function segment(l,a,b){ctx.globalCompositeOperation=l.erase?'destination-out':l.marker?'destination-over':'source-over';ctx.strokeStyle=l.color;ctx.lineWidth=l.erase?8*(l.width||5):l.marker?6*l.width:(l.width||5)*(.4+1.2*b[2]);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(b[0]+.01,b[1]);ctx.stroke()}
+function segment(l,a,b,brush=ctx){brush.globalCompositeOperation=l.erase?'destination-out':l.marker?'destination-over':'source-over';brush.strokeStyle=l.color;brush.lineWidth=l.erase?8*(l.width||5):l.marker?6*l.width:(l.width||5)*(.4+1.2*b[2]);brush.lineCap='round';brush.beginPath();brush.moveTo(...a);brush.lineTo(b[0]+.01,b[1]);brush.stroke()}
 function draw(){ctx.clearRect(0,0,c.width,c.height);for(let l of page.lines)l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b))}
 let drag=null;
 for(const id of ['pen','marker','erase','pan'])$(id).onclick=()=>{
@@ -185,6 +200,64 @@ function score(log){
   const rate=answered?Math.round(100*correct/answered)+'% accuracy':'No answers yet';
   return rate+'\n'+answered+' answered · '+correct+' correct · '+(answered-correct)+' incorrect · '+skipped+' skipped';
 }
+const browserDialog=$('savedPages');
+let offset=0;
+function renderPages(reset=true){
+  if(reset)offset=0;
+  const query=$('pageQuery').value.trim().toLowerCase();
+  const filter=$('pageFilter').value;
+  const matches=[];
+  db.list.forEach((p,i)=>{
+    if(filter==='ink'&&!p.lines.length)return;
+    if(filter==='practice'&&!p.log.length)return;
+    if(filter==='fresh'&&p.log.length)return;
+    const at=p.text.toLowerCase().indexOf(query);
+    if(at<0&&!(p.title||'Untitled').toLowerCase().includes(query))return;
+    matches.push({p,i,at});
+  });
+  $('pageCount').textContent=matches.length? (offset+1)+'–'+Math.min(offset+8,matches.length)+' of '+matches.length:'No matching pages. Try another title or key point.';
+  $('backPages').disabled=offset===0;
+  $('nextPages').disabled=offset+8>=matches.length;
+  $('pageResults').replaceChildren(...matches.slice(offset,offset+8).map(({p,i,at})=>{
+    const row=document.createElement('button');
+    if(p===page)row.setAttribute('aria-current','page');
+    const detail=document.createElement('span');
+    const meta=document.createElement('small');
+    meta.textContent='Page '+(i+1)+(p===page?' · Current':'')+' · '+(p.log.length?score(p.log).split('\n')[0]:'No quiz attempts');
+    const name=document.createElement('b');
+    name.textContent=p.title||'Untitled';
+    const snippet=document.createElement('span');
+    const from=Math.max(0,at-24);
+    snippet.textContent=(from?'…':'')+(p.text.slice(from,from+110).trim()||(p.lines.length?'Handwritten page':'Blank page'))+(p.text.length>from+110?'…':'');
+    detail.append(meta,name,snippet);
+    if(p.lines.length){
+      const thumb=document.createElement('canvas');
+      thumb.width=320;thumb.height=192;
+      thumb.setAttribute('aria-hidden','true');
+      const brush=thumb.getContext('2d');
+      brush.scale(.2,.2);
+      for(const l of p.lines)l.points.forEach((b,n)=>segment(l,l.points[n-1]||b,b,brush));
+      row.append(thumb);
+    }
+    row.append(detail);
+    row.onclick=()=>{
+      browserDialog.close();
+      if(p!==page)openPage(i);
+    };
+    return row;
+  }));
+  $('pageResults').scrollTop=0;
+}
+$('browse').onclick=()=>{
+  $('pageQuery').value='';$('pageFilter').value='all';
+  renderPages();browserDialog.showModal();$('pageQuery').focus();
+};
+$('pageQuery').oninput=$('pageFilter').onchange=()=>renderPages();
+$('pageQuery').onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing)$('pageResults').firstElementChild?.click();
+};
+$('backPages').onclick=()=>{offset-=8;renderPages(false)};
+$('nextPages').onclick=()=>{offset+=8;renderPages(false)};
 $('report').onclick=()=>{
   $('total').textContent='All lectures · '+score(db.list.flatMap(p=>p.log));
   $('lectures').replaceChildren(...db.list.map((p,i)=>{
@@ -334,7 +407,7 @@ async function syncPad(manual=false){
       const row=await cloudRequest('notepad?download','GET',undefined,revision,owner);
       const remote=validatePad(row.payload);
       agreed=await digest(remote);
-      if(!unchanged()||!host.isConnected||$('quiz').open||$('progress').open){
+      if(!unchanged()||!host.isConnected||$('quiz').open||browserDialog.open||$('progress').open){
         status.textContent='Cloud update available. Check again after editing.';return
       }
       if(hash!==agreed){
