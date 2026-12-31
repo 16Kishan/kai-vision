@@ -7,6 +7,7 @@ const {readFile}=require("node:fs/promises");
 const {resolve,extname}=require("node:path");
 const root=resolve(__dirname,"..","backend/public");
 const mime={".html":"text/html",".css":"text/css",".mjs":"text/javascript",".js":"text/javascript",".wasm":"application/wasm",".png":"image/png",".webmanifest":"application/manifest+json"};
+let pad=null;
 let row=null, writes=0, serial=0, accounts={a:"fixture",b:"fixture"};
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url,"http://localhost");
@@ -15,6 +16,15 @@ const server=createServer(async(req,res)=>{
   const json=(x,code=200)=>res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"private, no-store"}).end(JSON.stringify(x));
   if(url.pathname==="/api/auth/get-session")return json(owner?{user:{id:owner,email:"fixture@example.test"}}:null);
   if(url.pathname==="/api/auth/sign-out"){accounts[device]=null;return json(true);}
+  if(url.pathname==="/api/notepad"){
+    if(!owner||req.headers["x-kai-sync-owner"]!==owner)return json(null,403);
+    const rev=req.headers["if-match"];
+    if(req.method==="GET")return json(pad);
+    if(rev!==(pad?.revision||"new"))return json(null,409);
+    let data="";for await(const buf of req)data+=buf;
+    pad={revision:"p"+(++serial),payload:JSON.parse(data)};
+    return json({revision:pad.revision});
+  }
   if(url.pathname==="/api/backup"){
     if(!owner)return json(null,401);
     if(req.headers["x-kai-sync-owner"]!==owner)return json(null,403);
@@ -66,6 +76,35 @@ async function waitFor(predicate, label, seconds=30) {
     async function importNote(page,name){
       await page.locator("#file").setInputFiles({name,mimeType:"text/plain",buffer:Buffer.from("A process is a running program. Paging is a memory management technique.")});
       await page.getByRole("heading",{name,exact:true}).waitFor();
+    }
+    const openPad=page=>page.getByRole("button",{name:"Notepad",exact:true}).click();
+    await openPad(a);
+    await a.locator("#subject").fill("Lecture A");
+    await a.locator("#pad").click();
+    await a.locator("#notes").fill("Stack = Last in first out");
+    await a.locator("#start").click();
+    await a.locator("#skip").click();
+    await a.locator("#forward").click();
+    assert.equal(pad,null);
+    await a.locator("#toggleCloud").click();
+    await a.getByText("Notebook synced",{exact:true}).waitFor();
+    await openPad(b);
+    await b.locator("#toggleCloud").click();
+    await b.waitForFunction(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].title==="Lecture A");
+    assert.equal(await b.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.length),1);
+    assert.match(await b.locator("#stats").innerText(),/1 skipped/);
+    await contexts[1].setOffline(true);
+    await b.locator("#subject").fill("Offline B");
+    await a.locator("#subject").fill("Online A");
+    await waitFor(()=>pad.payload.list[0].title==="Online A","automatic ink notebook upload");
+    await contexts[1].setOffline(false);
+    await b.getByText(/Both copies changed/).waitFor();
+    await b.locator("#now").click();
+    await waitFor(()=>pad.payload.list.length===2,"both editions preserved");
+    assert.deepEqual(pad.payload.list.map(p=>p.title),["Offline B","Online A"]);
+    for(const page of pages){
+      await page.locator("#toggleCloud").click();
+      await profile(page);
     }
     const contains=name=>row?.payload.docs.some(d=>d.name===name);
     assert.equal(writes,0,"No data sent before consent");
