@@ -74,3 +74,19 @@ test("library search ranks across documents and preserves exact document and pag
   assert.deepEqual(searchLibrary([a,b],"unmatched topic"),[]);
   assert.deepEqual(searchLibrary([],"paging"),[]);
 });
+
+import {noteTurn,notePrompt} from "./engine.mjs";
+test("follow-ups reuse cited evidence within scope and new questions reset",()=>{
+  const doc={name:"OS",pages:["Paging is a technique for memory management. It reduces fragmentation.","Deadlock is a circular wait for resources."]};
+  const first=noteTurn([doc],"What is paging?");
+  const next=noteTurn([doc],"What does it reduce?",first);
+  assert.deepEqual(next.context,[first.q]);
+  assert.equal(next.results[0].page,1);
+  assert.match(notePrompt(next),/What is paging/);
+  assert.equal(noteTurn([doc],"Deadlock",next).results[0].page,2);
+  assert.equal(noteTurn([],"Why?",next).results.length,0);
+  assert.equal(noteTurn([doc],"unrelated",next).results.length,0);
+  let turn=first;
+  for(let i=0;i<8;i++)turn=noteTurn([doc],"More details",turn,true);
+  assert.equal(turn.context.length,3);
+});

@@ -811,3 +811,17 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 .calendar-export input[type=checkbox]{width:17px;height:17px;flex:none;margin:0;accent-color:var(--ink)}
 .calendar-export select{margin-left:auto;background:var(--panel);color:var(--ink);border:1px solid var(--hair);padding:8px;border-radius:6px}
 .calendar-export .dialog-actions{flex-wrap:wrap}
+#conversation{min-width:0;overflow-wrap:anywhere}
+.ask-head,.ask-settings,.ask-settings label,#follow-label:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ask-head,.ask-settings{justify-content:space-between;margin-bottom:16px}
+.ask-head h2{margin:0}
+.ask-settings,#follow-label,#ask-hint{font-size:14px;color:var(--sub)}
+#conversation input[type=checkbox]{flex:none;width:17px;height:17px;margin:0;accent-color:var(--ink)}
+#conversation [hidden]{display:none}
+#conversation form input{min-width:0}
+#conversation select{max-width:100%}
+#answers section{padding:20px 0;border-top:1px solid var(--hair)}
+#answers h3{margin:0 0 12px;font-size:21px}
+.note-draft:not(:empty){margin:16px 0;white-space:pre-wrap}
+#answers .best-answer{border:0;background:none;padding:0}
+#answers .best-answer p{margin:5px 0 18px}

@@ -163,3 +163,7 @@ Exam plans are included in JSON and manual cloud backups. Enable automatic sync 
 Unchecked study days carry unfinished topics forward when Planner reopens. Remaining topics share the available days, keeping each daily time slot fixed. The selected timetable flags overlapping study slots. Change the start time under Edit plan to resolve them.
 
 When slots clash, use the suggested time to move the selected daily session to the nearest available KAI Vision slot. External calendars are not checked. Export calendar previews unchecked sessions for selected exams over 1, 7, 14 or 30 days starting today. Download the .ics file in local time. In Google Calendar on desktop, use Settings → Import & export → Import. This is a snapshot. Importing again may duplicate events.
+
+### Asking follow-up questions
+
+Ask notes shows cited excerpts offline. Short follow-ups such as “Explain it simply” reuse the previous sources. Check “Use previous answer’s sources” to force that context. Local AI optionally drafts answers on supported browsers using up to three prior questions and four numbered excerpts. Verify the draft against the clickable page references. The view retains ten turns in memory. New chat, changing scope or leaving the view clears the thread.
