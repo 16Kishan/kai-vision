@@ -2,7 +2,7 @@ import {sheet,pagePDF} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
 import {validatePad} from "./pad-data.mjs";
-import {index as buildIndex,summarize,deck} from "./engine.mjs";
+import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
 import {createLocalOCR,prepareInk} from "./ocr.mjs";
 
 export function notepad(main,publish,requestedPage){
@@ -92,10 +92,33 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #folderFilters select{min-width:0;flex:1 1 125px;font-size:14px}
 #pageResults button>span{min-width:0}
 #pageResults{max-height:42dvh}
+#lectureView{width:min(94%,860px);max-height:94dvh;padding:clamp(14px,3vw,32px);overflow-wrap:anywhere}
+#lectureView h2{margin:16px 0 8px}
+#lectureView textarea{width:100%;height:48dvh;font-size:17px;line-height:1.7;padding:16px;user-select:text;-webkit-user-select:text}
+#lectureView input{width:100%;font:24px Georgia,serif;margin:12px 0}
+#lectureView li{margin-bottom:10px}
+#lectureView details{padding:10px 0;border-top:1px solid var(--hair)}
+#lectureView summary{cursor:pointer;font-weight:600}
+#lectureView footer{margin:12px 0;display:flex;gap:10px;flex-wrap:wrap}
 </style>
+<dialog id=lectureView aria-label="Lecture mode">
+<header><strong>Lecture mode</strong><small role=status id=lectureStatus></small><button id=lectureClose>Close</button></header>
+<div id=lectureEdit>
+<input id=lectureTitle aria-label="Lecture title" maxlength=250>
+<p>Editing this page’s key points. Use a new page for a separate lecture. For ink, add reviewed handwriting to Key points first.</p>
+<textarea id=lectureText aria-label="Lecture notes" maxlength=60000 placeholder="Write one idea per line. Try Term = definition for precise quiz questions."></textarea>
+<footer><button class=on id=lectureFinish>Finish lecture</button><button id=lectureInk>Back to writing pad</button></footer>
+</div>
+<div id=lectureResult hidden>
+<h2 id=lectureHeading></h2>
+<h3>Summary</h3><ul id=lectureSummary></ul>
+<h3>Key concepts</h3><div id=lectureConcepts></div>
+<footer><button class=on id=lectureQuiz></button><button id=lectureResume>Continue editing</button></footer>
+</div>
+</dialog>
 <dialog id=wideView aria-label="Wide writing mode"></dialog>
 <div id=editor>
-<header><strong>Notepad</strong><button id=wide>Wide screen</button><button id=save class=on>Save</button><button id=pdf>Save PDF</button><button id=report>Progress report</button></header>
+<header><strong>Notepad</strong><button id=lectureMode>Lecture mode</button><button id=wide>Wide screen</button><button id=save class=on>Save</button><button id=pdf>Save PDF</button><button id=report>Progress report</button></header>
 <div class=actions><button id=browse>Find notes</button><button id=folderButton>Organise page</button><select id=pages aria-label="Notepad pages"></select><button id=add>＋ New page</button>
 <select id=more aria-label="Page actions"><option value="">Page options</option><option value=copy>Duplicate page</option><option value=png>Save ink as PNG</option><option value=clear>Clear ink</option><option value=remove>Delete page</option><option value=restore>Import notebook</option></select>
 <input type=file id=importFile accept=".json" hidden><small id=statusLine role=status></small></div>
@@ -338,6 +361,64 @@ $('report').onclick=()=>{
   $('progress').showModal();
 };
 let round;
+function editLecture(){
+  $('lectureResult').hidden=true;
+  $('lectureEdit').hidden=false;
+  $('lectureText').focus();
+}
+$('lectureMode').onclick=()=>{
+  finish();
+  $('lectureTitle').value=page.title;
+  $('lectureText').value=page.text;
+  $('lectureStatus').textContent=$('statusLine').textContent;
+  $('lectureView').showModal();
+  editLecture();
+};
+for(const [field,target] of [['lectureTitle','subject'],['lectureText','notes']]){
+  $(field).oninput=()=>{
+    $(target).value=$(field).value;
+    $(target).dispatchEvent(new Event('input'));
+    $('lectureStatus').textContent=$('statusLine').textContent;
+  };
+}
+$('lectureClose').onclick=()=>$('lectureView').close();
+$('lectureInk').onclick=()=>{
+  $('lectureView').close();
+  $('viewport').scrollIntoView({block:'center'});
+};
+$('lectureResume').onclick=editLecture;
+$('lectureFinish').onclick=()=>{
+  if(!page.text.trim()){
+    $('lectureStatus').textContent='Add key points or review your ink on the writing pad first.';
+    $('lectureText').focus();
+    return;
+  }
+  save();
+  $('lectureStatus').textContent=$('statusLine').textContent;
+  const {summary,concepts}=lectureReview(page.text,page.log);
+  $('lectureHeading').textContent=page.title||'Lecture recap';
+  $('lectureSummary').replaceChildren(...summary.map(text=>{
+    const li=document.createElement('li');li.textContent=text;return li;
+  }));
+  $('lectureConcepts').replaceChildren(...concepts.map(item=>{
+    const detail=document.createElement('details'),label=document.createElement('summary');
+    label.textContent=item.term+(item.retry?' · Retry':'');
+    detail.append(label,document.createTextNode(item.source));
+    return detail;
+  }));
+  const quiz=$('lectureQuiz');
+  quiz.hidden=!concepts.length;
+  if(!concepts.length)$('lectureConcepts').textContent='Add a term and definition on one line, separated by =, to create a quiz.';
+  quiz.textContent='Practice quiz · '+concepts.length;
+  quiz.onclick=()=>{
+    $('lectureView').close();
+    begin(concepts.map(item=>[null,item.term,item.prompt]));
+  };
+  $('lectureEdit').hidden=true;
+  $('lectureResult').hidden=false;
+  $('lectureView').scrollTop=0;
+  $('lectureResume').focus({preventScroll:true});
+};
 function begin(selection){
   round=selection.slice();
   index=0;record=0;
@@ -476,7 +557,7 @@ async function syncPad(manual=false){
       const row=await cloudRequest('notepad?download','GET',undefined,revision,owner);
       const remote=validatePad(row.payload);
       agreed=await digest(remote);
-      if(!unchanged()||!host.isConnected||$('quiz').open||$('folderDialog').open||browserDialog.open||$('progress').open){
+      if(!unchanged()||!host.isConnected||$('quiz').open||$('folderDialog').open||$("lectureView").open||browserDialog.open||$('progress').open){
         status.textContent='Cloud update available. Check again after editing.';return
       }
       if(hash!==agreed){

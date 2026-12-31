@@ -192,3 +192,5 @@ Open Ask notes and choose a document, the library, saved Notepad key points or b
 Dashboard combines completed focus sessions, seven days of practice, upcoming exams and subject scores on this device. Library misses are historical. Notepad uses the last result per term on each page.
 
 Today’s revision on Dashboard suggests 15, 30 or 60 minute budgets using scheduled exam topics, missed Notepad terms and due cards. Estimates assume one minute per card. Partial exam blocks leave the full session unchecked.
+
+Notepad → Lecture mode edits the current page. Finish lecture extracts up to four source sentences and eight concepts for practice. Ink requires reviewed text in Key points. Quiz answers use the existing page history.
