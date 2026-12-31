@@ -3,7 +3,7 @@ import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
 import {validatePad} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck} from "./engine.mjs";
-import {createLocalOCR} from "./ocr.mjs";
+import {createLocalOCR,prepareInk} from "./ocr.mjs";
 
 export function notepad(main,publish){
 const host=document.createElement("div");
@@ -86,7 +86,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <label><input type=checkbox id=pencil> Pen only</label><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
-<button id=scan>Read ink</button> <small role=status id=scanStatus></small><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
+<button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><label>Ink draft<textarea id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
 <section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
@@ -114,7 +114,7 @@ let cleared=null,page,stack=[],active=null,mode='pen',cards,index,record
 function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();$('statusLine').textContent='Saved locally · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.';
   $('noticePad').textContent=$('statusLine').textContent;$('noticePad').hidden=false}}
 function menu(){$('pages').replaceChildren(...db.list.map((p,i)=>new Option(p.title||'Untitled',i)));$('pages').value=db.i}
-function openPage(i){finish();$('scanStatus').textContent='';db.i=i;page=db.list[i];cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
+function openPage(i){finish();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
 $('pages').onchange=e=>openPage(+e.target.value)
 $('add').onclick=()=>{db.list.push(blank());openPage(db.list.length-1);$('subject').select()}
 $('subject').oninput=e=>{page.title=e.target.value;menu();save()}
@@ -134,7 +134,7 @@ c.onpointerdown=e=>{
     drag={id:e.pointerId,x:e.clientX+viewport.scrollLeft,y:e.clientY+viewport.scrollTop};
     c.setPointerCapture(e.pointerId);return;
   }
-  if(active!==null||($('pencil').checked&&e.pointerType!=='pen'))return;active=e.pointerId;c.setPointerCapture(active);cleared=null;stack=[];page.lines.push({erase:mode==='erase',color:mode==='marker'?'#bdebd9':$('ink').value,marker:mode==='marker',width:Number($('weight').value),points:[]});point(e)}
+  if(active!==null||(pencil.checked&&e.pointerType!=='pen'))return;active=e.pointerId;c.setPointerCapture(active);cleared=null;stack=[];page.lines.push({erase:mode==='erase',color:mode==='marker'?'#bdebd9':$('ink').value,marker:mode==='marker',width:Number($('weight').value),points:[]});point(e)}
 c.onpointermove=e=>{
   if(drag?.id===e.pointerId){viewport.scrollTo(drag.x-e.clientX,drag.y-e.clientY);return}
   const events=e.getCoalescedEvents?.();
@@ -191,28 +191,54 @@ $('form').onsubmit=e=>{e.preventDefault();check(false)};$('skip').onclick=()=>ch
 $('backup').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='KAI-Notepad.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 $('closeQuiz').onclick=()=>$('quiz').close();
 $('publish').onclick=()=>{exitWide();publish(page.title,page.text)};
+$('scribble').onclick=()=>{
+  exitWide();
+  $('notes').rows=12;
+  $('notes').focus();
+  $('notes').setSelectionRange(page.text.length,page.text.length);
+  $('notes').scrollIntoView({block:'center'});
+  $('scanStatus').textContent='Write directly in Key points with Apple Pencil and Scribble enabled on iPad. Your canvas stays separate.';
+};
+$('useScan').onclick=()=>{
+  const next=[page.text,$('draft').value.trim()].filter(Boolean).join("\n");
+  if(next.length>60000){$('scanStatus').textContent='Page full. Start another page.';return}
+  page.text=$('notes').value=next;
+  update();save();$('dismissScan').click();
+};
+$('dismissScan').onclick=()=>{
+  $('draft').value='';$('preview').hidden=true;$('scanStatus').textContent='';
+};
 $('scan').onclick=async()=>{
-  if(!page.lines.length){$('scanStatus').textContent="Write on the pad first.";return}
+  if(!page.lines.length){$('scanStatus').textContent='Write on the pad first.';return}
   const original=page;
-  const image=document.createElement("canvas");
-  image.width=c.width;image.height=c.height;
-  const brush=image.getContext("2d");
-  brush.fillStyle="white";brush.fillRect(0,0,c.width,c.height);brush.drawImage(c,0,0);
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),45000);
   $('scan').disabled=true;
-  $('scanStatus').textContent="Reading ink…";
+  $('scanStatus').textContent='Preparing ink…';
   let worker;
   try{
-    worker=await createLocalOCR(()=>{});
-    const text=await worker.recognize(image);
+    const prepared=prepareInk(c);
+    if(!prepared){$('scanStatus').textContent='No readable strokes found.';return}
+    $('scanStatus').textContent='Loading English reader…';
+    worker=await createLocalOCR(()=>{},controller.signal);
     if(!host.isConnected||page!==original)return;
-    if(!text)throw Error();
-    const next=[page.text,text].filter(Boolean).join("\n");
-    if(next.length>60000){$('scanStatus').textContent="Page full. Start another page.";return}
-    page.text=$('notes').value=next;
-    update();save();
-    $('scanStatus').textContent="Check the extracted text below.";
-  }catch{if(page===original)$('scanStatus').textContent="Could not read ink reliably. Type key points below."}
-  finally{$('scan').disabled=false;await worker?.close()}
+    $('scanStatus').textContent='Reading ink…';
+    const {text,confidence}=await worker.readWriting(prepared);
+    if(!host.isConnected||page!==original)return;
+    if(!text){
+      $('scanStatus').textContent='No words detected. Try separate block letters or use Scribble for cursive.';
+      return;
+    }
+    $('draft').value=text;
+    $('preview').hidden=false;
+    $('scanStatus').textContent=confidence<65?'Low confidence. Correct the draft before adding it.':'Review the draft before adding it.';
+  }catch{
+    if(page===original)$('scanStatus').textContent=controller.signal.aborted?'Reading timed out. Try a smaller page.':worker?'Reader stopped. Try again or use Scribble.':'Reader unavailable. Reopen the app online to load English files.';
+  }finally{
+    clearTimeout(timer);
+    $('scan').disabled=false;
+    await worker?.close();
+  }
 };
 const cloudKey="kaiPadCloud1";
 const consent=()=>localStorage.getItem(cloudKey);
@@ -323,7 +349,7 @@ for(const [id,path] of Object.entries(paths)){
   el.setAttribute('aria-label',el.title);
   el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');
 }
-const slots=['ink','weight','paper','zoom','pencil','save','pdf'].map(id=>{
+const slots=['ink','weight','paper','zoom','pencil','scribble','save','pdf'].map(id=>{
   const element=id==='pencil'?$(id).parentNode:$(id);
   const slot=document.createComment(id);element.before(slot);
   return {element,slot};
@@ -384,13 +410,35 @@ c.addEventListener('wheel',e=>{
 },{passive:false});
 // A second finger turns a tentative touch stroke into a pinch, without erasing pen input.
 const fingers=new Map();
+const pencil=$('pencil'),preference='kaiPenOnly';
+const ipad=/iPad/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);
+let choice=localStorage.getItem(preference);
+pencil.checked=choice===null?ipad:choice==='yes';
+pencil.onchange=()=>{
+  choice=pencil.checked?'yes':'no';
+  try{localStorage.setItem(preference,choice)}catch{}
+  fingers.clear();pinch=null;tentative=null;
+};
+
 let pinch=null,tentative=null;
 function gesture(){
   const [a,b]=[...fingers.values()];
   return {distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),x:(a.x+b.x)/2,y:(a.y+b.y)/2};
 }
 c.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='pen'){
+    if(tentative&&active===tentative.id){
+      page.lines.pop();stack=tentative.stack;cleared=tentative.cleared;active=null;draw();
+    }
+    fingers.clear();pinch=null;tentative=null;drag=null;
+    if(choice===null){pencil.checked=true;pencil.onchange()}
+    return;
+  }
   if(e.pointerType!=='touch')return;
+  // Ignore contact before any touch capture, stroke creation or pinch handling.
+  if(pencil.checked&&mode!=='pan'){
+    e.preventDefault();e.stopImmediatePropagation();return;
+  }
   fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   c.setPointerCapture(e.pointerId);
   if(fingers.size===1){
