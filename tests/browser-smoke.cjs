@@ -425,7 +425,8 @@ function syntheticPdf() {
     await openWriting();
     assert.ok(!await tablet.locator("#pencil").isChecked());
     await tablet.close();
-    const page = await browser.newPage({viewport:{width:390,height:844}});
+    const phone = await browser.newContext({viewport:{width:390,height:844}});
+    const page = await phone.newPage();
     const errors = [];
     page.on("pageerror",err=>errors.push(err.message));
     await page.goto(base+"desk.html#library");
