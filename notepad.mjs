@@ -228,6 +228,47 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
  :host > #editor nav #zoom,:host > #editor nav label{order:3}
  :host > #editor nav button:where(:not(#favourites button)){padding:5px 8px}
 }
+/* One compact settings panel, shared by both writing layouts. */
+#preferencesPanel:not([hidden]),#wideView #extras:not([hidden]){display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:9px;padding:12px}
+:is(#preferencesPanel,#extras) :is(#editGroup,#inkKit,#advanced){display:contents}
+:is(#preferencesPanel,#extras) .otherCategory,#preferencesPanel #categoryLayout{display:none!important}
+:is(#preferencesPanel,#extras) [data-category]{order:var(--item-order);font-size:14px;max-width:100%}
+:is(#preferencesPanel,#extras) label{display:flex;align-items:center;gap:6px}
+:is(#preferencesPanel,#extras) button svg{display:none}
+#groupBar{display:flex;flex-basis:100%;min-width:0;gap:4px;overflow:auto;border-bottom:1px solid var(--hair);padding:0 0 9px}
+#preferencesPanel #groupBar button,#extras #groupBar button{flex:1 0 auto;font-size:14px;border:0;padding:9px 10px}
+#groupBar button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#clearInk{margin-left:auto;color:#b24545}
+#editor #swatches{flex-wrap:wrap}
+#brushFeedback:empty{display:none}
+#studyArea,.storageGrid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(220px,1fr);gap:24px}
+#studyArea{border-top:1px solid var(--hair);padding-top:20px}
+#studyNotes{min-width:0}
+#studyHeading{margin:0}
+.studyHead,#readingActions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.studyHead{justify-content:space-between}
+#readingActions #preview{width:100%}
+#readingActions button,#backToInk,#textTools button{font-size:14px;padding:8px 10px}
+#backToInk,#textTools button{border:0;background:var(--tint);color:var(--ink)}
+#backToInk:hover,#textTools button:hover{background:var(--ink);color:var(--panel)}
+#studyArea #textTools{margin-top:12px}
+#storage{border-top:1px solid var(--hair);margin:22px 0}
+#storage summary{padding:16px 0;cursor:pointer;font-weight:550}
+#wideView #storage{display:none}
+#filePanel .actions{display:grid;grid-template-columns:80px repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:10px 0}
+#filePanel .actions+.actions{border-top:1px solid var(--hair)}
+#filePanel .actions>*{min-width:0;overflow-wrap:anywhere}
+#filePanel #pages{max-width:100%;width:100%}
+#filePanel #folderButton{grid-column:span 2}
+#filePanel .actions small{font-weight:600}
+@container(max-width:740px){
+ #studyArea,.storageGrid{grid-template-columns:100%;gap:16px}
+ #filePanel .actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #filePanel .actions small{grid-column:1/-1}
+ #filePanel #folderButton{grid-row:3;grid-column:1/-1}
+ #groupBar{flex-wrap:wrap}
+ #preferencesPanel #groupBar button,#extras #groupBar button{font-size:13px;padding:8px 5px}
+}
 </style>
 <dialog id=pdfBook aria-label="Export pages">
 <h2>Export pages</h2>
@@ -278,7 +319,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <label><input type=checkbox id=pencil> Pen only</label><button id=clearInk>Clear all ink</button><button id=appendPage>New page</button><button id=quickInk>Read handwriting</button><button id=preferences aria-expanded=false aria-controls=preferencesPanel>Settings</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=widePages>Browse pages</button><button id=dock>Move toolbar</button><button id=pageStart>Back to top left</button></div><small role=status hidden id=noticePad></small>
 <div id=preferencesPanel hidden>
-<div class=padGroup id=editGroup><small>Page &amp; ink</small></div>
+<div class=padGroup id=editGroup></div>
 <div id=inkKit>
 <select id=brushSlot aria-label="Favourite slot"><option value=1>Favourite 1</option><option value=2>Favourite 2</option><option value=3>Favourite 3</option></select>
 <button id=saveBrush>Save brush</button><span id=brushFeedback role=status></span>
@@ -302,13 +343,17 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 </div><div id=selection hidden><span id=selectedCount></span><button id=copyInk>Copy</button><button id=cutInk>Cut</button><button id=duplicateInk>Duplicate</button><button id=readSelection>Read selection</button><button id=smoothSelected>Smooth</button><button id=shapeSelected>Fit shape</button><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas><canvas id=sharpInk hidden width=1 height=1 aria-hidden=true></canvas></div>
 <div class=padFoot><small id=statusLine role=status></small><button id=studyJump>Study this page ↓</button></div>
-<button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read handwriting</button> <button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2 id=studyHeading tabindex="-1">Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
+<div id=studyArea><div id=studyNotes><div class=studyHead><h2 id=studyHeading tabindex="-1">Key points</h2>
+<button id=backToInk>Back to writing ↑</button></div><div id=readingActions>
+<button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read with AI</button> <button id=scan>Read locally</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section></div><small>Use one line per fact. Write “Term = definition” to make quiz questions.</small>
 <div id=textTools><button id=allText>Select all text</button><button id=copyText>Copy text</button><button id=textUp>↑ Line</button><button id=textDown>↓ Line</button><button id=textGrip>Drag lines</button><small id=textResult role=status></small></div>
-<textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
+<textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></div>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
 <section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
+</aside></div></article></main>
+<details id=storage><summary>Sync &amp; backup</summary><div class=storageGrid>
 <section hidden id=cloudPanel><h2>Notebook sync</h2><small>Sign in from Profile on each device. Includes all pages, ink and scores up to 1.5 MB.</small><p role=status id=cloudStatus></p><button id=toggleCloud></button> <button hidden id=now>Sync now</button></section>
-<section><h2>Local notebook</h2><p>Saved in this browser. Keep a copy of your notes and scores.</p><button id=backup>Export notebook ↓</button></section></aside></main></div>
+<section><h2>Local notebook</h2><p>Saved in this browser. Keep a copy of your notes and scores.</p><button id=backup>Export notebook ↓</button></section></div></details></div>
 <dialog id=folderDialog aria-label="Organise page">
 <form id=folderForm><h2>Organise page</h2>
 <p>Choose existing folders or type new names. New pages inherit this location.</p>
@@ -1487,30 +1532,61 @@ for(const [id,path] of Object.entries(paths)){
   el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');
 }
 // Keep the same controls and event handlers across writing layouts.
-const editSlots=['allInk','pasteInk','clearInk'].map(id=>{
-  const element=$(id),slot=document.createComment(id);
-  element.before(slot);
-  $('editGroup').append(element);
-  return {element,slot};
-});
-for(const id of ['paper','ink','weight'])$('editGroup').append($(id));
+const groups={
+  Brushes:['penStyle','stabilizer','ink','weight','highlightColor','swatches','brushSlot','saveBrush','brushFeedback'],
+  Eraser:['eraseType','eraseSize','autoReturn'],
+  Edit:['shape','ruler','cleanup','cleanupStatus','allInk','pasteInk','clearInk'],
+  Pages:['paper','pagePosition','previousSheet','nextSheet','extend','insertBefore','cloneSheet','earlier','later','autoSheet','widePages'],
+  Layout:['zoom','pencil','dock','pageStart','scribble','save','pdf']
+};
+for(const id of ['paper','ink','weight','allInk','pasteInk','clearInk'])$('editGroup').append($(id));
+const groupBar=document.createElement('div');
+groupBar.id='groupBar';
+groupBar.setAttribute('role','group');
+groupBar.setAttribute('aria-label','Settings categories');
+$('preferencesPanel').prepend(groupBar);
+function selectCategory(category){
+  for(const tab of groupBar.children)tab.setAttribute('aria-pressed',String(tab.textContent===category));
+  for(const el of groupBar.parentElement.querySelectorAll('[data-category]')){
+    el.classList.toggle('otherCategory',el.dataset.category!==category);
+  }
+  groupBar.parentElement.scrollTop=0;
+}
+for(const [group,ids] of Object.entries(groups)){
+  const tab=document.createElement('button');
+  tab.id='category'+group;
+  tab.textContent=group;
+  tab.onclick=()=>selectCategory(group);
+  groupBar.append(tab);
+  ids.forEach((id,i)=>{
+    const el=$(id).closest('label')||$(id);
+    el.dataset.category=group;
+    el.style.setProperty('--item-order',i);
+  });
+}
+function defaultCategory(){
+  return mode==='erase'?'Eraser':mode==='lasso'||selection.length?'Edit':'Brushes';
+}
 function togglePanel(id,open){
   $(id+'Panel').hidden=!open;
+  if(open&&id==='preferences')selectCategory(defaultCategory());
   $(id==='file'?'fileToggle':'preferences').setAttribute('aria-expanded',String(open));
 }
 $('fileToggle').onclick=()=>{togglePanel('preferences',false);togglePanel('file',$('filePanel').hidden)};
 $('preferences').onclick=()=>{togglePanel('file',false);togglePanel('preferences',$('preferencesPanel').hidden)};
+$('backToInk').onclick=()=>$('subject').scrollIntoView({block:'center'});
 $('studyJump').onclick=()=>{
   $('studyHeading').focus({preventScroll:true});
   $('studyHeading').scrollIntoView({block:'start'});
 };
-const slots=['ink','weight','paper','zoom','inkKit','advanced','pencil','scribble','save','pdf'].map(id=>{
+const slots=['groupBar','editGroup','zoom','inkKit','advanced','pencil','scribble','save','pdf'].map(id=>{
   const element=id==='pencil'?$(id).parentNode:$(id);
   const slot=document.createComment(id);element.before(slot);
   return {element,slot};
 });
 function panel(open){
   extras.hidden=!open;
+  if(open)selectCategory(defaultCategory());
   $('tools').setAttribute('aria-expanded',String(open));
 }
 $('tools').onclick=()=>panel(extras.hidden);
@@ -1563,7 +1639,7 @@ function exitWide(){
   if(root.fullscreenElement===editor)document.exitFullscreen().catch(()=>{});
   for(const {element,slot} of slots)slot.after(element);
   wide.after(editor);
-  for(const {element} of editSlots)$('editGroup').append(element);
+  if(!$('preferencesPanel').hidden)selectCategory(defaultCategory());
   $('zoom').value='100';c.style.removeProperty('--scale');
   $('noticePad').hidden=true;viewport.scrollTo(0,0);
   syncDetail();$('wide').focus({preventScroll:true});
@@ -1575,7 +1651,7 @@ function enterWide(native = true){
   if(wide.open)return;
   finish();
   for(const {element} of slots)extras.insertBefore(element,$('dock'));
-  for(const {element,slot} of editSlots)slot.after(element);
+  extras.prepend(groupBar);
   wide.dataset.native='no';wide.append(editor);
   for(const id of fingers.keys())if(c.isConnected){try{c.setPointerCapture(id)}catch{}}
   wide.showModal();
