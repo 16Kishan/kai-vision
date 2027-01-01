@@ -1,4 +1,4 @@
-import {missCount} from "./integrity.mjs";
+import {topicNeed} from "./integrity.mjs";
 import {reviewDayKey,REVIEW_DAYS_LIMIT,REVIEW_DAY_COUNT_LIMIT} from "./backup.mjs";
 // Deterministic adaptive intervals for a self-rated study session.
 const DAY = 86400000;
@@ -16,7 +16,7 @@ export function scheduleReview(previous = {}, rating, now = Date.now()) {
 }
 export function cardPriority(card, doc, now = Date.now()) {
   const state = doc.due?.[card.question];
-  const missed = missCount(doc.misses,card.term);
+  const missed = topicNeed(doc,card.term);
   const lapses = count(state?.lapses);
   return {card, due:!(state?.next > now), weak:missed + lapses,
     next:count(state?.next), state};

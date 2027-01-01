@@ -1,6 +1,6 @@
 import {examWeek} from "./focus.mjs";
-import { deck, index } from "./engine.mjs";
-import {missCount} from "./integrity.mjs";
+import { deck, index, quizQuestions } from "./engine.mjs";
+import {activeTopics,topicNeed} from "./integrity.mjs";
 import { reviewStats, reviewQueue, cardPriority } from "./review.mjs";
 import {reviewDayKey} from "./backup.mjs";
 
@@ -31,7 +31,7 @@ export function studyPlan(docs, now = Date.now()) {
     for (const card of terms) {
       const review = doc.due?.[card.question];
       const next = review?.next;
-      const misses = missCount(doc.misses,card.term);
+      const misses = topicNeed(doc,card.term);
       const rating = review?.lastRating;
       const difficulty = rating==="Again" ? 2 : rating==="Hard" ? 1 : 0;
       if (difficulty || misses) {
@@ -55,7 +55,7 @@ export function studyPlan(docs, now = Date.now()) {
       docCorrect += h.score;
       docAnswered += h.total;
     }
-    const misses = Object.entries(doc.misses ?? {}).filter(([, count]) => count > 0);
+    const misses = Object.entries(activeTopics(doc)).filter(([, count]) => count > 0);
     for (const [term, count] of misses) {
       const key = term.toLocaleLowerCase();
       const old = weak.get(key);
@@ -160,8 +160,8 @@ export function studentDashboard(docs, pages, sessions, exams, now=new Date()) {
   const groups=new Map(report.subjects.map(s=>[key(s.name),s]));
   const weak=[];
   docs.forEach((doc,id)=>{
-    for(const [term,count] of Object.entries(doc.misses??{})){
-      if(count>0) weak.push({term,count,id,source:doc.name,pad:false});
+    for(const [term,count] of Object.entries(activeTopics(doc))){
+      if(count>0) weak.push({term,count,id,source:doc.name,pad:false,skip:doc.topicProgress?.[term]?.skipped===true});
     }
   });
   pages.forEach((page,id)=>{
@@ -215,7 +215,15 @@ export function dailyRevision(docs,{weak,upcoming},budget=30,now=new Date()){
     candidates.push(page);
   }
   docs.forEach((doc,id)=>{
-    const queue=reviewQueue(deck(index(doc.pages)),doc,"due",10,+now);
+    const cards=deck(index(doc.pages));
+    const needs=activeTopics(doc);
+    const drill=Object.keys(needs).length?quizQuestions(cards,needs,"weak",5).filter(q=>topicNeed(doc,q.term)>0):[];
+    if(drill.length){
+      candidates.push({type:"quiz",id,title:doc.name,queue:drill,minutes:drill.length,rank:1,
+        detail:"Retry · "+drill.slice(0,3).map(q=>q.term).join(", ")});
+    }
+    const retryTerms=new Set(drill.map(q=>q.term));
+    const queue=reviewQueue(cards.filter(c=>!retryTerms.has(c.term)),doc,"due",10,+now);
     if(!queue.length)return;
     const first=cardPriority(queue[0],doc,+now);
     candidates.push({type:"cards",id,title:doc.name,queue,minutes:queue.length,
@@ -226,9 +234,10 @@ export function dailyRevision(docs,{weak,upcoming},budget=30,now=new Date()){
   let left=budget;
   for(const item of candidates.sort((a,b)=>a.rank-b.rank)){
     if(left<=0)break;
-    if(item.type!=="cards"&&left<5)continue;
+    if(!item.queue&&left<5)continue;
     const minutes=Math.min(left,item.minutes,item.type==="exam"?Math.max(10,Math.floor(budget/2)):10);
     if(item.queue)item.queue=item.queue.slice(0,minutes);
+    if(item.type==="quiz")item.detail="Retry · "+item.queue.slice(0,3).map(q=>q.term).join(", ");
     tasks.push({...item,minutes,partial:item.type==="exam"&&minutes<item.minutes});
     left-=minutes;
   }

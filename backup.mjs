@@ -55,6 +55,7 @@ export function validate(data) {
     (d.annotations === undefined || (map(d.annotations, x=>str(x)&&x.length<=12000) && Object.keys(d.annotations).every(p=>/^[1-9]\d*$/.test(p)&&Number(p)<=d.pages.length))) &&
     (d.reviewDaily === undefined || validReviewLog(d.reviewDaily)) &&
     map(d.misses, num) &&
+    (d.topicProgress===undefined||map(d.topicProgress,x=>x&&num(x.cleared)&&typeof x.skipped==="boolean")) &&
     map(d.due, (r) => r && num(r.days) && num(r.next));
   if (
     data?.format !== 1 ||
