@@ -165,6 +165,17 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
  #wideView #extras:not([hidden]){top:calc(max(12px,env(safe-area-inset-top)) + 96px);max-height:calc(100dvh - 134px)}
  #wideView.bottom #extras:not([hidden]){top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 96px)}
 }
+#favourites{display:flex;flex:none;align-items:center}
+#favourites button,#wideView nav #favourites button{display:grid;place-items:center;width:36px;height:38px;padding:0;border:none;background:transparent}
+#favourites i{display:block;width:22px;transform:rotate(-34deg);box-shadow:0 0 0 1px #8888}
+#favourites button:hover{outline:1px solid var(--hair)}
+@media(max-width:700px){
+ #wideView nav #favourites{order:1;width:32%;justify-content:center}
+ #wideView nav #favourites button{width:33%;height:36px}
+ #wideView nav #favourites i{width:18px}
+ #wideView nav #sizeRail{flex-basis:65%;gap:4px;padding:0;min-width:0}
+ #wideView nav #sizeRail input[type=range]{min-width:0;flex:1}
+}
 </style>
 <dialog id=pdfBook aria-label="Export pages">
 <h2>Export pages</h2>
@@ -197,7 +208,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <select id=more aria-label="Page actions"><option value="">Page options</option><option value=copy>Duplicate page</option><option value=png>Save ink as PNG</option><option value=clear>Clear ink</option><option value=remove>Delete page</option><option value=restore>Import notebook</option></select>
 <input type=file id=importFile accept=".json" hidden><small id=statusLine role=status></small></div>
 <main><article><small>Lecture title</small><input maxlength=250 id=subject aria-label=Title placeholder=Untitled>
-<nav aria-label="Writing tools"><button id=pen class=on>Pen</button><button id=marker>Highlight</button><button id=erase>Eraser</button><div id=sizeRail><span id=sizeDot aria-hidden=true><i></i></span><input id=sizeRange type=range min=1 max=12 step=1 aria-label="Pen thickness"><output id=sizeValue for=sizeRange></output><input type=color id=toolColour aria-label="Current tool colour"></div><button id=pan>Pan</button><button id=lassoTool>Lasso</button><button id=allInk>Select all ink</button><button id=pasteInk disabled>Paste ink</button>
+<nav aria-label="Writing tools"><button id=pen class=on>Pen</button><button id=marker>Highlight</button><button id=erase>Eraser</button><div id=favourites role=group aria-label="Favourite brushes"></div><div id=sizeRail><span id=sizeDot aria-hidden=true><i></i></span><input id=sizeRange type=range min=1 max=12 step=1 aria-label="Pen thickness"><output id=sizeValue for=sizeRange></output><input type=color id=toolColour aria-label="Current tool colour"></div><button id=pan>Pan</button><button id=lassoTool>Lasso</button><button id=allInk>Select all ink</button><button id=pasteInk disabled>Paste ink</button>
 <input type=color id=ink value="#202126" aria-label="Ink color">
 <select id=weight aria-label="Stroke width"><option value=2>Fine</option><option value=5 selected>Medium</option><option value=9>Bold</option><option value=1>1 px</option><option value=3>3 px</option><option value=4>4 px</option><option value=6>6 px</option><option value=7>7 px</option><option value=8>8 px</option><option value=10>10 px</option><option value=11>11 px</option><option value=12>12 px</option></select>
 <button id=undo>↶ Undo</button><button id=redo>↷ Redo</button>
@@ -206,6 +217,8 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <label><input type=checkbox id=pencil> Pen only</label><button id=clearInk>Clear all ink</button><button id=appendPage>New page</button><button id=quickInk>Read handwriting</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=dock>Move toolbar</button><button id=pageStart>Back to top left</button></div><small role=status hidden id=noticePad></small>
 <div id=inkKit>
+<select id=brushSlot aria-label="Favourite slot"><option value=1>Favourite 1</option><option value=2>Favourite 2</option><option value=3>Favourite 3</option></select>
+<button id=saveBrush>Save brush</button><span id=brushFeedback role=status></span>
 <select id=penStyle aria-label="Pen style"><option value=pressure>Pressure pen</option><option value=mono>Monoline</option></select>
 <label><input type=checkbox id=ruler>Ruler · 15° snap</label>
 <label><input type=checkbox id=autoReturn>Return after erasing</label>
@@ -669,6 +682,58 @@ for(const [name,colour] of Object.entries({Mint:'#bdebd9',Lemon:'#fff29c',Sky:'#
   $('swatches').append(b);
 }
 markColour();
+const favouriteKey='kaiVisionBrushes1';
+const brushes=[
+  {tool:'pen',colour:'#202126',size:3,style:'mono'},
+  {tool:'pen',colour:'#2457ad',size:7,style:'pressure'},
+  {tool:'marker',colour:'#bdebd9',size:5,style:'mono'}
+];
+try{
+  const saved=JSON.parse(localStorage.getItem(favouriteKey));
+  if(Array.isArray(saved)) brushes.forEach((_,i)=>{
+    const b=saved[i];
+    if(b && ['pen','marker'].includes(b.tool) && ['pressure','mono'].includes(b.style)
+      && Number.isInteger(b.size) && b.size>=1 && b.size<=12
+      && typeof b.colour==='string' && /^#[a-f0-9]{6}$/i.test(b.colour)) brushes[i]=b;
+  });
+}catch{}
+function renderBrushes(){
+  $('favourites').replaceChildren();
+  brushes.forEach((b,i)=>{
+    const marker=b.tool==='marker',button=document.createElement('button');
+    button.title='Favourite '+(i+1)+' · '+(marker?'Highlighter':b.style==='mono'?'Monoline':'Pen')+' · '+b.size*(marker?6:1)+' px · '+b.colour;
+    button.setAttribute('aria-label',button.title);
+    const sample=document.createElement('i');
+    sample.style.background=b.colour;
+    sample.style.height=(marker?10+b.size/2:b.size+1)+'px';
+    sample.style.borderRadius=marker?'2px':'50px';
+    button.append(sample);
+    button.onclick=()=>{
+      if(active!==null)return;
+      if(marker){markerWidth=b.size;$('highlightColor').value=b.colour;markColour()}
+      else{$('weight').value=b.size;$('ink').value=b.colour;$('penStyle').value=b.style}
+      $('ruler').checked=false;
+      useTool(b.tool);
+      $('brushFeedback').textContent='';
+    };
+    $('favourites').append(button);
+  });
+}
+$('saveBrush').onclick=()=>{
+  const feedback=$('brushFeedback');
+  if(!['pen','marker'].includes(mode)){
+    feedback.textContent='Choose Pen or Highlight first.';
+    return;
+  }
+  const slot=Number($('brushSlot').value);
+  brushes[slot-1]={tool:mode,colour:$(mode==='marker'?'highlightColor':'ink').value,size:widthFor(mode),style:$('penStyle').value};
+  renderBrushes();
+  try{
+    localStorage.setItem(favouriteKey,JSON.stringify(brushes));
+    feedback.textContent='Saved to favourite '+slot+'.';
+  }catch{feedback.textContent='Available until you leave Notepad. Storage unavailable.'}
+};
+renderBrushes();
 $('appendPage').onclick=()=>{finish();panel(false);$('add').click()};
 $('insertBefore').onclick=()=>{
   finish();const next=blank();next.paper=page.paper||'dots';
@@ -1608,7 +1673,7 @@ function splitNotes(on){
   const pane=$('splitNotes');
   if(on===!pane.hidden)return true;
   if(on){
-    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['quickInk','splitBar'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['sizeRail','splitBar'],['pan','splitBar'],['lassoTool','splitBar'],['allInk','splitBar'],['pasteInk','splitBar'],['clearInk','splitBar'],['appendPage','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['inkKit','splitNotes'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['textTools','splitNotes'],['notes','splitNotes']]){
+    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['quickInk','splitBar'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['favourites','splitBar'],['sizeRail','splitBar'],['pan','splitBar'],['lassoTool','splitBar'],['allInk','splitBar'],['pasteInk','splitBar'],['clearInk','splitBar'],['appendPage','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['inkKit','splitNotes'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['textTools','splitNotes'],['notes','splitNotes']]){
       const element=id==='pencil'?$(id).parentElement:$(id);
       const slot=document.createComment(id);
       element.before(slot);moved.push({slot,element});

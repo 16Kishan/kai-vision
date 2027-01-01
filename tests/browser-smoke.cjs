@@ -831,6 +831,10 @@ function syntheticPdf() {
     await setStart("Notepad");
     await prefs.reload();
     await prefs.waitForFunction(()=>document.querySelector("#view-title")?.textContent==="Notepad");
+    await prefs.locator("#favourites button").nth(1).click();
+    assert.equal(await prefs.locator("#weight").inputValue(),"7");
+    await prefs.locator("#brushSlot").selectOption("3");
+    await prefs.locator("#saveBrush").click();
     const lastTitle = await prefs.locator("#subject").inputValue();
     await setStart("Resume writing");
     await prefs.reload();
@@ -845,6 +849,9 @@ function syntheticPdf() {
     await prefs.waitForFunction(()=>JSON.parse(localStorage.kaiVisionWritingLayout).y>0);
     await prefs.reload();
     await prefs.locator("#wideView.bottom[open]").waitFor();
+    await prefs.locator("#favourites button").nth(2).click();
+    assert.equal(await prefs.locator("#toolColour").inputValue(),"#2457ad");
+    assert.equal(await prefs.locator("#sizeRange").inputValue(),"7");
     assert.equal(await prefs.locator("#zoom").inputValue(),"150");
     assert.equal(await prefs.locator("#subject").inputValue(),lastTitle);
     const [left,top] = await writingArea.evaluate(el=>[el.scrollLeft,el.scrollTop]);
