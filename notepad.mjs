@@ -204,7 +204,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <select id=paper aria-label="Paper style"><option value=dots>Dotted</option><option value=ruled>Ruled</option><option value=grid>Grid</option><option value=plain>Plain</option></select>
 <select id=zoom aria-label="Zoom"><option value=100>Fit width</option><option value=125>125%</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
 <label><input type=checkbox id=pencil> Pen only</label><button id=clearInk>Clear all ink</button><button id=appendPage>New page</button><button id=quickInk>Read handwriting</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
-<div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
+<div id=extras hidden><button id=dock>Move toolbar</button><button id=pageStart>Back to top left</button></div><small role=status hidden id=noticePad></small>
 <div id=inkKit>
 <select id=penStyle aria-label="Pen style"><option value=pressure>Pressure pen</option><option value=mono>Monoline</option></select>
 <label><input type=checkbox id=ruler>Ruler · 15° snap</label>
@@ -1317,9 +1317,40 @@ const layoutKey = "kaiVisionWritingLayout";
 let layoutTimer;
 function rememberLayout(){
   clearTimeout(layoutTimer);
-  const layout = {zoom:$('zoom').value,bottom:wide.classList.contains('bottom')};
+  if(!wide.open || !host.isConnected || !c.offsetWidth || !c.offsetHeight)return;
+  const layout = {
+    zoom:$('zoom').value, bottom:wide.classList.contains('bottom'),
+    scale:Number(c.style.getPropertyValue('--scale')||1),
+    index:db.i, count:db.list.length,
+    x:viewport.scrollLeft/c.offsetWidth, y:viewport.scrollTop/c.offsetHeight
+  };
   try { localStorage.setItem(layoutKey,JSON.stringify(layout)); } catch {}
 }
+function scheduleLayout(){
+  if(!wide.open)return;
+  clearTimeout(layoutTimer);
+  layoutTimer=setTimeout(rememberLayout,150);
+}
+viewport.addEventListener('scroll',scheduleLayout,{passive:true});
+function flushLayout(){
+  if(document.hidden)rememberLayout();
+}
+const cleanupLayout=new MutationObserver(()=>{
+  if(host.isConnected)return;
+  clearTimeout(layoutTimer);
+  document.removeEventListener('visibilitychange',flushLayout);
+  window.removeEventListener('pagehide',rememberLayout);
+  cleanupLayout.disconnect();
+});
+cleanupLayout.observe(main,{childList:true});
+document.addEventListener('visibilitychange',flushLayout);
+window.addEventListener('pagehide',rememberLayout);
+$('pageStart').onclick=()=>{
+  viewport.scrollTo(0,0);
+  panel(false);
+  rememberLayout();
+  syncDetail();
+};
 $('dock').onclick=()=>{wide.classList.toggle('bottom');rememberLayout();panel(false)};
 $('leave').onclick=exitWide;
 function exitWide(){
@@ -1352,10 +1383,7 @@ function enterWide(native = true){
 }
 $('wide').onclick=()=>enterWide();
 function zoomTo(scale,x=viewport.clientWidth/2,y=viewport.clientHeight/2){
-  if(wide.open){
-    clearTimeout(layoutTimer);
-    layoutTimer=setTimeout(rememberLayout,150);
-  }
+  scheduleLayout();
   if($("pdfStudio")?.open&&arguments.length>1){
     const box=viewport.getBoundingClientRect();x-=box.left;y-=box.top;
   }
@@ -1611,6 +1639,12 @@ if(requestedPage==="resume"){
   if([...z.options].some(option=>option.value===layout?.zoom)) z.value=layout.zoom;
   // Startup has no user gesture. Use the wide dialog without requesting native fullscreen.
   enterWide(false);
-  zoomTo(Number(z.value)/100,0,0);
+  const samePage=layout?.index===db.i && layout.count===db.list.length;
+  const validScale=Number.isFinite(layout?.scale) && layout.scale>=1 && layout.scale<=3;
+  zoomTo(samePage && validScale ? layout.scale : Number(z.value)/100,0,0);
+  if(samePage && [layout.x,layout.y].every(v=>Number.isFinite(v)&&v>=0&&v<1)){
+    viewport.scrollTo(layout.x*c.offsetWidth,layout.y*c.offsetHeight);
+    syncDetail();
+  }
 }
 }
