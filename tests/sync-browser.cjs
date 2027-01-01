@@ -23,7 +23,7 @@ const server=createServer(async(req,res)=>{
     assert.ok(input.image.startsWith("data:image/png;base64,"));
     receivedImage=input.image;reads++;
     if(reads===2)await new Promise(resolve=>setTimeout(resolve,1200));
-    return json({text:"Synthetic lecture"});
+    return json({text:"Synthetic [unclear]"});
   }
   if(url.pathname==="/api/notepad"){
     if(!owner||req.headers["x-kai-sync-owner"]!==owner)return json(null,403);
@@ -101,9 +101,12 @@ async function waitFor(predicate, label, seconds=30) {
     await a.locator("#quickInk").click();
     await a.locator("#sendInk").click();
     await a.locator("#preview").waitFor();
-    assert.equal(await a.locator("#draft").inputValue(),"Synthetic lecture");
+    assert.equal(await a.locator("#draft").inputValue(),"Synthetic [unclear]");
     assert.equal(await a.locator("#notes").inputValue(),"");
+    await a.locator("#nextUnclear").click();
+    assert.equal(await a.locator("#draft").evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),"[unclear]");
     await a.locator("#draft").fill("Edited lecture");
+    assert.ok(await a.locator("#nextUnclear").isHidden());
     await a.locator("#useScan").click();
     await a.locator("#quickInk").click();
     assert.equal(await a.locator("#draft").inputValue(),"Edited lecture");

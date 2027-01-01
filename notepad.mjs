@@ -345,7 +345,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <div class=padFoot><small id=statusLine role=status></small><button id=studyJump>Study this page ↓</button></div>
 <div id=studyArea><div id=studyNotes><div class=studyHead><h2 id=studyHeading tabindex="-1">Key points</h2>
 <button id=backToInk>Back to writing ↑</button></div><div id=readingActions>
-<button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read with AI</button> <button id=scan>Read locally</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section></div><small>Use one line per fact. Write “Term = definition” to make quiz questions.</small>
+<button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read with AI</button> <button id=scan>Read locally</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button hidden id=nextUnclear>Next unclear word</button><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section></div><small>Use one line per fact. Write “Term = definition” to make quiz questions.</small>
 <div id=textTools><button id=allText>Select all text</button><button id=copyText>Copy text</button><button id=textUp>↑ Line</button><button id=textDown>↓ Line</button><button id=textGrip>Drag lines</button><small id=textResult role=status></small></div>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></div>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
@@ -937,8 +937,8 @@ $('textGrip').onpointerup=e=>{
 $('textGrip').onpointercancel=$('textGrip').onlostpointercapture=()=>{textDrag=null};
 function update(){
 $('publish').disabled=!page.text.trim();
-let lines=page.text.split('\n').map(x=>x.trim()).filter(Boolean)
-const rows=buildIndex([page.text]);
+let lines=page.text.split('\n').map(x=>x.trim()).filter(x=>x&&!/\[unclear\]|�/i.test(x))
+const rows=buildIndex([lines.join('\n')]);
 const summary=summarize(rows,4).map(r=>r.text);
 cards=lines.map(x=>x.match(/^(.+?)\s*=\s*(.+)$/)).filter(Boolean)
 if(!cards.length)cards=deck(rows).slice(0,15).map(r=>[null,r.term,r.question]);
@@ -1208,7 +1208,7 @@ $("resumeReading").onclick=showReading;
 function reuseReading(source){
   if(!lastRead||lastRead.original!==page||lastRead.source!==source||lastRead.key!==inkKey())return false;
   draftSource=lastRead;
-  $('draft').value=lastRead.text;
+  $('draft').value=lastRead.text;flagUnclear();
   $('inkPhoto').src=lastRead.image;
   $('preview').hidden=false;
   $('readerHint').textContent='Your last reviewed text for this ink.';
@@ -1313,6 +1313,18 @@ $('scribble').onclick=()=>{
   $('notes').scrollIntoView({block:'center'});
   $('scanStatus').textContent='Write directly in Key points with Apple Pencil and Scribble enabled on iPad. Your canvas stays separate.';
 };
+function flagUnclear(){
+  const count=$('draft').value.match(/\[unclear\]/gi)?.length||0;
+  $('nextUnclear').hidden=!count;
+  $('nextUnclear').textContent='Next unclear word ('+count+')';
+}
+$('draft').addEventListener('input',flagUnclear);
+$('nextUnclear').onclick=()=>{
+  const field=$('draft'),text=field.value.toLowerCase();
+  let i=text.indexOf('[unclear]',field.selectionEnd);
+  if(i<0)i=text.indexOf('[unclear]');
+  if(i>=0){field.focus();field.setSelectionRange(i,i+9)}
+};
 $('useScan').onclick=()=>{
   const text=$('draft').value.trim();
   if(!text){$('scanStatus').textContent='Enter a reading first.';return}
@@ -1327,7 +1339,7 @@ $('useScan').onclick=()=>{
 let guess='';
 $('showGuess').onclick=()=>{
   if($('draft').value.trim()&&!confirm('Replace this draft with the uncertain reading?'))return;
-  $('draft').value=guess;$('showGuess').hidden=true;
+  $('draft').value=guess;flagUnclear();$('showGuess').hidden=true;
 };
 $('dismissScan').onclick=()=>{
   draftSource=lastRead=null;
@@ -1363,7 +1375,7 @@ async function readCloudInk(original,image,status,source='cloud'){
     const result=await cloudRequest('handwriting','POST',{image},undefined,undefined,controller.signal);
     if(!currentReading(task))return;
     $('inkPhoto').src=image;
-    $('draft').value=result.text;
+    $('draft').value=result.text;flagUnclear();
     $('preview').hidden=false;
     $('showGuess').hidden=true;
     $('readerHint').textContent='Check names, numbers and spelling against the image.';
@@ -1372,8 +1384,8 @@ async function readCloudInk(original,image,status,source='cloud'){
     if(task===job&&page===original)status.textContent=({
       401:'Sign in from Profile for handwriting recognition.',
       413:'Image too large. Try a shorter page.',
-      429:'Daily handwriting limit reached. Use local Read ink.'
-    })[err.status]||'Handwriting service unavailable. Try local Read ink or Write as text.';
+      429:'Daily handwriting limit reached. Use Read locally.'
+    })[err.status]||'Handwriting service unavailable. Try Read locally or Write as text.';
   }finally{
     clearTimeout(timer);endReading(task);
   }
@@ -1403,7 +1415,7 @@ async function readLocalInk(input=null,source='local'){
     guess=text;
     $('inkPhoto').src=prepared.render(prepared.angle).toDataURL('image/png');
     $('readerHint').textContent=ipad?'If Live Text is available, hold a word in the image above, copy it and paste into the draft.':'Compare the text with the original ink above.';
-    $('draft').value=text||'';
+    $('draft').value=text||'';flagUnclear();
     $('showGuess').hidden=true;
     $('preview').hidden=false;
     $('scanStatus').textContent=uncertain?'Some words were unclear. Review the image or use Write as text.':'Review the draft before adding it.';
