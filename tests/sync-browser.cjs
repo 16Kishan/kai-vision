@@ -89,10 +89,12 @@ async function waitFor(predicate, label, seconds=30) {
     const openPad=page=>page.getByRole("button",{name:"Notepad",exact:true}).click();
     await openPad(a);
     await a.locator("#subject").fill("Lecture A");
+    await a.locator("#fileToggle").click();
     await a.locator("#folderButton").click();
     await a.locator("#editSemester").fill("Semester 4");
     await a.locator("#editSubject").fill("Algorithms");
     await a.locator("#filePage").click();
+    await a.locator("#preferences").click();
     await a.locator("#weight").selectOption("9");
     await a.locator("#pad").click();
     await a.locator("#wide").click();
