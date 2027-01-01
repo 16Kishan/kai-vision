@@ -21,6 +21,13 @@ export function isImage(file) {
   return /\.(?:png|jpe?g|webp)$/i.test(file.name);
 }
 
+// Avoid trading a full scan for a confident reading of a single fragment.
+export function selectScan(first,retry){
+  const count=s=>s.text.match(/[\p{L}\d]/gu)?.length||0;
+  const a=count(first),b=count(retry);
+  return b && (!a || (b>=a*.8 && retry.confidence>=first.confidence+5))?retry:first;
+}
+
 const assets = new URL("./ocr-assets/", import.meta.url);
 const asset = name => new URL(name, assets).href;
 export async function createLocalOCR(progress, signal) {
@@ -51,8 +58,16 @@ export async function createLocalOCR(progress, signal) {
     return {
       async recognize(canvas) {
         signal?.throwIfAborted();
-        const result = await Promise.race([worker.recognize(canvas), failure]);
-        return cleanText(result.data.text);
+        async function scan(mode){
+          signal?.throwIfAborted();
+          const {data}=await Promise.race([worker.recognize(canvas,{tessedit_pageseg_mode:mode}),failure]);
+          const text=data.text.split(/\n+/).map(cleanText).filter(Boolean).join("\n");
+          return {text,confidence:Number.isFinite(data.confidence)?data.confidence:0};
+        }
+        const first=await scan("3");
+        if(first.text && first.confidence>=70)return first;
+        progress?.("Retrying as a text block",0);
+        return selectScan(first,await scan("6"));
       },
       async readWriting(prepared) {
         async function read(input,mode){

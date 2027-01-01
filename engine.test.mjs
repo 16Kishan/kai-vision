@@ -113,3 +113,14 @@ test("lecture review mixes definitions and prose, prioritizes retries and ignore
   assert.deepEqual(lectureReview("  "),{summary:[],concepts:[]});
   assert.equal(lectureReview("Only").concepts.length,0);
 });
+test("mask complete terms in all cases without damaging adjacent words",()=>{
+ const [card]=deck(index(["OS = An OS runs alongside BIOS and os tools."]));
+ assert.equal(card.term,"OS");
+ assert.equal(card.question,"_____ = An _____ runs alongside BIOS and _____ tools.");
+ assert.equal(deck(index(["C++ = C++ supports templates."]))[0].question,"_____ = _____ supports templates.");
+});
+test("unclear readings and ambiguous prompts don't become graded questions",()=>{
+ const cards=deck(index(["Cache is [unclear] memory. CPU is a component. GPU is a component. Paging is a technique for virtual memory. Deadlock is a circular wait."]));
+ assert.equal(cards.length,4);
+ assert.deepEqual(quizQuestions(cards).map(q=>q.term).sort(),["Deadlock","Paging"]);
+});

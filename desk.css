@@ -930,3 +930,7 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
  .practice-row button,.home-write{width:100%;max-width:100%;justify-content:center}
  .practice-row{gap:10px}
 }
+.scan-review{width:min(94vw,700px);max-height:90dvh}
+.scan-review canvas{width:100%;max-height:35dvh;object-fit:contain;background:white}
+.scan-review textarea{width:100%;font:16px/1.5 system-ui;resize:vertical}
+.scan-review .dialog-actions{flex-wrap:wrap}

@@ -480,6 +480,34 @@ function practice() {
   },"option",area);
 }
 $("#upload").onclick = () => { if (leaveExam()) { if (tab === "Exam") renderExam(); $("#file").click(); } };
+function reviewScan(canvas,text,label,controller){
+  const dialog=document.createElement("dialog");
+  dialog.className="edit-library-dialog scan-review";
+  dialog.setAttribute("aria-labelledby","review-title");
+  dialog.innerHTML=`<form method="dialog">
+    <h2 id="review-title">Check this scan</h2>
+    <div class="muted"></div>
+    <label>Recognised text<textarea rows="6" spellcheck="true"></textarea></label>
+    <div class="dialog-actions"><button value="cancel">Cancel import</button>
+    <button value="use" class="primary">Use reviewed text</button></div></form>`;
+  dialog.querySelector(".muted").textContent=label+" · Low confidence. Compare with the original before studying.";
+  const draft=dialog.querySelector("textarea");
+  draft.value=text;
+  canvas.setAttribute("aria-label","Original scan");
+  draft.parentElement.before(canvas);
+  document.body.append(dialog);
+  return new Promise(resolve=>{
+    const cancel=()=>dialog.close("cancel");
+    controller.signal.addEventListener("abort",cancel,{once:true});
+    dialog.onclose=()=>{
+      controller.signal.removeEventListener("abort",cancel);
+      dialog.remove();
+      if(dialog.returnValue!=="use")controller.abort();
+      resolve(draft.value.trim());
+    };
+    dialog.showModal();
+  });
+}
 let importController = null;
 $("#cancel-import").onclick = () => importController?.abort();
 $("#file").onchange = async (e) => {
@@ -503,8 +531,11 @@ $("#file").onchange = async (e) => {
       }, signal);
       const result = await ocr.recognize(canvas);
       signal.throwIfAborted();
-      if (!result) empty++;
-      return result;
+      const text=result.text && result.confidence<65
+        ? await reviewScan(canvas,result.text,label,importController) : result.text;
+      signal.throwIfAborted();
+      if (!text) empty++;
+      return text;
     } finally { canvas.width = canvas.height = 1; }
   }
   try {

@@ -20,3 +20,12 @@ test("OCR normalizes extracted whitespace and recognizes image formats", () => {
   assert.equal(isImage({name:"lecture.JPG"}), true);
   assert.equal(isImage({name:"lecture.pdf"}), false);
 });
+import {selectScan} from "./ocr.mjs";
+test("OCR retries need meaningful gains and enough text",()=>{
+ const first={text:"Data structure notes",confidence:45};
+ const better={text:"Data structure notes.",confidence:84};
+ assert.equal(selectScan(first,better),better);
+ assert.equal(selectScan(first,{text:"Data",confidence:98}),first);
+ assert.equal(selectScan(first,{...better,confidence:46}),first);
+ assert.equal(selectScan({text:"",confidence:0},better),better);
+});

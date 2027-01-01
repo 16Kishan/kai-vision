@@ -24,9 +24,10 @@ export function index(pages,minLength=15) {
     r.weight =
       r.tokens.reduce((a, w) => a + Math.log(1 + freq.get(w)), 0) /
       Math.sqrt(1 + r.tokens.length);
+    const pair=r.text.match(/^([^=]{1,60}?)\s*=\s*([^=].*)$/u);
     const match = r.text.match(/^(.{2,35}?) (?:is|are|means|refers to) /i);
     r.term =
-      match?.[1] ||
+      (pair && /\p{L}/u.test(pair[1]) && pair[1].trim()) || match?.[1] ||
       r.text.match(/\b[A-Za-z]{4,}\b/g)?.find((w) => words(w).length);
   }
   return rows;
@@ -53,15 +54,19 @@ export function searchLibrary(documents, q) {
   }
   return search(corpus, q);
 }
+function maskTerm(text,term){
+  const literal=term.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  return text.replace(new RegExp("(?<![\\p{L}\\p{M}\\d])"+literal+"(?![\\p{L}\\p{M}\\d])","giu"),"_____");
+}
 export function deck(rows) {
   const seen = new Set();
   return rows
     .filter((r) => {
-      if (!r.term || seen.has(r.term.toLowerCase())) return false;
+      if (!r.term || /\[unclear\]|�/i.test(r.text) || seen.has(r.term.toLowerCase())) return false;
       seen.add(r.term.toLowerCase());
       return true;
     })
-    .map((r) => ({ ...r, question: r.text.replaceAll(r.term, "_____") }));
+    .map((r) => ({ ...r, question: maskTerm(r.text,r.term) })).filter(c=>c.question!==c.text);
 }
 
 // Select source sentences, never invent facts. Balance importance and coverage.
@@ -92,7 +97,19 @@ export function summarize(rows, limit = 5) {
 // Build two question formats, preserving the underlying flashcard key and term.
 export function quizQuestions(cards, misses = {}, mode = 'mixed', limit = 10, random = Math.random) {
   const seen = new Set();
-  const unique = cards.filter(c=>{const key=c.term.toLowerCase();if(seen.has(key))return false;seen.add(key);return true});
+  // Identical masked clues for distinct answers cannot be graded fairly.
+  const clues=new Map();
+  const candidates=[];
+  for(const c of cards){
+    const key=c.term.toLowerCase();
+    if(seen.has(key)||/\[unclear\]|�/i.test(c.text))continue;
+    const clue=c.question.toLowerCase().replace(/[\s.,!?;:]+/g," ").trim();
+    if(!/[\p{L}\d]/u.test(clue))continue;
+    seen.add(key);
+    clues.set(clue,(clues.get(clue)||0)+1);
+    candidates.push({card:c,clue});
+  }
+  const unique=candidates.filter(c=>clues.get(c.clue)===1).map(c=>c.card);
   if (unique.length < 2) return [];
   const shuffle = items => {
     const out=[...items];
