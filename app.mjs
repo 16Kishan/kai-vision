@@ -1029,7 +1029,7 @@ function renderPlanner() {
       <article><h3>Focus areas</h3>
         <p class="muted">Due cards first, then missed answers and recent recall difficulty. Reviewing early updates the schedule.</p>
         <div class="focus-list">${plan.targets.map(({id,card,misses,rating,due},i)=>`<div>
-          <span><strong>${esc(card.term)}</strong><br>${esc(docs[id].name)} · p. ${card.page}<br>
+          <span><strong>${esc(quizCard(card).label)}</strong><br>${esc(docs[id].name)} · p. ${card.page}<br>
           ${[misses?(docs[id].topicProgress?.[card.term]?.skipped?"Skipped":"Needs practice"):"",rating?"Last rating · "+esc(rating):"",due?"Due now":"Scheduled"].filter(Boolean).join(" · ")}</span>
           <button class="ref" data-target-card="${i}">${due?"Review":"Review early"} →</button></div>`).join("") || "Missed terms and cards rated Again or Hard will appear here."}</div>
       </article>
@@ -1328,21 +1328,46 @@ if (location.hash === '#exam') show('Exam');
 
 function renderFlashcards() {
   const stats=reviewStats(cards,d);
-  const recommended=stats.due?"Start with due cards":stats.weak?"Revisit terms from missed quizzes or recall lapses":"You're caught up with scheduled reviews";
-  main.innerHTML=`<div class="planner-head"><div><h2>Smart flashcards</h2><p class="muted">${esc(d.name)} · Recall, rate and revisit.</p></div></div>
-    <section class="planner-stats flash-stats" aria-label="Flashcard metrics">
-      ${[[stats.due,"Due now"],[stats.scheduled,"Scheduled"],[stats.reviewed+"/"+stats.total,"Cards reviewed"],[stats.weak,"Weak terms"]].map(([value,label])=>`<article><small>${label}</small><strong>${value}</strong></article>`).join("")}
-    </section><div class="flash-layout"><article class="flash-start"><small>RECOMMENDED NEXT</small><h2>${recommended}</h2><p class="muted">Review cards with source passages, then choose how well you remembered. Your next review adapts to your rating.</p>
-    <label for="flash-count">Session length</label><select id="flash-count"><option value="5">5 cards</option><option value="10" selected>10 cards</option><option value="20">20 cards</option></select><div id="flash-modes"></div></article>
-    <article><small>RECALL RATINGS</small><h2>Review progress</h2><p class="muted">${stats.ratings} ${stats.ratings===1?"rating":"ratings"} saved · ${stats.again} recall ${stats.again===1?"lapse":"lapses"} since this upgrade.</p>
-    <div class="flash-breakdown">${ratings.map(r=>`<div><span>${r}</span><strong>${stats.lastRatings[r]}</strong><progress aria-label="${r} latest ratings" max="${Math.max(1,stats.total)}" value="${stats.lastRatings[r]}"></progress></div>`).join("")}</div><p class="muted">Latest rating per card, not test accuracy.</p></article></div>`;
-  for (const [mode,label,available,cls] of [["due","Review due cards →",stats.due,"primary"],["weak","Review weak terms",stats.weak,""],["all","Browse all cards",stats.total,""]]) {
-    const btn=button(label,()=>{
-      const q=reviewQueue(cards,d,mode,Number($("#flash-count").value));
-      if(q.length)renderFlashSession({queue:q,position:0,counts:{Again:0,Hard:0,Good:0,Easy:0}});
-    },cls,$("#flash-modes"));
-    btn.disabled=!available;
+  const noun=n=>n===1?"card":"cards";
+  if(!stats.total){
+    main.innerHTML='<article><h2>No flashcards yet</h2><p>Use notes with clear terms and definitions.</p></article>';
+    button("Choose notes",()=>show("Library"),"primary",$("main article"));
+    return;
   }
+  const title=stats.due?`${stats.due} ${noun(stats.due)} ready`:"You're caught up";
+  const hint=stats.due?`${stats.returningDue} due for review · ${stats.newDue} new`:
+    "Next review · "+new Date(stats.nextReview).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  main.innerHTML=`<div class="flash-home">
+    <div class="practice-head"><h2>${esc(d.name)}</h2><button class="ref" id="browse-deck">Browse all cards</button></div>
+    <article class="flash-start"><h2>${title}</h2><p class="muted">${esc(hint)}</p>
+      <div id="flash-modes"></div><p class="muted" id="flash-hint"></p>
+    </article>
+    <div class="flash-progress"><div><strong>${stats.reviewed} of ${stats.total} reviewed</strong>
+    <span>${stats.scheduled} scheduled</span></div>
+    <progress aria-label="Cards reviewed" max="${stats.total}" value="${stats.reviewed}"></progress>
+    <p class="muted">${stats.ratings} ${stats.ratings===1?"rating":"ratings"} saved · ${stats.again} recall ${stats.again===1?"lapse":"lapses"} since this upgrade.</p>
+    <details><summary>Latest ratings</summary><div class="flash-breakdown">${ratings.map(r=>`<div><span>${r}</span><strong>${stats.lastRatings[r]}</strong><progress aria-label="${r} latest ratings" max="${stats.total}" value="${stats.lastRatings[r]}"></progress></div>`).join("")}</div></details></div></div>`;
+  $("#browse-deck").onclick=()=>renderFlashSession({queue:cards,position:0,browse:true});
+  const modes=$("#flash-modes");
+  const max=Math.max(stats.due,stats.weak);
+  if(!max)return;
+  const count=document.createElement("select");
+  count.id="flash-count";
+  count.setAttribute("aria-label","Session length");
+  for(const n of new Set([5,10,20].map(n=>Math.min(n,max))))count.add(new Option(n+" "+noun(n),n));
+  count.value=Math.min(10,max);
+  modes.append(count);
+  function start(mode){
+    const queue=reviewQueue(cards,d,mode,Number(count.value));
+    if(queue.length)renderFlashSession({queue,position:0,counts:{Again:0,Hard:0,Good:0,Easy:0}});
+  }
+  if(stats.due)button("Review due cards →",()=>start("due"),"primary",modes);
+  if(stats.weak)button("Review weak terms",()=>start("weak"),stats.due?"":"primary",modes);
+  count.onchange=()=>{
+    const n=Math.min(stats.weak,Number(count.value));
+    $("#flash-hint").textContent=stats.weak?`Weak review includes ${n} ${noun(n)}. Rating early updates the schedule.`:"Browse without changing your review dates.";
+  };
+  count.onchange();
 }
 function intervalLabel(state) {
   return state.days===0?"10 min":state.days===1?"1 day":state.days+" days";
@@ -1350,18 +1375,34 @@ function intervalLabel(state) {
 function renderFlashSession(session) {
   const card=session.queue[session.position];
   if (!card) {
-    main.innerHTML=`<article class="flash-complete"><small>REVIEW COMPLETE</small><h2>${session.queue.length} cards reviewed</h2><p class="muted">Your next review times have been saved.</p><div class="flash-summary">${ratings.map(r=>`<div><strong>${session.counts[r]}</strong><span>${r}</span></div>`).join("")}</div><div id="flash-done"></div></article>`;
+    main.innerHTML=`<article class="flash-complete"><small>REVIEW COMPLETE</small><h2>${session.queue.length} ${session.queue.length===1?"card":"cards"} reviewed</h2><p class="muted">${session.unsaved?"Review changes are temporary. Check storage before leaving.":"Your next review times have been saved."}</p><div class="flash-summary">${ratings.map(r=>`<div><strong>${session.counts[r]}</strong><span>${r}</span></div>`).join("")}</div><div id="flash-done"></div></article>`;
     button("Back to flashcards",renderFlashcards,"primary",$("#flash-done"));
     button("Revision planner",()=>show("Planner"),"",$("#flash-done"));
     return;
   }
+  const face=quizCard(card);
   main.innerHTML=`<article class="flash-study"><div class="flash-study-top"><small>FLASHCARD • ${session.position+1} / ${session.queue.length}</small><button class="ref" id="flash-exit">End session</button></div><progress aria-label="Session progress" max="${session.queue.length}" value="${session.position}"></progress>
-    <div class="flash-question"><small>RECALL THE MISSING TERM</small><h2>${esc(card.question)}</h2></div><div id="flash-answer"></div><div id="flash-controls"></div></article>`;
+    <div class="flash-question"><small>RECALL THE MISSING TERM</small><h2>${esc(face.question)}</h2></div><div id="flash-answer"></div><div id="flash-controls"></div></article>`;
   $("#flash-exit").onclick=renderFlashcards;
+  if(session.browse){
+    $("#flash-exit").textContent="Back to flashcards";
+    $(".flash-question small").textContent="BROWSE · NO RATINGS";
+    const nav=document.createElement("div");
+    nav.className="flash-nav";
+    $(".flash-study").append(nav);
+    function move(delta){session.position+=delta;renderFlashSession(session)}
+    button("Previous",()=>move(-1),"",nav).disabled=session.position===0;
+    button("Next card",()=>move(1),"",nav).disabled=session.position===session.queue.length-1;
+  }
   button("Reveal answer",()=>{
-    $("#flash-answer").innerHTML=`<div class="flash-reveal"><small>ANSWER</small><h3>${esc(card.term)}</h3><p>${esc(card.text)} · p. ${card.page}</p></div><p class="muted">How well did you recall this term?</p>`;
+    $("#flash-answer").innerHTML=`<div class="flash-reveal"><small>ANSWER</small><h3>${esc(face.label)}</h3><p>${esc(card.text)} · p. ${card.page}</p></div><p class="muted">How well did you recall this term?</p>`;
     const controls=$("#flash-controls");
     controls.replaceChildren();
+    if(session.browse){
+      $("#flash-answer > p").remove();
+      button("Hide answer",()=>renderFlashSession(session),"",controls);
+      return;
+    }
     controls.className="flash-ratings";
     for(const rating of ratings) {
       const preview=scheduleReview(d.due[card.question],rating);
@@ -1370,7 +1411,7 @@ function renderFlashSession(session) {
         d.due[card.question]=scheduleReview(d.due[card.question],rating,now);
         d.reviewDaily=recordReviewDay(d.reviewDaily,rating,now);
         session.counts[rating]++;
-        save();
+        session.unsaved=!save();
         session.position++;
         renderFlashSession(session);
       },rating==="Good"?"primary":"",controls);

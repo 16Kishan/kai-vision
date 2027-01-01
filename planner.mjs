@@ -1,5 +1,5 @@
 import {examWeek} from "./focus.mjs";
-import { deck, index, quizQuestions } from "./engine.mjs";
+import { deck, index, quizCard, quizQuestions } from "./engine.mjs";
 import {activeTopics,topicNeed} from "./integrity.mjs";
 import { reviewStats, reviewQueue, cardPriority } from "./review.mjs";
 import {reviewDayKey} from "./backup.mjs";
@@ -220,7 +220,7 @@ export function dailyRevision(docs,{weak,upcoming},budget=30,now=new Date()){
     const drill=Object.keys(needs).length?quizQuestions(cards,needs,"weak",5).filter(q=>topicNeed(doc,q.term)>0):[];
     if(drill.length){
       candidates.push({type:"quiz",id,title:doc.name,queue:drill,minutes:drill.length,rank:1,
-        detail:"Retry · "+drill.slice(0,3).map(q=>q.term).join(", ")});
+        detail:"Retry · "+drill.slice(0,3).map(q=>q.label??q.term).join(", ")});
     }
     const retryTerms=new Set(drill.map(q=>q.term));
     const queue=reviewQueue(cards.filter(c=>!retryTerms.has(c.term)),doc,"due",10,+now);
@@ -228,7 +228,7 @@ export function dailyRevision(docs,{weak,upcoming},budget=30,now=new Date()){
     const first=cardPriority(queue[0],doc,+now);
     candidates.push({type:"cards",id,title:doc.name,queue,minutes:queue.length,
       rank:first.weak?1:first.state?3:5,
-      detail:(first.weak?"Weak topic":first.state?"Due for review":"New cards")+" · "+queue[0].term});
+      detail:(first.weak?"Weak topic":first.state?"Due for review":"New cards")+" · "+quizCard(queue[0]).label});
   });
   const tasks=[];
   let left=budget;
@@ -237,7 +237,7 @@ export function dailyRevision(docs,{weak,upcoming},budget=30,now=new Date()){
     if(!item.queue&&left<5)continue;
     const minutes=Math.min(left,item.minutes,item.type==="exam"?Math.max(10,Math.floor(budget/2)):10);
     if(item.queue)item.queue=item.queue.slice(0,minutes);
-    if(item.type==="quiz")item.detail="Retry · "+item.queue.slice(0,3).map(q=>q.term).join(", ");
+    if(item.type==="quiz")item.detail="Retry · "+item.queue.slice(0,3).map(q=>q.label??q.term).join(", ");
     tasks.push({...item,minutes,partial:item.type==="exam"&&minutes<item.minutes});
     left-=minutes;
   }
