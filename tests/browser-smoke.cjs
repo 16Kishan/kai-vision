@@ -77,6 +77,17 @@ function syntheticPdf() {
   let browser;
   try {
     browser = await chromium.launch(process.env.KAI_TEST_CHROMIUM ? {executablePath:process.env.KAI_TEST_CHROMIUM} : {});
+    // Even with the entire app module blocked, restore the saved theme before drawing the shell.
+    const launch = await browser.newPage({colorScheme:"light"});
+    await launch.addInitScript(() => { localStorage.theme = "dark"; });
+    await launch.route("**/app.mjs*", route => route.abort());
+    await launch.goto(base+"desk.html");
+    assert.equal(await launch.evaluate(() => getComputedStyle(document.body).backgroundColor),"rgb(22, 22, 23)");
+    const chromeColour = launch.locator('meta[name="theme-color"]');
+    assert.equal(await chromeColour.getAttribute("content"),"#161617");
+    await launch.evaluate(() => document.body.classList.remove("dark"));
+    assert.equal(await chromeColour.getAttribute("content"),"#ffffff");
+    await launch.close();
     const upgradeContext = await browser.newContext({viewport:{width:1366,height:900}});
     const legacy = await upgradeContext.newPage();
     await legacy.goto(base+"api/test");
