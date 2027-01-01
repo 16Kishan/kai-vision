@@ -176,6 +176,14 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
  #wideView nav #sizeRail{flex-basis:65%;gap:4px;padding:0;min-width:0}
  #wideView nav #sizeRail input[type=range]{min-width:0;flex:1}
 }
+#jumpNumber{width:5em;font-size:16px}
+#jumpForm{align-items:center;gap:8px}
+#pageResults button[aria-current]{box-shadow:inset 3px 0 var(--ink);padding-left:12px}
+#savedPages.preview #pageResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px}
+#savedPages.preview #pageResults button{display:block;min-width:0;border:1px solid var(--hair);padding:9px;border-radius:8px}
+#savedPages.preview #pageResults canvas{width:100%;height:auto}
+#savedPages.preview #pageResults b{font-size:17px}
+#savedPages.preview #pageResults button>span>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 </style>
 <dialog id=pdfBook aria-label="Export pages">
 <h2>Export pages</h2>
@@ -215,7 +223,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <select id=paper aria-label="Paper style"><option value=dots>Dotted</option><option value=ruled>Ruled</option><option value=grid>Grid</option><option value=plain>Plain</option></select>
 <select id=zoom aria-label="Zoom"><option value=100>Fit width</option><option value=125>125%</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
 <label><input type=checkbox id=pencil> Pen only</label><button id=clearInk>Clear all ink</button><button id=appendPage>New page</button><button id=quickInk>Read handwriting</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
-<div id=extras hidden><button id=dock>Move toolbar</button><button id=pageStart>Back to top left</button></div><small role=status hidden id=noticePad></small>
+<div id=extras hidden><button id=widePages>Browse pages</button><button id=dock>Move toolbar</button><button id=pageStart>Back to top left</button></div><small role=status hidden id=noticePad></small>
 <div id=inkKit>
 <select id=brushSlot aria-label="Favourite slot"><option value=1>Favourite 1</option><option value=2>Favourite 2</option><option value=3>Favourite 3</option></select>
 <button id=saveBrush>Save brush</button><span id=brushFeedback role=status></span>
@@ -257,6 +265,10 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <form method=dialog class=actions><h2>Saved lectures</h2><button>Close</button></form>
 <div class=actions><input id=pageQuery type=search aria-label="Search saved lectures" placeholder="Title, folder or key points"><select id=pageFilter aria-label="Filter lectures"><option value=all>All pages</option><option value=unfiled>Unfiled</option><option value=ink>With ink</option><option value=practice>Quiz attempted</option><option value=fresh>No attempts</option></select></div>
 <div class=actions id=folderFilters><select id=filterSemester aria-label="Filter by semester"></select><select id=filterSubject aria-label="Filter by subject"></select><select id=filterChapter aria-label="Filter by chapter"></select></div>
+<form class=actions id=jumpForm>
+<label>Page <input id=jumpNumber type=number min=1 required inputmode=numeric aria-label="Page number"></label>
+<small id=jumpTotal></small><button>Go</button>
+</form>
 <div id=pageResults></div>
 <div class=actions><small role=status id=pageCount></small><button id=backPages>Previous</button><button id=nextPages>Next</button></div>
 </dialog>
@@ -939,18 +951,39 @@ function renderPages(reset=true){
       row.append(thumb);
     }
     row.append(detail);
-    row.onclick=()=>{
-      browserDialog.close();
-      if(p!==page)openPage(i);
-    };
+    row.onclick=()=>jumpToPage(i);
     return row;
   }));
   $('pageResults').scrollTop=0;
 }
-$('browse').onclick=()=>{
-  $('pageQuery').value='';$('pageFilter').value='all';
-  refreshFilters();renderPages();browserDialog.showModal();$('pageQuery').focus();
+function jumpToPage(i){
+  if(!Number.isInteger(i)||!db.list[i])return;
+  browserDialog.close();
+  if(i!==db.i)changeSheet(i);
+}
+$('jumpForm').onsubmit=e=>{
+  e.preventDefault();
+  jumpToPage($('jumpNumber').valueAsNumber-1);
 };
+function browsePages(){
+  if(active!==null||browserDialog.open)return;
+  panel(false);
+  $('pageQuery').value='';$('pageFilter').value='all';
+  $('jumpNumber').max=db.list.length;
+  $('jumpNumber').value=db.i+1;
+  $('jumpTotal').textContent='of '+db.list.length;
+  browserDialog.classList.toggle('preview',wide.open);
+  refreshFilters();
+  offset=wide.open?Math.floor(db.i/8)*8:0;
+  renderPages(false);
+  browserDialog.showModal();
+  if(wide.open){
+    const current=$('pageResults').querySelector('[aria-current]');
+    current?.focus({preventScroll:true});
+    current?.scrollIntoView({block:'nearest'});
+  }else $('pageQuery').focus();
+}
+$('widePages').onclick=$('browse').onclick=browsePages;
 $('pageQuery').oninput=$('pageFilter').onchange=()=>renderPages();
 $('pageQuery').onkeydown=e=>{
   if(e.key==='Enter'&&!e.isComposing)$('pageResults').firstElementChild?.click();
@@ -1586,7 +1619,7 @@ $('save').onclick=()=>{
   if(!unsaved&&consent()&&$('cloudPanel').hidden===false){clearTimeout(timer);syncPad()}
 };
 host.addEventListener('keydown',e=>{
-  if(review.open)return;
+  if(review.open||browserDialog.open)return;
   if(e.key==='Escape'&&wide.open){e.preventDefault();exitWide();return}
   if(!(e.ctrlKey||e.metaKey))return;
   if($('pdfStudio')?.open)return;

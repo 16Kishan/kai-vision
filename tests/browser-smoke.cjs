@@ -584,6 +584,19 @@ function syntheticPdf() {
     const annotated=await readFile(await (await inkDownload).path());
     assert.equal(await pdfPages(annotated),2);
     await page.locator("#pClose").click();
+    await page.locator("#wide").click();
+    for(const n of [1,2]){
+      await page.locator("#tools").click();
+      await page.locator("#widePages").click();
+      await page.locator("#savedPages.preview[open]").waitFor();
+      assert.ok(await page.locator("#pageResults canvas").count()>=2);
+      await page.locator("#jumpNumber").fill(String(n));
+      await page.locator("#jumpNumber").press("Enter");
+      await page.locator("#savedPages").waitFor({state:"hidden"});
+      assert.ok(await page.locator("#wideView").isVisible());
+      assert.match(await page.locator("#pagePosition").textContent(),new RegExp("^"+n+" /"));
+    }
+    await page.locator("#leave").click();
     await page.locator("#browse").click();
     await page.locator("#pageQuery").fill("no such lecture");
     assert.match(await page.locator("#pageCount").innerText(),/No matching/);
