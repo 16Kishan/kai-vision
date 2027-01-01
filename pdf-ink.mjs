@@ -161,6 +161,21 @@ export function pdfInk(root,pencil,download,splitNotes){
     brush.lineTo(x*ink.width+.01,y*ink.height);
     brush.stroke();brush.restore();
   }
+  // Copy just the affected pixels. Both layers use the same backing size.
+  function paintPatch(line,points){
+    paint({...line,points});
+    const w=ink.width,h=ink.height,pad=Math.ceil(line.width*w/3200)+3;
+    let x=w,y=h,right=0,bottom=0;
+    for(const [u,v] of points){
+      x=Math.min(x,u*w);y=Math.min(y,v*h);
+      right=Math.max(right,u*w);bottom=Math.max(bottom,v*h);
+    }
+    x=Math.max(0,Math.floor(x)-pad);y=Math.max(0,Math.floor(y)-pad);
+    const width=Math.min(w,Math.ceil(right)+pad)-x;
+    const height=Math.min(h,Math.ceil(bottom)+pad)-y;
+    if(width<=0||height<=0)return;
+    for(const layer of [base,ink])g.drawImage(layer,x,y,width,height,x,y,width,height);
+  }
   function compose(){
     g.drawImage(base,0,0);g.drawImage(ink,0,0);
   }
@@ -220,8 +235,7 @@ export function pdfInk(root,pencil,download,splitNotes){
   $("pUndo").onclick=()=>{(redo[number]??=[]).push(strokes().pop());redraw();save()};
   $("pRedo").onclick=()=>{strokes().push(redo[number].pop());redraw();save()};
   surface.oncontextmenu=e=>e.preventDefault();
-  function point(e){
-    const r=surface.getBoundingClientRect();
+  function point(e,r=surface.getBoundingClientRect()){
     return [Math.round((e.clientX-r.left)/r.width*100000)/100000,Math.round((e.clientY-r.top)/r.height*100000)/100000];
   }
   pencilBridge(surface,()=>active?.pen);
@@ -236,24 +250,32 @@ export function pdfInk(root,pencil,download,splitNotes){
     const tool=mode.value;
     active={id:e.pointerId,pen:e.pointerType==="pen",line:{tool,color:$("pColor").value,width:+$("pSize").value*(tool==="Pen"?1:8),points:[point(e)]}};
     captureInk(surface,e.pointerId);
-    paint(active.line);compose();
+    paintPatch(active.line,active.line.points);
   };
   surface.onpointermove=e=>{
     if(active?.id!==e.pointerId)return;
     const line=active.line;
-    const events=e.getCoalescedEvents?.();
-    const points=[line.points.at(-1),...(events?.length?events:[e]).map(point)];
-    line.points.push(...points.slice(1));
-    paint({...line,points});compose();
+    const rect=surface.getBoundingClientRect(),start=line.points.length-1;
+    function append(sample){
+      const next=point(sample,rect),last=line.points.at(-1);
+      if(last[0]!==next[0]||last[1]!==next[1])line.points.push(next);
+    }
+    for(const sample of e.getCoalescedEvents?.()||[])append(sample);
+    append(e);
+    if(line.points.length>start+1)paintPatch(line,line.points.slice(start));
   };
   surface.onpointerup=surface.onpointercancel=surface.onlostpointercapture=e=>{
     if(active?.id!==e.pointerId)return;
-    if(e.type==="pointerup")active.line.points.push(point(e));
+    if(e.type==="pointerup")surface.onpointermove(e);
     commitStroke();
   };
   function commitStroke(){
-    strokes().push(active.line);active=null;redo[number]=[];redraw();save();
-  };
+    const line=active.line;
+    strokes().push(line);active=null;redo[number]=[];
+    // Composite translucent marks once to remove overlaps at sample joins.
+    if(line.tool==="Highlight")redraw();
+    save();
+  }
   $("pExport").onclick=async()=>{
     busy=true;controls();surface.style.visibility="hidden";
     const writer=pdfWriter();

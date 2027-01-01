@@ -216,7 +216,8 @@ try{
   return;
 }
 let cleared=null,page,stack=[],active=null,mode='pen',cards,index,record
-function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();$('statusLine').textContent='Saved locally · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.';
+const savedTime=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();const message='Saved locally · '+savedTime.format(Date.now());if($('statusLine').textContent!==message)$('statusLine').textContent=message}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.';
   $('noticePad').textContent=$('statusLine').textContent;$('noticePad').hidden=false}}
 function menu(){$('pages').replaceChildren(...db.list.map((p,i)=>new Option(p.title||'Untitled',i)));$('pages').value=db.i}
 function openPage(i){stopReading();lastRead=null;finish();resetSelection();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];$('previousSheet').disabled=i===0;$('nextSheet').disabled=i===db.list.length-1;showFolder();cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
@@ -276,18 +277,18 @@ function useTool(id){
 }
 for(const id of ['pen','marker','erase','pan'])$(id).onclick=()=>useTool(id);
 $('shape').onchange=e=>useTool(e.target.value);
-function position(e){
-  const r=c.getBoundingClientRect();
-  return [(e.clientX-r.left)*1600/r.width,(e.clientY-r.top)*960/r.height,e.pressure||.5].map(x=>Math.round(x*100)/100);
+function position(e,r=c.getBoundingClientRect()){
+  return [Math.round((e.clientX-r.left)*160000/r.width)/100,Math.round((e.clientY-r.top)*96000/r.height)/100,Math.round((e.pressure||.5)*100)/100];
 }
-function point(e){
-  if(active!==e.pointerId)return;
-  const b=position(e),l=page.lines.at(-1);
+function point(b){
+  const l=page.lines.at(-1);
   if(['line','box','oval'].includes(mode)){
     l.points=geometry(mode,origin,b);draw();return;
   }
-  if(mode==='lasso'&&l.points.length&&Math.hypot(b[0]-l.points.at(-1)[0],b[1]-l.points.at(-1)[1])<5)return;
-  segment(l,l.points.at(-1)||b,b);l.points.push(b);
+  const last=l.points.at(-1);
+  if(last&&last[0]===b[0]&&last[1]===b[1]&&last[2]===b[2])return;
+  if(mode==='lasso'&&last&&Math.hypot(last[0]-b[0],last[1]-b[1])<5)return;
+  segment(l,last||b,b);l.points.push(b);
 }
 function changeSheet(i){
   finish();panel(false);
@@ -317,11 +318,16 @@ c.onpointerdown=e=>{
   if(selection.length){resetSelection();draw()}
   origin=position(e);active=e.pointerId;captureInk(c,active);penDown=e.pointerType==="pen";
   if(mode!=='lasso'){cleared=null;stack=[]}
-  page.lines.push({erase:mode==='erase',color:mode==='marker'?$('highlightColor').value:mode==='lasso'?'#326fd1':$('ink').value,marker:mode==='marker',width:Number($('weight').value),points:[]});point(e)}
+  page.lines.push({erase:mode==='erase',color:mode==='marker'?$('highlightColor').value:mode==='lasso'?'#326fd1':$('ink').value,marker:mode==='marker',width:Number($('weight').value),points:[]});point(origin)}
 c.onpointermove=e=>{
   if(drag?.id===e.pointerId){viewport.scrollTo(drag.x-e.clientX,drag.y-e.clientY);return}
-  const events=e.getCoalescedEvents?.();
-  if(events?.length)events.forEach(point);else point(e)
+  if(active!==e.pointerId)return;
+  const rect=c.getBoundingClientRect();
+  // Geometry needs only the last position. Handwriting keeps every sample.
+  if(!['line','box','oval'].includes(mode)){
+    for(const sample of e.getCoalescedEvents?.()||[])point(position(sample,rect));
+  }
+  point(position(e,rect));
 };
 function finish(){
   drag=null;penDown=false;
@@ -331,11 +337,12 @@ function finish(){
   save();
 }
 c.onlostpointercapture=c.onpointerup=c.onpointercancel=e=>{
-  if(active===e.pointerId&&e.type==='pointerup'){
-    const last=page.lines.at(-1)?.points.at(-1),end=position(e);
-    if(last&&Math.hypot(last[0]-end[0],last[1]-end[1])>.5)point(e);
+  const end=active===e.pointerId&&e.type==='pointerup'?position(e):null;
+  if(end){
+    const last=page.lines.at(-1)?.points.at(-1);
+    if(last&&Math.hypot(last[0]-end[0],last[1]-end[1])>.5)point(end);
   }
-  const extend=active===e.pointerId&&e.type==='pointerup'&&mode==='pen'&&$('autoSheet').checked&&position(e)[1]>=938;
+  const extend=end&&mode==='pen'&&$('autoSheet').checked&&end[1]>=938;
   if(active===e.pointerId||drag?.id===e.pointerId)finish();
   if(extend&&!unsaved)extendSheet();
 };
