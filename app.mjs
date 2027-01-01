@@ -7,7 +7,7 @@ import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summari
 import { studyPlan, performanceDashboard, studentDashboard, dailyRevision } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } from "./review.mjs";
-import { loadLibrary, recordMiss } from "./integrity.mjs";
+import { loadLibrary, recordMiss, missCount } from "./integrity.mjs";
 import { createLocalOCR, imageCanvas, pdfCanvas, cleanText, isImage, MAX_SCAN_PAGES } from "./ocr.mjs";
 import { focusDashboard } from "./focus-ui.mjs";
 import { NOTE_LIMIT, bookmarkPages, toggleBookmark, annotation, updateAnnotation, notebookEntries, revisionReport } from "./notebook.mjs";
@@ -231,7 +231,7 @@ function show(name,requestedPage) {
   if (tab === "Home") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
       hits = d.history.reduce((a, h) => a + h.score, 0);
-    renderStudentDashboard();
+    const lastPad=renderStudentDashboard();
     const page=lastPage(d);
     const demo=d.subject===sample.subject && d.name===sample.name;
     $("#home-note").innerHTML=`
@@ -242,7 +242,7 @@ function show(name,requestedPage) {
       <div class="paper-art" aria-hidden="true"><i></i><b></b></div>`;
     const actions=$("#home-note .actions");
     button(demo?"Read sample":page>1?"Continue reading":"Read notes",()=>{show("Notebook");reader(page)},"primary",actions);
-    button("Start quiz",()=>show("Quiz"),"",actions);
+    if(cards.length>=2)button("Start quiz",()=>show("Quiz"),"",actions);
     const recent=$("#recent-docs");
     const others=readingHistory().map(r=>docs.find(doc=>documentKey(doc)===r.key))
       .filter(doc=>doc&&doc!==d&&doc.subject!==sample.subject).slice(0,3);
@@ -252,9 +252,13 @@ function show(name,requestedPage) {
       row.innerHTML=icon("Notebook")+`<span>${esc(doc.name)}</span><span>p. ${lastPage(doc)} →</span>`;
     }
     $("#progress").innerHTML=`<h3>Revision history</h3>${tries?`<p>${Math.round(hits/tries*100)}% accuracy · ${d.history.length} completed</p>`:""}`;
-    button("Open Notepad",()=>show("Notepad"),"home-write",$("#home-date"));
+    const write=button("",()=>show("Notepad"),"home-write",$("#home-date"));
+    write.innerHTML=icon("Notepad")+"<span>"+(lastPad?"Resume · "+esc(lastPad.title||"Untitled"):"Open Notepad")+"</span>";
     const top = summarize(rows, 5);
-    top.forEach((r) => cite(r, $("#extracts")));
+    top.forEach((r,i) => {
+      if(i===2)$("#extracts").insertAdjacentHTML("beforeend",'<details id="more-points"><summary>Show remaining points ('+(top.length-2)+')</summary></details>');
+      cite(r,i<2?$("#extracts"):$("#more-points"));
+    });
     if (!top.length) $("#extracts").append("Not enough text to summarize.");
     if (top.length) button("Copy summary", async (e) => {
       const btn = e.currentTarget;
@@ -399,18 +403,45 @@ function show(name,requestedPage) {
   if (tab === "Quiz") {
     const setup = document.createElement("article");
     main.append(setup);
-    setup.innerHTML = '<h2>Choose your practice</h2><p class="muted">Questions use actual excerpts from this document.</p><label for="quiz-count">Questions</label> <select id="quiz-count" aria-label="Question count"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select><div class="quiz-actions"></div>';
-    const actions = setup.querySelector(".quiz-actions");
-    function start(mode) {
-      queue = quizQuestions(cards, d.misses, mode, Number($("#quiz-count").value));
-      total = queue.length;
-      score = 0;
-      setup.replaceChildren();
-      practice();
+    setup.className="practice-panel";
+    const mixed=quizQuestions(cards,d.misses,"mixed",20);
+    if(!mixed.length){
+      setup.innerHTML="<h2>More text needed</h2><p>Choose notes with at least two distinct terms to create a quiz.</p>";
+      button("Choose notes",()=>show("Library"),"primary",setup);
+      return;
     }
-    button("Mixed practice", () => start("mixed"), "primary", actions);
-    button("Focus on weak topics", () => start("weak"), "", actions);
-    if (!Object.keys(d.misses).length) actions.append(" Finish a quiz to build your weak-topic history.");
+    const weak=quizQuestions(cards,d.misses,"weak",20).filter(q=>missCount(d.misses,q.term)>0);
+    setup.innerHTML=`<div class="practice-head"><h2>Choose your practice</h2>
+      <label>Questions <select id="quiz-count" aria-label="Question count"></select></label></div>
+      <div id="practice-options"></div>`;
+    const count=$("#quiz-count");
+    const lengths=[...new Set([5,10,20].map(n=>Math.min(n,mixed.length)))];
+    for(const n of lengths)count.add(new Option(n,n));
+    count.value=Math.min(10,mixed.length);
+    function choice(label,pool,description,cls){
+      const row=document.createElement("div");
+      row.className="practice-row";
+      $("#practice-options").append(row);
+      const info=document.createElement("span");
+      row.append(info);
+      const action=button(label,()=>{
+        queue=pool.slice(0,Number(count.value));
+        total=queue.length;
+        score=0;
+        setup.replaceChildren();
+        practice();
+      },cls,row);
+      action.disabled=!pool.length;
+      const update=()=>{
+        const n=Math.min(pool.length,Number(count.value));
+        info.textContent=n?n+(n===1?" question":" questions")+" · "+description:"Missed terms will appear after your first incorrect answer.";
+      };
+      count.addEventListener("change",update);
+      update();
+    }
+    choice("Mixed practice",mixed,"From across these notes","primary");
+    choice("Focus on weak topics",weak,"Previously missed terms only","");
+
   }
 }
 function practice() {
@@ -431,7 +462,16 @@ function practice() {
     area.replaceChildren();
     if(option===r.answer)score++;
     else recordMiss(d.misses,r.term);
-    area.append(option===r.answer?"Correct!":"Answer • "+r.answer);
+    const feedback=document.createElement("strong");
+    feedback.setAttribute("role","status");
+    feedback.textContent=option===r.answer?"Correct!":"Correct answer · "+r.answer;
+    area.append(feedback);
+    if(option!==r.answer){
+      const picked=document.createElement("p");
+      picked.textContent="Your answer · "+option;
+      area.append(picked);
+    }
+    el.querySelector("progress").value=total-queue.length+1;
     save();
     const passage=document.createElement("p");
     passage.textContent=r.text+" · p. "+r.page;
@@ -1291,7 +1331,14 @@ function renderStudentDashboard(){
       return raw===null?[]:parse(raw);
     }catch{missing.push(label);return []}
   }
-  const pages=local("Notepad","kaiVisionNotepad1",raw=>validatePad(JSON.parse(raw)).list);
+  let lastPad;
+  const pages=local("Notepad","kaiVisionNotepad1",raw=>{
+    const pad=JSON.parse(raw);
+    const {list}=validatePad(pad);
+    const active=list[pad.i];
+    if(active&&(active.lines.length||active.text.trim()||active.title!=="Untitled"))lastPad=active;
+    return list;
+  });
   const sessions=local("Focus","kaiVisionFocusV1",raw=>readFocus(raw).sessions);
   const exams=local("Planner",EXAM_PLAN_KEY,raw=>examPlans(JSON.parse(raw)));
   const dashboard=studentDashboard(docs,pages,sessions,exams);
@@ -1320,8 +1367,8 @@ function renderStudentDashboard(){
     <div id="weekly-bars"></div><p id="weekly-total" aria-live="polite"></p></section>
     <section id="student-exams"><h3>Upcoming exams</h3></section>
     <section id="student-weak"><h3>Weak topics</h3></section>
-    <section><h3>Subject progress</h3><p>All saved quiz and exam results, including skips.</p>
-    ${subjects.map(s=>`<div class="student-row"><strong>${esc(s.name)}</strong>
+    <section ${subjects.some(s=>s.total)?"":"hidden"}><h3>Subject progress</h3><p>All saved quiz and exam results, including skips.</p>
+    ${subjects.filter(s=>s.total).map(s=>`<div class="student-row"><strong>${esc(s.name)}</strong>
       <span>${s.total?s.correct+" / "+s.total+" correct · "+s.skipped+" skipped":"No attempts yet"}</span></div>
       ${s.total?`<progress aria-label="${esc(s.name).replaceAll('"',"&quot;")} score" value="${s.correct}" max="${s.total}"></progress>`:""}`).join("")||"Take a quiz to see your results."}</section>
     </div></div></div>`;
@@ -1340,7 +1387,7 @@ function renderStudentDashboard(){
   };
   metric.onchange();
   const plans=$("#student-exams"),topics=$("#student-weak");
-  if(!upcoming.length)plans.insertAdjacentHTML("beforeend","<p>No upcoming exams.</p>");
+  plans.hidden=!upcoming.length;
   for(const exam of upcoming){
     const date=exam.date===dayKey()?"Today":new Date(exam.date+"T12:00").toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
     button(date+" · "+exam.name,()=>{
@@ -1348,11 +1395,12 @@ function renderStudentDashboard(){
     },"student-link",plans);
   }
   button("Open planner →",()=>show("Planner"),"",plans);
-  if(!weak.length)topics.insertAdjacentHTML("beforeend","<p>Missed topics will appear here after practice.</p>");
+  topics.hidden=!weak.length;
   for(const w of weak.slice(0,5)){
     const reason=w.pad?(w.skip?"Skipped":"Last try incorrect"):w.count+" past "+(w.count===1?"miss":"misses");
     button(w.term+" · "+w.source+" — "+reason,()=>w.pad?show("Notepad",w.id):openDoc(docs[w.id],"Quiz"),"student-link",topics);
   }
+  return lastPad;
 }
 
 function renderDailyRevision(data){

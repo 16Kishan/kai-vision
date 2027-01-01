@@ -123,6 +123,12 @@ function syntheticPdf() {
     await fresh.getByRole("button",{name:"Read sample"}).click();
     await fresh.getByLabel("Personal notes for page 2").waitFor();
     await fresh.getByRole("button",{name:"Home",exact:true}).click();
+    await fresh.getByRole("button",{name:"Start quiz",exact:true}).click();
+    assert.ok(await fresh.getByRole("button",{name:"Focus on weak topics"}).isDisabled());
+    const expected=await fresh.locator("#quiz-count").inputValue();
+    await fresh.getByRole("button",{name:"Mixed practice"}).click();
+    assert.equal(await fresh.locator(".practice-panel progress").getAttribute("max"),expected);
+    await fresh.getByRole("button",{name:"Home",exact:true}).click();
     await fresh.locator("#theme").click();
     assert.equal(await fresh.locator("#upload").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(245, 245, 245)");
     assert.equal(await fresh.locator("nav").evaluate(el=>el.scrollWidth<=el.clientWidth),true);
@@ -687,6 +693,9 @@ function syntheticPdf() {
     await page.locator(".doubt-check summary").click();
     assert.match(await page.locator(".doubt-check").innerText(),/Stack/);
     await page.getByRole("button",{name:"Open Notepad page →"}).click();
+    assert.equal(await page.locator("#subject").inputValue(),"Lecture test");
+    await page.getByRole("button",{name:"Home",exact:true}).click();
+    await page.locator(".home-write").filter({hasText:"Lecture test"}).click();
     assert.equal(await page.locator("#subject").inputValue(),"Lecture test");
     await page.getByRole("button",{name:"Home",exact:true}).click();
     assert.equal(await page.locator("#weekly-bars div").count(),7);
