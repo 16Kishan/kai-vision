@@ -668,7 +668,7 @@ async function syncPad(manual=false){
       const row=await cloudRequest('notepad?download','GET',undefined,revision,owner);
       const remote=validatePad(row.payload);
       agreed=await digest(remote);
-      if(!unchanged()||!host.isConnected||$('quiz').open||$('folderDialog').open||$("lectureView").open||book.open||browserDialog.open||$('progress').open){
+      if(!unchanged()||!host.isConnected||$('quiz').open||$('folderDialog').open||$("lectureView").open||book.open||$('pdfStudio')?.open||browserDialog.open||$('progress').open){
         status.textContent='Cloud update available. Check again after editing.';return
       }
       if(hash!==agreed){
@@ -766,6 +766,7 @@ function exitWide(){
 wide.oncancel=e=>{e.preventDefault();exitWide()};
 editor.onfullscreenchange=()=>{if(!document.fullscreenElement&&wide.open&&wide.dataset.native==='yes')exitWide()};
 function enterWide(){
+  if($("pdfStudio")?.open)return;
   if(wide.open)return;
   finish();
   for(const {element} of slots)extras.insertBefore(element,$('dock'));
@@ -779,6 +780,9 @@ function enterWide(){
 }
 $('wide').onclick=enterWide;
 function zoomTo(scale,x=viewport.clientWidth/2,y=viewport.clientHeight/2){
+  if($("pdfStudio")?.open&&arguments.length>1){
+    const box=viewport.getBoundingClientRect();x-=box.left;y-=box.top;
+  }
   const left=(viewport.scrollLeft+x)/c.offsetWidth,top=(viewport.scrollTop+y)/c.offsetHeight;
   c.style.setProperty('--scale',scale);
   viewport.scrollTo(left*c.offsetWidth-x,top*c.offsetHeight-y);
@@ -786,7 +790,7 @@ function zoomTo(scale,x=viewport.clientWidth/2,y=viewport.clientHeight/2){
 $('zoom').onchange=()=>{
   const scale=Number($('zoom').value)/100;
   if(scale>1)enterWide();
-  if(wide.open)zoomTo(scale);
+  if(wide.open||$("pdfStudio")?.open)zoomTo(scale);
   panel(false);
 };
 bar.addEventListener('click',e=>{if(!e.target.closest('#tools'))panel(false)});
@@ -851,7 +855,7 @@ c.addEventListener('pointermove',e=>{
   if(!pinch||fingers.size!==2)return;
   e.stopImmediatePropagation();
   const g=gesture();
-  if(!wide.open){
+  if(!wide.open&&!$("pdfStudio")?.open){
     if(g.distance<pinch.distance*1.06)return;
     enterWide();
     if(!pinch)return;
@@ -990,6 +994,28 @@ $('importFile').onchange=async e=>{
     const i=db.list.length;db.list=db.list.concat(list);openPage(i);
   }catch{$('statusLine').textContent='Import failed. Choose a valid notebook JSON under 10 MB.'}
 };
-pdfInk(root,pencil,download);
+// Move the live editor controls so page history, undo and autosave stay shared.
+const moved=[];
+function splitNotes(on){
+  if(active!==null||drag||pinch)return false;
+  const pane=$('splitNotes');
+  if(on===!pane.hidden)return true;
+  if(on){
+    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['pan','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['notes','splitNotes']]){
+      const element=id==='pencil'?$(id).parentElement:$(id);
+      const slot=document.createComment(id);
+      element.before(slot);moved.push({slot,element});
+      $(parent).append(element);
+    }
+  }else{
+    for(const {slot,element} of moved)slot.replaceWith(element);
+    moved.length=0;
+    $('zoom').value='100';c.style.removeProperty('--scale');
+  }
+  pane.hidden=!on;
+  viewport.scrollTo(0,0);
+  return true;
+}
+pdfInk(root,pencil,download,splitNotes);
 openPage(Number.isInteger(requestedPage)&&db.list[requestedPage]?requestedPage:db.i)
 }
