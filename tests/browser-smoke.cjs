@@ -211,6 +211,11 @@ function syntheticPdf() {
     await openWriting();
     assert.ok(await tablet.locator("#pencil").isChecked());
     const pad=tablet.locator("#pad");
+    assert.ok((await pad.boundingBox()).y<340,"Writing surface starts near the top");
+    assert.ok((await pad.boundingBox()).width>640,"Writing surface uses the tablet width");
+    assert.ok(await tablet.locator("#preferencesPanel").isHidden());
+    assert.ok(await tablet.locator("#filePanel").isHidden());
+    assert.ok(await tablet.locator("#appendPage").isHidden());
     const selectionGuard=await tablet.locator("#pencil").evaluate(input=>{
       const label=input.parentElement,root=input.getRootNode();
       const check=(node,event)=>node.dispatchEvent(new Event(event,{bubbles:true,cancelable:true}));
@@ -274,6 +279,7 @@ function syntheticPdf() {
       }
     });
     const rough=await latestInk();
+    await tablet.locator("#preferences").click();
     await tablet.locator("#cleanup").selectOption("smooth");
     assert.notDeepEqual(await latestInk(),rough);
     await tablet.locator("#undo").click();
@@ -439,8 +445,11 @@ function syntheticPdf() {
     await page.getByRole("heading",{name:"Your library"}).waitFor();
     assert.equal(await page.locator("nav button svg").count(),11);
     await page.getByRole("button",{name:"Notepad",exact:true}).click();
+    assert.ok((await page.locator("#pad").boundingBox()).y<435);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.locator("#subject").fill("Lecture test");
     await page.locator("#pad").click();
+    await page.locator("#fileToggle").click();
     await page.locator("#lectureMode").click();
     await page.locator("#lectureText").fill("Paging = Divides virtual memory into pages");
     await page.locator("#lectureFinish").click();
@@ -467,6 +476,7 @@ function syntheticPdf() {
       await page.locator("#forward").click();
     }
     assert.ok(await page.locator("#retry").isHidden());
+    await page.locator("#fileToggle").click();
     await page.locator("#report").click();
     assert.match(await page.locator("#total").innerText(),/75% accuracy/);
     await page.locator("#lectures button").first().click();
@@ -852,6 +862,7 @@ function syntheticPdf() {
     await prefs.waitForFunction(()=>document.querySelector("#view-title")?.textContent==="Notepad");
     await prefs.locator("#favourites button").nth(1).click();
     assert.equal(await prefs.locator("#weight").inputValue(),"7");
+    await prefs.locator("#preferences").click();
     await prefs.locator("#brushSlot").selectOption("3");
     await prefs.locator("#saveBrush").click();
     const lastTitle = await prefs.locator("#subject").inputValue();
