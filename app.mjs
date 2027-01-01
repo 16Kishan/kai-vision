@@ -402,9 +402,9 @@ function show(name,requestedPage) {
     const setup = document.createElement("article");
     main.append(setup);
     setup.className="practice-panel";
-    const mixed=quizQuestions(cards,d.misses,"mixed",20);
+    const mixed=quizQuestions(cards,d.misses,"mixed",20,Math.random,d.lastPractice);
     if(!mixed.length){
-      setup.innerHTML="<h2>More text needed</h2><p>Choose notes with at least two distinct terms to create a quiz.</p>";
+      setup.innerHTML="<h2>More text needed</h2><p>Add two different concepts with clear descriptions. Try one term = definition per line.</p>";
       button("Choose notes",()=>show("Library"),"primary",setup);
       return;
     }
@@ -496,7 +496,7 @@ function practiceReport(el,questions,answers){
   for(const {q,i,correct} of items.sort((a,b)=>Number(a.correct)-Number(b.correct))){
     const row=document.createElement("details");
     const state=correct?"Correct":answers[i]===null?"Skipped":"Incorrect";
-    row.innerHTML=`<summary><span>${i+1}. ${esc(q.term)}</span><small>${state} · p. ${q.page}</small></summary>
+    row.innerHTML=`<summary><span>${i+1}. ${esc(q.label??q.term)}</span><small>${state} · p. ${q.page}</small></summary>
       <p>${esc(q.prompt)}</p>
       ${!correct&&answers[i]!==null?'<p class="muted">Your answer · '+esc(answers[i])+'</p>':""}
       <strong>Correct answer · ${esc(q.answer)}</strong><blockquote>${esc(q.text)}</blockquote>`;

@@ -94,17 +94,49 @@ export function summarize(rows, limit = 5) {
   return chosen.sort((a,b) => a.page - b.page || rows.indexOf(a) - rows.indexOf(b));
 }
 
+// Keep the original term for progress, even when the index chose only one word.
+function quizCard(card) {
+  const subject = !card.text.includes("=") && !/^_____ (?:is|are|means|refers to) /i.test(card.question) && card.text.match(
+    /^(?:an? |the )?([\p{L}\d+#-]+(?: +[\p{L}\d+#-]+){0,5}) +(?:assigns|saves|occurs|prevents|evicts|stores|uses|provides|manages|controls|allows|requires|supports|contains|converts|executes|returns|describes|defines|maps|divides|allocates|selects|reduces|handles|consists of|happens|works|runs|:|—) /iu
+  );
+  const label = subject && !/\b(?:is|are|that|when|which|if|to|of|and|or)\b/i.test(subject[1]) && subject[1].split(/ +/).some(w=>w.toLowerCase()===card.term.toLowerCase())
+    ? subject[1] : card.term;
+  return {...card,label,question:label===card.term?card.question:maskTerm(card.text,label)};
+}
+
+function clueKey(card) {
+  const clue=card.question.toLowerCase().replace(/^_____\s*(?:=|:|—|is\b|are\b|means\b|refers to\b)?\s*(?:(?:a|an|the)\s+)?/u,"")
+    .replace(/[\s.,!?;:]+/g," ").trim();
+  if(!/[\p{L}\d]/u.test(clue) || card.question.length>460 ||
+     /^(?:this|that|these|those|it|they|there|here|also|however|example|figure|chapter|section|note|notes|what|when|which|where|why|how|we|you|he|she)\b/i.test(card.label) ||
+     /^(?:page|table)\s*\d*$/i.test(card.label) && /^_____\s*\d/i.test(card.question) ||
+     /^(?:important|useful|true|false|good|example|etc|thing|component|very important)$/i.test(clue) ||
+     /[?]$/.test(card.text)) return "";
+  return clue;
+}
+
+// Mix pages within a priority group so a long chapter cannot dominate a short quiz.
+function spreadPages(cards) {
+  const counts=new Map();
+  return cards.map(card=>{
+    const rank=counts.get(card.page)||0;
+    counts.set(card.page,rank+1);
+    return {card,rank};
+  }).sort((a,b)=>a.rank-b.rank).map(x=>x.card);
+}
+
 // Build two question formats, preserving the underlying flashcard key and term.
-export function quizQuestions(cards, misses = {}, mode = 'mixed', limit = 10, random = Math.random) {
+export function quizQuestions(cards, misses = {}, mode = 'mixed', limit = 10, random = Math.random, previous = []) {
   const seen = new Set();
   // Identical masked clues for distinct answers cannot be graded fairly.
   const clues=new Map();
   const candidates=[];
-  for(const c of cards){
-    const key=c.term.toLowerCase();
+  for(const raw of cards){
+    const c=quizCard(raw);
+    const key=c.label.toLowerCase().replace(/\s+/g," ").trim();
     if(seen.has(key)||/\[unclear\]|�/i.test(c.text))continue;
-    const clue=c.question.toLowerCase().replace(/[\s.,!?;:]+/g," ").trim();
-    if(!/[\p{L}\d]/u.test(clue))continue;
+    const clue=clueKey(c);
+    if(!clue)continue;
     seen.add(key);
     clues.set(clue,(clues.get(clue)||0)+1);
     candidates.push({card:c,clue});
@@ -116,20 +148,28 @@ export function quizQuestions(cards, misses = {}, mode = 'mixed', limit = 10, ra
     for(let i=out.length-1;i>0;i--){const j=Math.min(i,Math.floor(random()*(i+1)));[out[i],out[j]]=[out[j],out[i]]}
     return out;
   };
-  const ordered = shuffle(unique);
-  if (mode === 'weak') ordered.sort((a,b) => missCount(misses,b.term)-missCount(misses,a.term));
+  const pool = shuffle(unique);
+  const recent=new Set(Array.isArray(previous)?previous.map(item=>item?.term):[]);
+  const ordered=mode==="weak"
+    ? spreadPages(pool).sort((a,b)=>missCount(misses,b.term)-missCount(misses,a.term))
+    : [...spreadPages(pool.filter(c=>!recent.has(c.term))),
+       ...spreadPages(pool.filter(c=>recent.has(c.term)))];
   return ordered.slice(0,limit).map((card,i) => {
     const reverse = i % 2 === 1;
     // Reverse questions use the exact original source sentence with its term masked.
-    const display = c => reverse ? c.question : c.term;
+    const display = c => reverse ? c.question : c.label;
     const answer = display(card);
     const distractors=[], used=new Set([answer]);
-    // Reuse the shuffled pool, rotating the starting position per question.
-    for(let k=1;k<=ordered.length&&distractors.length<3;k++){
-      const value=display(ordered[(i+k)%ordered.length]);
-      if(!used.has(value)){used.add(value);distractors.push(value)}
+    // Prefer other concepts from the same page, then fill from the deck.
+    for(const local of [true,false]){
+      for(let k=0;k<pool.length&&distractors.length<3;k++){
+        const other=pool[(i+k)%pool.length];
+        if(other===card || (other.page===card.page)!==local)continue;
+        const value=display(other);
+        if(!used.has(value)){used.add(value);distractors.push(value)}
+      }
     }
-    return {...card, prompt: reverse ? 'Which description matches “' + card.term + '”?' : card.question,
+    return {...card, prompt: reverse ? 'Which description matches “' + card.label + '”?' : card.question,
       answer, options: shuffle([answer, ...distractors])};
   }).filter(q => q.options.length >= 2);
 }
@@ -225,17 +265,24 @@ export function lectureReview(text,log=[]){
 
 // Store terms instead of copying whole passages into every report.
 export function packPractice(cards,questions,answers){
-  const terms=new Map(cards.map(c=>[c.question,c.term]));
+  const modern=questions.every(q=>q.label!==undefined);
+  const labels=new Map(), clues=new Map();
+  for(const raw of cards){
+    const card=modern?quizCard(raw):raw;
+    clues.set(card.question,card.term);
+    labels.set(card.label??card.term,card.term);
+  }
   return questions.map((q,i)=>{
-    const reverse=q.answer!==q.term;
-    return {term:q.term,reverse,options:reverse?q.options.map(value=>terms.get(value)):q.options,
+    const reverse=q.answer!==(q.label??q.term);
+    return {term:q.term,reverse,modern,options:q.options.map(value=>(reverse?clues:labels).get(value)),
       picked:answers[i]===null?-1:q.options.indexOf(answers[i])};
   });
 }
 
 export function readPractice(cards,report){
   if(!Array.isArray(report)||!report.length||report.length>20)return null;
-  const byTerm=new Map(cards.map(c=>[c.term,c]));
+  const modern=report[0]?.modern===true;
+  const byTerm=new Map(cards.map(c=>[c.term,modern?quizCard(c):c]));
   const questions=[],answers=[];
   for(const item of report){
     if(!item||typeof item.reverse!=="boolean"||!byTerm.has(item.term))return null;
@@ -243,10 +290,10 @@ export function readPractice(cards,report){
     if(!Array.isArray(options)||options.length<2||options.length>4||!options.includes(term)||
       !options.every(t=>byTerm.has(t))||!Number.isInteger(picked)||picked< -1||picked>=options.length)return null;
     const card=byTerm.get(term);
-    const choices=reverse?options.map(t=>byTerm.get(t).question):options;
+    const choices=options.map(t=>reverse?byTerm.get(t).question:(byTerm.get(t).label??t));
     if(new Set(choices).size!==choices.length)return null;
-    questions.push({...card,options:choices,answer:reverse?card.question:term,
-      prompt:reverse?'Which description matches “'+term+'”?':card.question});
+    questions.push({...card,options:choices,answer:reverse?card.question:(card.label??term),
+      prompt:reverse?'Which description matches “'+(card.label??term)+'”?':card.question});
     answers.push(picked<0?null:choices[picked]);
   }
   return {questions,answers};
