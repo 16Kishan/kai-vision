@@ -255,6 +255,14 @@ function syntheticPdf() {
     await stylus("mousePressed",120,20);
     for(const [x,y] of [[220,20],[220,110],[120,110],[120,20]])await stylus("mouseMoved",x,y);
     await stylus("mouseReleased",120,20);
+    await tablet.locator("#readSelection").click();
+    const region=await tablet.locator("#selectedPhoto").evaluate(async image=>{
+      await image.decode();return image.naturalWidth/image.naturalHeight;
+    });
+    // Only the 60 x 40 box belongs in the preview, not the stroke on its left.
+    assert.ok(region>1 && region<2);
+    assert.ok(await tablet.locator("#readHere").isVisible());
+    await tablet.locator("#hideReading").click();
     await tablet.locator("#removeInk").click();
     assert.equal(await strokeCount(),1);
     await tablet.locator("#undo").click();

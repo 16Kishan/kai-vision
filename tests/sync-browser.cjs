@@ -7,7 +7,7 @@ const {readFile}=require("node:fs/promises");
 const {resolve,extname}=require("node:path");
 const root=resolve(__dirname,"..","backend/public");
 const mime={".html":"text/html",".css":"text/css",".mjs":"text/javascript",".js":"text/javascript",".wasm":"application/wasm",".png":"image/png",".webmanifest":"application/manifest+json"};
-let pad=null,reads=0;
+let pad=null,reads=0,receivedImage;
 let row=null, writes=0, serial=0, accounts={a:"fixture",b:"fixture"};
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url,"http://localhost");
@@ -21,7 +21,7 @@ const server=createServer(async(req,res)=>{
     const input=JSON.parse(data);
     assert.deepEqual(Object.keys(input),["image"]);
     assert.ok(input.image.startsWith("data:image/png;base64,"));
-    reads++;
+    receivedImage=input.image;reads++;
     if(reads===2)await new Promise(resolve=>setTimeout(resolve,1200));
     return json({text:"Synthetic lecture"});
   }
@@ -119,6 +119,25 @@ async function waitFor(predicate, label, seconds=30) {
     assert.equal(await a.locator("#notes").inputValue(),"Edited lecture");
     assert.ok(await a.locator("#wideView").isVisible());
     await a.locator("#leave").click();
+    await a.locator("#shape").selectOption("lasso");
+    await a.locator("#pad").evaluate(canvas=>{
+      const rect=canvas.getBoundingClientRect();
+      const send=(type,x,y)=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:123,button:0,
+        pointerType:"mouse",clientX:rect.x+x*rect.width,clientY:rect.y+y*rect.height}));
+      send("pointerdown",.3,.3);
+      for(const [x,y] of [[.7,.3],[.7,.7],[.3,.7],[.3,.3]])send("pointermove",x,y);
+      send("pointerup",.3,.3);
+    });
+    await a.locator("#readSelection").click();
+    const previewPng=await a.locator("#selectedPhoto").getAttribute("src");
+    assert.ok(previewPng.startsWith("data:image/png"));
+    assert.equal(reads,2);
+    await a.locator("#sendInk").click();
+    await a.locator("#preview").waitFor();
+    assert.equal(receivedImage,previewPng);
+    assert.equal(reads,3);
+    await a.locator("#dismissScan").click();
+    await a.locator("#pen").click();
     await a.locator("#notes").fill("Stack = Last in first out");
     await a.locator("#start").click();
     await a.locator("#skip").click();
