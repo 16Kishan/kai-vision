@@ -52,3 +52,20 @@ test("retains at most 366 recorded days without inventing missed days",()=>{
   assert.equal(log["2025-01-01"],undefined);
   assert.deepEqual(log["2025-01-05"],[0,1,0,0]);
 });
+
+test("current difficulty recovers without losing lifetime lapse counts or quiz misses",()=>{
+  const doc={due:{A:scheduleReview({},"Again",NOW),B:scheduleReview({},"Hard",NOW)}};
+  assert.equal(reviewStats(cards,doc,NOW).weak,2);
+  doc.due.A=scheduleReview(doc.due.A,"Good",NOW+DAY);
+  doc.due.B=scheduleReview(doc.due.B,"Easy",NOW+DAY);
+  const stats=reviewStats(cards,doc,NOW+DAY);
+  assert.equal(stats.weak,0);
+  assert.equal(stats.again,1);
+  doc.misses={Alpha:1};
+  assert.deepEqual(reviewQueue(cards,doc,"weak",10,NOW+DAY),[cards[0]]);
+});
+test("due reviews come before unseen cards even with a short session",()=>{
+  const doc={due:{C:scheduleReview({},"Good",NOW)},misses:{Alpha:2}};
+  assert.deepEqual(reviewQueue(cards,doc,"due",1,NOW+2*DAY),[cards[2]]);
+  assert.deepEqual(reviewQueue(cards,doc,"weak",1,NOW+2*DAY),[cards[0]]);
+});

@@ -17,14 +17,16 @@ export function scheduleReview(previous = {}, rating, now = Date.now()) {
 export function cardPriority(card, doc, now = Date.now()) {
   const state = doc.due?.[card.question];
   const missed = topicNeed(doc,card.term);
-  const lapses = count(state?.lapses);
-  return {card, due:!(state?.next > now), weak:missed + lapses,
+  // Lifetime lapses belong in the report. Only current difficulty drives practice.
+  const difficulty = state?.lastRating==="Again" ? 2 : state?.lastRating==="Hard" ? 1 :
+    state?.lastRating ? 0 : count(state?.lapses);
+  return {card, due:!(state?.next > now), weak:missed + difficulty,
     next:count(state?.next), state};
 }
 export function reviewQueue(cards, doc, mode="due", limit=10, now=Date.now()) {
   const entries = cards.map(card=>cardPriority(card,doc,now));
   return entries.filter(x=>mode==="all" || (mode==="weak" ? x.weak>0 : mode==="returning" ? x.due && Boolean(x.state) : mode==="new" ? x.due && !x.state : x.due))
-    .sort((a,b)=>Number(b.due)-Number(a.due) || b.weak-a.weak || a.next-b.next || a.card.page-b.card.page)
+    .sort((a,b)=>Number(b.due)-Number(a.due) || (mode==="due" ? Number(Boolean(b.state))-Number(Boolean(a.state)) : 0) || b.weak-a.weak || a.next-b.next || a.card.page-b.card.page)
     .slice(0,limit).map(x=>x.card);
 }
 export function reviewStats(cards, doc, now=Date.now()) {
