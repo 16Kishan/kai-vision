@@ -203,7 +203,7 @@ async function waitFor(predicate, label, seconds=30) {
     console.log("PASS legacy consent remains unchanged until exam sync is enabled");
     console.log("PASS explicit opt-in and automatic saved-note upload");
     await a.getByRole("button",{name:"Flashcards",exact:true}).first().click();
-    await a.getByRole("button",{name:"Review due cards →"}).click();
+    await a.getByRole("button",{name:"Start review →"}).click();
     await a.getByRole("button",{name:"Reveal answer"}).click();
     await a.getByRole("button",{name:/Good · 2 days/}).click();
     await a.getByRole("button",{name:"End session"}).click();
