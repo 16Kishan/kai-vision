@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-FSGv5wH8DuQW1c5J+LEpiivYycM01+8D0Pixy57xj0w=' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>KAI Vision · Study desk</title>
     <link rel="icon" href="vision-192.png" />
@@ -14,6 +14,20 @@
     <link rel="stylesheet" href="desk.css?v=53" />
   </head>
   <body>
+    <script>(() => {
+      const body = document.body;
+      try {
+        body.classList.toggle("dark", localStorage.theme === "dark");
+      } catch {}
+      const bar = document.querySelector('meta[name="theme-color"]');
+      function syncChrome() {
+        const dark = body.classList.contains("dark");
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        bar.content = dark ? "#161617" : "#ffffff";
+      }
+      syncChrome();
+      new MutationObserver(syncChrome).observe(body, {attributes:true, attributeFilter:["class"]});
+    })();</script>
     <header>
       <div class="bar">
         <a href="./" class="brand"
