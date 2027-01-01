@@ -202,7 +202,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #studyJump:hover{text-decoration:underline}
 #studyHeading{scroll-margin-top:90px}
 :host > #editor nav{gap:3px;padding:6px;background:var(--panel);border:1px solid var(--hair);border-radius:12px;margin-bottom:10px}
-:host > #editor nav button:not(#favourites button){display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;font-size:14px;min-height:38px;padding:6px 9px}
+:host > #editor nav button:where(:not(#favourites button)){display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;font-size:14px;min-height:38px;padding:6px 9px}
 :host > #editor nav button svg{display:block;width:18px;height:18px}
 :host > #editor nav #appendPage,:host > #editor nav #quickInk,:host > #editor nav #tools,:host > #editor nav #leave{display:none}
 :host > #editor nav #preferences{margin-left:auto;background:var(--tint);color:var(--ink)}
@@ -225,7 +225,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
  :host > #editor nav #favourites{order:2}
  :host > #editor nav #preferences{margin:0}
  :host > #editor nav #zoom,:host > #editor nav label{order:3}
- :host > #editor nav button:not(#favourites button){padding:5px 8px}
+ :host > #editor nav button:where(:not(#favourites button)){padding:5px 8px}
 }
 </style>
 <dialog id=pdfBook aria-label="Export pages">
