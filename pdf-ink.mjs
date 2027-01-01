@@ -12,12 +12,16 @@ export function pdfInk(root,pencil,download){
   #pdfStudio nav>*{flex:none}
   #pdfStudio button,#pdfStudio select{padding:7px 10px;font-size:14px}
   #pdfStudio input[type=color]{padding:2px;width:34px;height:34px}
+  #pJumpForm{display:flex;gap:5px;align-items:center;font-size:14px}
+  #pJump{width:66px;padding:7px}
+  #pLinks{max-width:138px}
   #pdfStage{flex:1;overflow:auto;background:var(--rail);overscroll-behavior:contain}
   #pdfStage canvas{background:white;border:none;margin:auto;max-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   #pdfMessage{padding:6px 12px;overflow-wrap:anywhere}
   </style>
   <nav aria-label="PDF tools">
-  <button id=pBack aria-label="Previous PDF page">←</button><span id=pNumber></span><button id=pNext aria-label="Next PDF page">→</button>
+  <button id=pBack aria-label="Previous PDF page">←</button><form id=pJumpForm><input type=number required min=1 step=1 inputmode=numeric aria-label="PDF page number" id=pJump><span id=pNumber></span><button>Go</button></form><button id=pNext aria-label="Next PDF page">→</button>
+  <button id=pPin>Bookmark</button><select id=pLinks aria-label="PDF quick links"></select>
   <select id=pMode aria-label="PDF drawing tool"><option>Pen</option><option>Highlight</option><option>Eraser</option><option>Pan</option></select>
   <input type=color value="#213a90" id=pColor aria-label="PDF ink colour">
   <select id=pSize aria-label="PDF thickness"><option value=2>Fine</option><option value=4 selected>Medium</option><option value=8>Bold</option></select>
@@ -36,15 +40,65 @@ export function pdfInk(root,pencil,download){
   let doc,file,key,raw,marks,redo,number,busy=false,active=null,dirty=false,ready=false;
   const message=text=>$("pdfMessage").textContent=text;
   const strokes=()=>marks[number]??=[];
+  let bookmarks=new Set();
+  const validPage=n=>Number.isInteger(n)&&n>=1&&n<=doc.numPages;
+  function readBookmarks(){
+    const saved=JSON.parse(localStorage.getItem(key+":bookmarks")||"[]");
+    if(!Array.isArray(saved))throw Error();
+    return new Set(saved.filter(validPage));
+  }
+  function refreshPages(){
+    const menu=$("pLinks");
+    menu.replaceChildren(new Option("Quick links",""));
+    const groups=[
+      ["Bookmarks",[...bookmarks]],
+      ["Pages with strokes",Object.keys(marks||{}).map(Number).filter(n=>validPage(n)&&marks[n]?.length)]
+    ];
+    for(const [name,pages] of groups){
+      if(!pages.length)continue;
+      const group=document.createElement("optgroup");
+      group.label=name;
+      for(const n of pages.sort((a,b)=>a-b))group.append(new Option("Page "+n,name+":"+n));
+      menu.append(group);
+    }
+    menu.disabled=busy||!doc||menu.options.length===1;
+    const pinned=bookmarks.has(number);
+    $("pPin").textContent=pinned?"Unbookmark":"Bookmark";
+    $("pPin").setAttribute("aria-pressed",String(pinned));
+    $("pPin").disabled=busy||!doc;
+    $("pJump").max=doc?.numPages||1;
+    $("pJump").value=number;
+    $("pNumber").textContent=doc?"/ "+doc.numPages:"";
+  }
+  $("pJumpForm").onsubmit=e=>{
+    e.preventDefault();
+    const target=$("pJump").valueAsNumber;
+    if(!busy&&!active&&doc&&validPage(target))show(target);
+  };
+  $("pLinks").onchange=e=>{
+    const target=Number(e.target.value.split(":")[1]);
+    e.target.value="";
+    if(!busy&&!active&&doc&&validPage(target))show(target);
+  };
+  $("pPin").onclick=()=>{
+    try{
+      const next=readBookmarks();
+      if(bookmarks.has(number))next.delete(number);else next.add(number);
+      localStorage.setItem(key+":bookmarks",JSON.stringify([...next]));
+      bookmarks=next;
+      refreshPages();
+      if(!dirty)message(bookmarks.has(number)?"Page bookmarked on this device.":"Bookmark removed.");
+    }catch{message("Bookmark could not be saved. Check browser storage.")}
+  };
   function controls(){
-    for(const el of view.querySelectorAll("nav button,nav select,nav input"))el.disabled=busy;
+    for(const el of view.querySelectorAll("nav button,nav select,nav input"))el.disabled=busy||!doc;
     $("pClose").disabled=busy;
     $("pBack").disabled=busy||number<=1;
-    $("pNext").disabled=busy||number>=doc?.numPages;
+    $("pNext").disabled=busy||!doc||number>=doc?.numPages;
     $("pUndo").disabled=busy||!marks?.[number]?.length;
     $("pRedo").disabled=busy||!redo?.[number]?.length;
     $("pExport").disabled=busy||!ready;
-    $("pNumber").textContent=doc?number+" / "+doc.numPages:"";
+    refreshPages();
   }
   function save(){
     dirty=true;
@@ -90,6 +144,7 @@ export function pdfInk(root,pencil,download){
     page.cleanup();redraw(n);return size;
   }
   async function show(n){
+    if(active)return;
     busy=true;ready=false;number=n;controls();
     try{
       await render(n);stage.scrollTo(0,0);ready=true;
@@ -100,7 +155,7 @@ export function pdfInk(root,pencil,download){
   $("pdfAnnotate").onclick=()=>{input.value="";input.click()};
   input.onchange=async()=>{
     file=input.files[0];if(!file)return;
-    busy=true;ready=false;dirty=false;number=1;marks={};redo={};doc=null;
+    busy=true;ready=false;dirty=false;number=1;marks={};redo={};doc=null;bookmarks=new Set();
     $("pOnly").checked=pencil.checked;mode.value="Pen";mode.onchange();
     $("pZoom").value="100";$("pZoom").onchange();
     controls();view.showModal();message("Opening PDF on this device…");
@@ -111,6 +166,7 @@ export function pdfInk(root,pencil,download){
       key="kaiVisionPdfInk1:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data))).join("-");
       raw=localStorage.getItem(key);marks=JSON.parse(raw)??{};
       doc=await pdf.getDocument({data,isEvalSupported:false}).promise;
+      try{bookmarks=readBookmarks()}catch{}
       await show(1);
     }catch{busy=false;controls();message("Cannot open this PDF. Check browser storage and choose an unlocked file.")}
   };
