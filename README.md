@@ -216,3 +216,5 @@ Clean up ink applies to the last pen stroke or whole strokes selected with Lasso
 - Use Lasso or Select all ink, then drag inside the dashed box. Copy, Cut, Duplicate and Paste ink work within this open Notepad, including across pages. Pixel-erased portions are approximated as visible stroke fragments when pasted.
 - Clear all ink clears the current drawing only. Undo and Redo keep up to 40 recent edits per page while Notepad stays open. New page appends a blank sheet. Use Continue, Insert before, Duplicate page or Move earlier/later to organise the notebook.
 - Under Key points, select text and copy it, or move selected lines with arrows or the drag handle.
+
+Wide screen and split view repaint the visible area at display density, capped at 8 million pixels and 4096 pixels per edge. Zooming replays saved points. OCR and PDF/PNG exports still use the entire sheet. The toolbar slider controls pen, highlighter and eraser widths. Writing settings includes monoline, a ruler snapping to 15° increments, whole-highlight erasing and optional return to the previous brush.

@@ -171,3 +171,18 @@ export function visibleRuns(line,masks){
 export function shiftInk(lines,dx,dy){
   return lines.map(l=>({...l,points:l.points.map(([x,y,p])=>[x+dx,y+dy,p])}));
 }
+
+// Allocate pixels for the visible window, independent of the zoomed page area.
+export function inkWindow(width,height,density){
+  const ratio=Math.min(Math.max(1,density||1),4096/width,4096/height,Math.sqrt(8000000/(width*height)));
+  return [Math.max(1,Math.floor(width*ratio)),Math.max(1,Math.floor(height*ratio))];
+}
+export function rulerEnd([x,y],[u,v]){
+  const step=Math.PI/12;
+  const angle=Math.round(Math.atan2(v-y,u-x)/step)*step;
+  const dx=Math.cos(angle),dy=Math.sin(angle);
+  const distance=Math.min(Math.hypot(u-x,v-y),
+    dx>0?(1600-x)/dx:dx<0?-x/dx:Infinity,
+    dy>0?(960-y)/dy:dy<0?-y/dy:Infinity);
+  return [x+distance*dx,y+distance*dy,.5];
+}

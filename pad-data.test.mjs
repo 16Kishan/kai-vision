@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {geometry,enclosed,validatePad,smoothInk,tidyShape,strokeHit,visibleRuns,shiftInk} from "./pad-data.mjs";
+import {geometry,enclosed,validatePad,smoothInk,tidyShape,strokeHit,visibleRuns,shiftInk,inkWindow,rulerEnd} from "./pad-data.mjs";
 
 test("shapes stay editable as notebook strokes and lasso catches crossing lines",()=>{
   const line={color:"#123456",width:7,erase:false,points:geometry("line",[0,20],[100,20])};
@@ -46,4 +46,19 @@ test("copying across an erased gap does not replay the eraser",()=>{
   assert.ok(moved[0].points.at(-1)[0]<90&&moved[1].points[0][0]>130);
   assert.equal(moved[0].points[0][1],70);
   assert.equal(l.points[0][1],50);
+});
+
+test("visible ink surface follows display density with bounded memory",()=>{
+  assert.deepEqual(inkWindow(1024,768,2),[2048,1536]);
+  assert.deepEqual(inkWindow(1366,1024,2),[2732,2048]);
+  const [w,h]=inkWindow(3840,2160,3);
+  assert.ok(w*h<=8000000&&w<=4096&&h<=4096);
+});
+test("ruler snaps to 15 degree steps and clips to paper",()=>{
+  const [x,y]=rulerEnd([100,100],[400,105]);
+  assert.equal(y,100);
+  assert.ok(x>=400);
+  const [u,v]=rulerEnd([400,400],[2100,2100]);
+  assert.equal(v,960);
+  assert.ok(Math.abs(u-v)<.001);
 });

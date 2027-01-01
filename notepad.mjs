@@ -2,7 +2,7 @@ import {pdfInk} from "./pdf-ink.mjs";
 import {sheet,pagePDF,pdfWriter} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
-import {strokeHit,visibleRuns,shiftInk,validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge} from "./pad-data.mjs";
+import {inkWindow,rulerEnd,strokeHit,visibleRuns,shiftInk,validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
 import {createLocalOCR,prepareInk} from "./ocr.mjs";
 
@@ -143,6 +143,28 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #clearInk{color:var(--ink)}
 #clearInk:hover{color:var(--panel)}
 #pagePosition{font-variant-numeric:tabular-nums;white-space:nowrap}
+#viewport{position:relative}
+#viewport #sharpInk{position:absolute;background:transparent;pointer-events:none;max-width:none;border:0;border-radius:0;margin:0}
+#sizeRail{display:flex;gap:7px;align-items:center;flex:none;white-space:nowrap;padding:0 5px;font-size:13px}
+#sizeRail[hidden]{display:none}
+#sizeRail input[type=range]{width:110px;min-height:36px;padding:0;margin:0;accent-color:var(--ink);touch-action:none}
+#sizeRail output{font-size:13px;font-variant-numeric:tabular-nums;min-width:32px}
+#sizeDot{display:grid;place-items:center;width:28px;height:28px;background:white;border-radius:50%;border:1px solid var(--hair)}
+#sizeDot i{display:block;border-radius:50%}
+#sizeRail input[type=color]{width:32px;height:32px;padding:2px}
+#inkKit label{white-space:nowrap}
+#wideView nav{max-width:calc(100% - 16px)}
+#wideView nav #sizeRail{border-inline:1px solid var(--hair)}
+#wideView #extras{max-height:calc(100dvh - 110px);overflow-y:auto}
+@media(max-width:700px){
+ #wideView nav{flex-wrap:wrap;justify-content:center;gap:0;width:calc(100% - 16px)}
+ #wideView nav button{width:7.1%;min-width:0;height:36px}
+ #wideView nav svg{width:18px;height:18px}
+ #wideView nav #sizeRail{order:1;flex-basis:100%;justify-content:center;border:none}
+ #wideView nav #sizeRail input[type=range]{width:44%}
+ #wideView #extras:not([hidden]){top:calc(max(12px,env(safe-area-inset-top)) + 96px);max-height:calc(100dvh - 134px)}
+ #wideView.bottom #extras:not([hidden]){top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 96px)}
+}
 </style>
 <dialog id=pdfBook aria-label="Export pages">
 <h2>Export pages</h2>
@@ -175,7 +197,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <select id=more aria-label="Page actions"><option value="">Page options</option><option value=copy>Duplicate page</option><option value=png>Save ink as PNG</option><option value=clear>Clear ink</option><option value=remove>Delete page</option><option value=restore>Import notebook</option></select>
 <input type=file id=importFile accept=".json" hidden><small id=statusLine role=status></small></div>
 <main><article><small>Lecture title</small><input maxlength=250 id=subject aria-label=Title placeholder=Untitled>
-<nav aria-label="Writing tools"><button id=pen class=on>Pen</button><button id=marker>Highlight</button><button id=erase>Eraser</button><button id=pan>Pan</button><button id=lassoTool>Lasso</button><button id=allInk>Select all ink</button><button id=pasteInk disabled>Paste ink</button>
+<nav aria-label="Writing tools"><button id=pen class=on>Pen</button><button id=marker>Highlight</button><button id=erase>Eraser</button><div id=sizeRail><span id=sizeDot aria-hidden=true><i></i></span><input id=sizeRange type=range min=1 max=12 step=1 aria-label="Pen thickness"><output id=sizeValue for=sizeRange></output><input type=color id=toolColour aria-label="Current tool colour"></div><button id=pan>Pan</button><button id=lassoTool>Lasso</button><button id=allInk>Select all ink</button><button id=pasteInk disabled>Paste ink</button>
 <input type=color id=ink value="#202126" aria-label="Ink color">
 <select id=weight aria-label="Stroke width"><option value=2>Fine</option><option value=5 selected>Medium</option><option value=9>Bold</option><option value=1>1 px</option><option value=3>3 px</option><option value=4>4 px</option><option value=6>6 px</option><option value=7>7 px</option><option value=8>8 px</option><option value=10>10 px</option><option value=11>11 px</option><option value=12>12 px</option></select>
 <button id=undo>↶ Undo</button><button id=redo>↷ Redo</button>
@@ -184,8 +206,11 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <label><input type=checkbox id=pencil> Pen only</label><button id=clearInk>Clear all ink</button><button id=appendPage>New page</button><button id=quickInk>Read handwriting</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
 <div id=inkKit>
+<select id=penStyle aria-label="Pen style"><option value=pressure>Pressure pen</option><option value=mono>Monoline</option></select>
+<label><input type=checkbox id=ruler>Ruler · 15° snap</label>
+<label><input type=checkbox id=autoReturn>Return after erasing</label>
   <label>Pen <select id=stabilizer aria-label="Pen smoothing"><option value=0>Natural</option><option selected value=1>Smooth</option><option value=2>Extra smooth</option></select></label>
-  <select id=eraseType aria-label="Eraser type"><option value=pixel>Pixel eraser</option><option value=object>Object eraser</option></select>
+  <select id=eraseType aria-label="Eraser type"><option value=pixel>Pixel eraser</option><option value=object>Object eraser</option><option value=highlights>Highlights only</option></select>
   <select id=eraseSize aria-label="Eraser size"><option value=2>Small eraser</option><option selected value=5>Medium eraser</option><option value=10>Large eraser</option></select>
   <div id=swatches aria-label="Highlighter colours"></div>
 </div>
@@ -199,7 +224,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <label><input type=checkbox id=autoSheet> Auto page at bottom</label>
 </div>
 <div id=selection hidden><span id=selectedCount></span><button id=copyInk>Copy</button><button id=cutInk>Cut</button><button id=duplicateInk>Duplicate</button><button id=readSelection>Read selection</button><button id=smoothSelected>Smooth</button><button id=shapeSelected>Fit shape</button><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
-<div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
+<div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas><canvas id=sharpInk hidden width=1 height=1 aria-hidden=true></canvas></div>
 <button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read handwriting</button> <button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <div id=textTools><button id=allText>Select all text</button><button id=copyText>Copy text</button><button id=textUp>↑ Line</button><button id=textDown>↓ Line</button><button id=textGrip>Drag lines</button><small id=textResult role=status></small></div>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
@@ -258,9 +283,54 @@ $('pages').onchange=e=>openPage(+e.target.value)
 $('add').onclick=()=>{const next=blank();if(page.folder)next.folder=page.folder.slice();db.list.push(next);openPage(db.list.length-1);$('subject').select()}
 $('subject').oninput=e=>{page.title=e.target.value;menu();save()}
 $('notes').oninput=e=>{page.text=e.target.value;update();save()}
-const c=$('pad'),ctx=c.getContext('2d')
+const c=$('pad'),paperContext=c.getContext('2d'),detail=$('sharpInk');
+let ctx=paperContext,frameKey='';
+function clearDrawing(){
+  ctx.save();ctx.resetTransform();
+  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.restore();
+}
+// Keep the original coordinate system for hit testing and saved stroke data.
+// Paint vectors directly at display resolution instead of scaling a bitmap.
+function syncDetail(){
+  if(!host.isConnected||!page)return;
+  const enabled=wide.open||!$('splitNotes').hidden;
+  if(!enabled){
+    if(ctx!==paperContext){
+      ctx=paperContext;frameKey='';detail.hidden=true;
+      detail.width=detail.height=1;
+      markSelection();
+    }
+    return;
+  }
+  const w=Math.min(viewport.clientWidth,c.clientWidth),h=Math.min(viewport.clientHeight,c.clientHeight);
+  if(!w||!h)return;
+  const [pw,ph]=inkWindow(w,h,window.devicePixelRatio);
+  const x=viewport.scrollLeft,y=viewport.scrollTop;
+  const key=[w,h,pw,ph,x,y,c.clientWidth,c.clientHeight].join('/');
+  if(frameKey===key)return;
+  if(ctx===paperContext)paperContext.clearRect(0,0,c.width,c.height);
+  detail.hidden=false;
+  detail.style.cssText='width:'+w+'px;height:'+h+'px;left:'+x+'px;top:'+y+'px';
+  if(detail.width!==pw)detail.width=pw;
+  if(detail.height!==ph)detail.height=ph;
+  ctx=detail.getContext('2d');
+  ctx.setTransform(pw/w*c.clientWidth/1600,0,0,ph/h*c.clientHeight/960,-x*pw/w,-y*ph/h);
+  frameKey=key;
+  markSelection();
+}
+// OCR and downloads always use the entire page, even when zoomed or panned.
+function fullSheet(){
+  if(ctx===paperContext)return c;
+  const image=document.createElement('canvas');
+  image.width=1600;image.height=960;
+  const brush=image.getContext('2d');
+  for(const l of page.lines)l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b,brush));
+  return image;
+}
+
 function segment(l,a,b,brush=ctx){brush.globalCompositeOperation=l.erase?'destination-out':l.marker?'destination-over':'source-over';brush.strokeStyle=l.color;brush.lineWidth=l.erase?8*(l.width||5):l.marker?6*l.width:(l.width||5)*(.4+1.2*b[2]);brush.lineCap='round';brush.beginPath();brush.moveTo(...a);brush.lineTo(b[0]+.01,b[1]);brush.stroke()}
-function draw(skip){ctx.clearRect(0,0,c.width,c.height);for(let l of page.lines)if(!skip?.has(l)&&(!objectErase||(!hitObjects.has(l)&&l!==page.lines.at(-1))))l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b))}
+function draw(skip){clearDrawing();for(let l of page.lines)if(!skip?.has(l)&&(!objectErase||(!hitObjects.has(l)&&l!==page.lines.at(-1))))l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b))}
 let drag=null,penDown=false;
 pencilBridge(c,()=>penDown);
 let selection=[],selectionPath=[],placing=false,origin=null;
@@ -333,7 +403,9 @@ function useTool(id){
   resetSelection();draw();
   for(const key of ['pen','marker','erase','pan'])$(key).className=key===id?'on':'';
   $('lassoTool').className=id==='lasso'?'on':'';
+  if(['pen','marker'].includes(id))previousBrush=id;
   mode=id;
+  refreshRail();
   $('shape').value=['line','box','oval','lasso'].includes(id)?id:'pen';
   c.style.cursor=id==='pan'?'grab':'crosshair';
   panel(false);
@@ -341,20 +413,64 @@ function useTool(id){
 for(const id of ['pen','marker','erase','pan'])$(id).onclick=()=>useTool(id);
 $('shape').onchange=e=>useTool(e.target.value);
 $('lassoTool').onclick=()=>useTool('lasso');
+let markerWidth=0,previousBrush='pen';
+function widthFor(id){
+  if(id==='erase')return +$('eraseSize').value;
+  if(id==='marker'&&markerWidth)return markerWidth;
+  return +$('weight').value;
+}
+function refreshRail(){
+  const erase=mode==='erase',mark=mode==='marker';
+  $('sizeRail').hidden=mode==='pan'||mode==='lasso';
+  const size=widthFor(mode);
+  const diameter=size*(erase?($('eraseType').value==='pixel'?8:4):mark?6:1);
+  $('sizeRange').value=size;
+  $('sizeRange').setAttribute('aria-label',erase?'Eraser diameter':mark?'Marker thickness':'Pen thickness');
+  $('sizeRange').setAttribute('aria-valuetext',diameter+' px');
+  $('sizeValue').textContent=diameter+' px';
+  const colour=$(mark?'highlightColor':'ink').value;
+  $('toolColour').hidden=erase;
+  $('toolColour').value=colour;
+  const dot=$('sizeDot').firstElementChild;
+  dot.style.width=dot.style.height=Math.min(24,Math.max(2,diameter))+'px';
+  dot.style.background=erase?'transparent':colour;
+  dot.style.border=erase?'1px solid #333':'none';
+}
+$('sizeRange').oninput=e=>{
+  if(mode==='marker')markerWidth=+e.target.value;
+  else $(mode==='erase'?'eraseSize':'weight').value=e.target.value;
+  refreshRail();
+};
+$('toolColour').oninput=e=>{
+  $(mode==='marker'?'highlightColor':'ink').value=e.target.value;
+  markColour();refreshRail();
+};
+$('ink').oninput=()=>{useTool('pen');refreshRail()};
+$('weight').onchange=()=>{
+  if(mode==='marker')markerWidth=+$('weight').value;
+  refreshRail();
+};
+$('ruler').onchange=()=>useTool($('ruler').checked?'line':'pen');
+$('penStyle').onchange=()=>useTool('pen');
+for(let i=1;i<=12;i++){
+  if(![2,5,10].includes(i))$('eraseSize').add(new Option('Size '+i,i));
+}
+refreshRail();
+
 function position(e,r=c.getBoundingClientRect()){
-  return [Math.round((e.clientX-r.left)*160000/r.width)/100,Math.round((e.clientY-r.top)*96000/r.height)/100,Math.round((e.pressure||.5)*100)/100];
+  return [Math.round((e.clientX-r.left)*160000/r.width)/100,Math.round((e.clientY-r.top)*96000/r.height)/100,mode==='pen'&&$('penStyle').value==='mono' ? .5 : Math.round((e.pressure||.5)*100)/100];
 }
 let objectErase=false,hitObjects=null;
 function point(b){
   const l=page.lines.at(-1);
   if(['line','box','oval'].includes(mode)){
-    l.points=geometry(mode,origin,b);draw();return;
+    l.points=geometry(mode,origin,mode==='line'&&$('ruler').checked?rulerEnd(origin,b):b);draw();return;
   }
   const last=l.points.at(-1);
   if(objectErase){
     let changed=false;
     for(const line of page.lines){
-      if(line===l||line.erase||hitObjects.has(line))continue;
+      if(line===l||line.erase||hitObjects.has(line)||($('eraseType').value==='highlights'&&!line.marker))continue;
       if(strokeHit(line,last||b,b,l.width*2)){hitObjects.add(line);changed=true}
     }
     l.points.push(b);
@@ -400,9 +516,9 @@ c.onpointerdown=e=>{
   if(selection.length){resetSelection();draw()}
   if($('cleanupStatus').textContent!=='Last stroke or lasso selection')$('cleanupStatus').textContent='Last stroke or lasso selection';
   origin=position(e);active=e.pointerId;captureInk(c,active);penDown=e.pointerType==="pen";
-  objectErase=mode==='erase'&&$('eraseType').value==='object';
+  objectErase=mode==='erase'&&$('eraseType').value!=='pixel';
   hitObjects=objectErase?new Set():null;
-  page.lines.push({erase:mode==='erase',color:mode==='marker'?$('highlightColor').value:mode==='lasso'?'#326fd1':$('ink').value,marker:mode==='marker',width:Number($(mode==='erase'?'eraseSize':'weight').value),points:[]});point(origin)}
+  page.lines.push({erase:mode==='erase',color:mode==='marker'?$('highlightColor').value:mode==='lasso'?'#326fd1':$('ink').value,marker:mode==='marker',width:widthFor(mode),points:[]});point(origin)}
 c.onpointermove=e=>{
   if(drag?.id===e.pointerId&&drag.ink){
     const [x,y]=position(e);
@@ -459,8 +575,10 @@ c.onlostpointercapture=c.onpointerup=c.onpointercancel=e=>{
     const last=page.lines.at(-1)?.points.at(-1);
     if(last&&Math.hypot(last[0]-end[0],last[1]-end[1])>.5)point(end);
   }
+  const returnTool=end&&mode==='erase'&&$('autoReturn').checked;
   const extend=end&&mode==='pen'&&$('autoSheet').checked&&end[1]>=938;
   if(active===e.pointerId||drag?.id===e.pointerId)finish();
+  if(returnTool)useTool(previousBrush);
   if(extend&&!unsaved)extendSheet();
 };
 const historyByPage=new WeakMap();
@@ -998,7 +1116,7 @@ $('vision').onclick=async()=>{
 
   finish();resetSelection();draw();
   if(reuseReading('cloud'))return;
-  const input=prepareInk(c);
+  const input=prepareInk(fullSheet());
   if(!input){status.textContent='Write on the pad first.';return}
   const image=input.render(0).toDataURL('image/png');
   status.textContent='Send this page’s visible ink to Cloudflare Workers AI for transcription? You can review the draft before adding it.';
@@ -1046,7 +1164,7 @@ async function readLocalInk(input=null,source='local'){
   $('scanStatus').textContent='Preparing ink…';
   let worker;
   try{
-    const prepared=input??prepareInk(c);
+    const prepared=input??prepareInk(fullSheet());
     if(!prepared){$('scanStatus').textContent='No readable strokes found.';return}
     $('scanStatus').textContent='Loading English reader…';
     worker=await createLocalOCR(()=>{},controller.signal);
@@ -1207,7 +1325,7 @@ function exitWide(){
   wide.after(editor);
   $('zoom').value='100';c.style.removeProperty('--scale');
   $('noticePad').hidden=true;viewport.scrollTo(0,0);
-  $('wide').focus({preventScroll:true});
+  syncDetail();$('wide').focus({preventScroll:true});
 }
 wide.oncancel=e=>{e.preventDefault();exitWide()};
 editor.onfullscreenchange=()=>{if(!document.fullscreenElement&&wide.open&&wide.dataset.native==='yes')exitWide()};
@@ -1219,7 +1337,7 @@ function enterWide(){
   wide.dataset.native='no';wide.append(editor);
   for(const id of fingers.keys())if(c.isConnected){try{c.setPointerCapture(id)}catch{}}
   wide.showModal();
-  viewport.scrollTo(0,0);
+  viewport.scrollTo(0,0);syncDetail();
   if(document.fullscreenEnabled&&editor.requestFullscreen){
     editor.requestFullscreen({navigationUI:'hide'}).then(()=>{if(root.fullscreenElement===editor)wide.dataset.native='yes'}).catch(()=>{});
   }
@@ -1231,7 +1349,7 @@ function zoomTo(scale,x=viewport.clientWidth/2,y=viewport.clientHeight/2){
   }
   const left=(viewport.scrollLeft+x)/c.offsetWidth,top=(viewport.scrollTop+y)/c.offsetHeight;
   c.style.setProperty('--scale',scale);
-  viewport.scrollTo(left*c.offsetWidth-x,top*c.offsetHeight-y);
+  viewport.scrollTo(left*c.offsetWidth-x,top*c.offsetHeight-y);syncDetail();
 }
 $('zoom').onchange=()=>{
   const scale=Number($('zoom').value)/100;
@@ -1414,12 +1532,12 @@ function download(blob,ext,title=page.title){
   a.download=(title.trim()||'Lecture').slice(0,100)+ext;
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
-$('pdf').onclick=()=>{finish();resetSelection();draw();download(pagePDF(page,c),'.pdf')};
+$('pdf').onclick=()=>{finish();resetSelection();draw();download(pagePDF(page,fullSheet()),'.pdf')};
 $('more').onchange=e=>{
   const action=e.target.value;e.target.value='';
   if(active!==null)return;
   if(action==='png'){resetSelection();draw()}
-  if(action==='png')sheet(page,c).toBlob(blob=>download(blob,'.png'));
+  if(action==='png')sheet(page,fullSheet()).toBlob(blob=>download(blob,'.png'));
   if(action==='copy'){
     const copy=structuredClone(page);
     copy.title=copy.title.slice(0,242)+' (copy)';copy.log=[];
@@ -1450,7 +1568,7 @@ function splitNotes(on){
   const pane=$('splitNotes');
   if(on===!pane.hidden)return true;
   if(on){
-    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['quickInk','splitBar'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['pan','splitBar'],['lassoTool','splitBar'],['allInk','splitBar'],['pasteInk','splitBar'],['clearInk','splitBar'],['appendPage','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['inkKit','splitNotes'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['textTools','splitNotes'],['notes','splitNotes']]){
+    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['quickInk','splitBar'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['sizeRail','splitBar'],['pan','splitBar'],['lassoTool','splitBar'],['allInk','splitBar'],['pasteInk','splitBar'],['clearInk','splitBar'],['appendPage','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['inkKit','splitNotes'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['textTools','splitNotes'],['notes','splitNotes']]){
       const element=id==='pencil'?$(id).parentElement:$(id);
       const slot=document.createComment(id);
       element.before(slot);moved.push({slot,element});
@@ -1463,9 +1581,14 @@ function splitNotes(on){
     $('zoom').value='100';c.style.removeProperty('--scale');
   }
   pane.hidden=!on;
+  requestAnimationFrame(syncDetail);
   viewport.scrollTo(0,0);
   return true;
 }
 pdfInk(root,pencil,download,splitNotes);
+viewport.addEventListener('scroll',syncDetail,{passive:true});
+const resolutionObserver=new ResizeObserver(syncDetail);
+resolutionObserver.observe(viewport);
+resolutionObserver.observe(c);
 openPage(Number.isInteger(requestedPage)&&db.list[requestedPage]?requestedPage:db.i)
 }
