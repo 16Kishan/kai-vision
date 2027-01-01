@@ -222,3 +222,32 @@ export function lectureReview(text,log=[]){
   concepts.sort((a,b)=>Number(b.retry)-Number(a.retry));
   return {summary:summary.length?summary:rows.slice(0,4).map(r=>r.text),concepts:concepts.slice(0,8)};
 }
+
+// Store terms instead of copying whole passages into every report.
+export function packPractice(cards,questions,answers){
+  const terms=new Map(cards.map(c=>[c.question,c.term]));
+  return questions.map((q,i)=>{
+    const reverse=q.answer!==q.term;
+    return {term:q.term,reverse,options:reverse?q.options.map(value=>terms.get(value)):q.options,
+      picked:answers[i]===null?-1:q.options.indexOf(answers[i])};
+  });
+}
+
+export function readPractice(cards,report){
+  if(!Array.isArray(report)||!report.length||report.length>20)return null;
+  const byTerm=new Map(cards.map(c=>[c.term,c]));
+  const questions=[],answers=[];
+  for(const item of report){
+    if(!item||typeof item.reverse!=="boolean"||!byTerm.has(item.term))return null;
+    const {term,options,picked,reverse}=item;
+    if(!Array.isArray(options)||options.length<2||options.length>4||!options.includes(term)||
+      !options.every(t=>byTerm.has(t))||!Number.isInteger(picked)||picked< -1||picked>=options.length)return null;
+    const card=byTerm.get(term);
+    const choices=reverse?options.map(t=>byTerm.get(t).question):options;
+    if(new Set(choices).size!==choices.length)return null;
+    questions.push({...card,options:choices,answer:reverse?card.question:term,
+      prompt:reverse?'Which description matches “'+term+'”?':card.question});
+    answers.push(picked<0?null:choices[picked]);
+  }
+  return {questions,answers};
+}
