@@ -782,6 +782,9 @@ function syntheticPdf() {
     await page.locator("#library-subject").selectOption("Programming");
     assert.equal(await page.locator(".library-card").count(),1);
     await page.locator("#library-reset").click();
+    await page.locator("#library-sort").selectOption("subject");
+    await page.locator(".subject-heading").filter({hasText:"Programming"}).waitFor();
+    assert.equal(await page.locator(".library-card").count(),3);
     await page.locator("#library-sort").selectOption("title");
     assert.equal(await page.locator(".library-card h3").first().innerText(),"Java OOP");
     await page.locator("#library-query").fill("absent");
@@ -884,11 +887,31 @@ function syntheticPdf() {
     await page.getByRole("button",{name:"Save notes",exact:true}).click();
     await page.getByRole("button",{name:"Bookmark page"}).click();
     await page.getByRole("button",{name:"← Notebook"}).click();
+    assert.equal(await page.locator("#note-page").inputValue(),"2");
+    await page.locator("#saved-kind").selectOption("bookmarks");
+    await page.locator("#saved-query").fill("not present");
+    await page.getByText("No matching passages.").waitFor();
+    await page.locator("#saved-query").fill("revision");
     await page.getByText("Synthetic revision annotation",{exact:true}).waitFor();
     await page.locator(".saved-passage").getByRole("button",{name:"Open",exact:true}).click();
     assert.equal(await page.locator("#note-editor").inputValue(),"Synthetic revision annotation");
     await page.getByRole("button",{name:"Next page →"}).click();
     assert.equal(await page.locator("#note-editor").inputValue(),"");
+    await page.locator("#jump-page").fill("1");
+    await page.locator("#jump-page").press("Enter");
+    await page.getByText("PAGE 1 / 3",{exact:true}).waitFor();
+    await page.locator("#find-text").fill("process");
+    await page.locator("#find-text").press("Enter");
+    await page.getByRole("button",{name:"Next match"}).click();
+    await page.getByText("PAGE 2 / 3",{exact:true}).waitFor();
+    assert.match(await page.locator(".note-source mark").innerText(),/process/i);
+    await page.getByRole("button",{name:"Library",exact:true}).click();
+    await page.locator(".library-card").filter({hasText:"Operating Systems"}).getByRole("button",{name:"Open notes →"}).click();
+    assert.equal(await page.locator("#note-editor").inputValue(),"Synthetic revision annotation");
+    for(const width of [320,768,1440]){
+      await page.setViewportSize({width,height:844});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Reader overflow at "+width);
+    }
     await page.getByRole("button",{name:"Planner",exact:true}).click();
     await page.getByRole("button",{name:"Progress",exact:true}).click();
     const downloadPromise=page.waitForEvent("download");

@@ -60,3 +60,28 @@ export function revisionReport(plan,activity,now=new Date(),performance=null) {
     "Flashcard daily history starts with the logging update; prior activity is not reconstructed.");
   return lines.join("\n")+"\n";
 }
+
+// One result per source page. Keep original offsets so the reader can mark
+// the match without rewriting PDF text or storing a separate search index.
+export function findPages(pages,query) {
+  const phrase=query.trim().slice(0,160);
+  if(!phrase)return [];
+  const literal=phrase.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+");
+  const pattern=new RegExp(literal,"iu");
+  const results=[];
+  pages.forEach((text,index)=>{
+    const match=pattern.exec(text);
+    if(match)results.push({page:index+1,start:match.index,end:match.index+match[0].length});
+  });
+  return results;
+}
+
+export function filterPassages(entries,query,kind){
+  const normalize=text=>text.normalize("NFKC").toLowerCase().replace(/\s+/g," ");
+  const key=normalize(query.trim());
+  return entries.filter(item=>{
+    if(kind==="bookmarks"&&!item.bookmarked || kind==="notes"&&!item.note)return false;
+    return !key || [item.doc.name,item.doc.subject,item.note,item.doc.pages[item.page-1]]
+      .some(text=>normalize(text||"").includes(key));
+  });
+}
