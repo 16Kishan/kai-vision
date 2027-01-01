@@ -95,7 +95,7 @@ export function summarize(rows, limit = 5) {
 }
 
 // Keep the original term for progress, even when the index chose only one word.
-function quizCard(card) {
+export function quizCard(card) {
   const subject = !card.text.includes("=") && !/^_____ (?:is|are|means|refers to) /i.test(card.question) && card.text.match(
     /^(?:an? |the )?([\p{L}\d+#-]+(?: +[\p{L}\d+#-]+){0,5}) +(?:assigns|saves|occurs|prevents|evicts|stores|uses|provides|manages|controls|allows|requires|supports|contains|converts|executes|returns|describes|defines|maps|divides|allocates|selects|reduces|handles|consists of|happens|works|runs|:|—) /iu
   );

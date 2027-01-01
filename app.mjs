@@ -3,7 +3,7 @@ import {notepad} from "./notepad.mjs";
 import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
 import {readFocus,dayKey,folderSyllabi,sessionBreakdown,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
 import { profile } from "./profile.mjs";
-import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summarize, quizQuestions, packPractice, readPractice, libraryView } from "./engine.mjs";
+import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summarize, quizCard, quizQuestions, packPractice, readPractice, libraryView } from "./engine.mjs";
 import { studyPlan, performanceDashboard, studentDashboard, dailyRevision } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } from "./review.mjs";
@@ -271,7 +271,7 @@ function show(name,requestedPage) {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5);
     $("#progress").innerHTML += weak.length
-      ? "To revisit · " + esc(weak.map((x) => x[0]).join(", "))
+      ? "To revisit · " + esc(weak.map(([term]) => topicLabel(cards,term)).join(", "))
       : "No quiz terms waiting for review.";
     for (const h of d.history.slice(-5).reverse())
       $("#progress").innerHTML +=
@@ -1398,6 +1398,11 @@ if (!location.hash) {
   }
 }
 
+function topicLabel(sourceCards,term){
+  const card=sourceCards.find(c=>c.term===term);
+  return card?quizCard(card).label:term;
+}
+
 function renderStudentDashboard(){
   const missing=[];
   function local(label,key,parse){
@@ -1471,9 +1476,13 @@ function renderStudentDashboard(){
   }
   button("Open planner →",()=>show("Planner"),"",plans);
   topics.hidden=!weak.length;
+  const decks=new Map([[d,cards]]);
   for(const w of weak.slice(0,5)){
+    const doc=docs[w.id];
+    if(!w.pad&&!decks.has(doc))decks.set(doc,deck(index(doc.pages)));
+    const label=w.pad?w.term:topicLabel(decks.get(doc),w.term);
     const reason=w.skip?"Skipped":w.pad||w.count===1?"Last try incorrect":w.count+" misses";
-    button(w.term+" · "+w.source+" — "+reason,()=>{
+    button(label+" · "+w.source+" — "+reason,()=>{
       if(w.pad)return show("Notepad",w.id);
       openDoc(docs[w.id],"Quiz");
       const [question]=quizQuestions(cards,{[w.term]:1},"weak",1);
