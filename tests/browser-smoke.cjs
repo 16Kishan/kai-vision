@@ -216,6 +216,7 @@ function syntheticPdf() {
     assert.ok(await tablet.locator("#preferencesPanel").isHidden());
     assert.ok(await tablet.locator("#filePanel").isHidden());
     assert.ok(await tablet.locator("#appendPage").isHidden());
+    assert.ok(await pad.evaluate(c=>c.parentElement.scrollHeight<=c.offsetHeight+1),"No blank scroll below sheet");
     const selectionGuard=await tablet.locator("#pencil").evaluate(input=>{
       const label=input.parentElement,root=input.getRootNode();
       const check=(node,event)=>node.dispatchEvent(new Event(event,{bubbles:true,cancelable:true}));

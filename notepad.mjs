@@ -144,6 +144,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #clearInk:hover{color:var(--panel)}
 #pagePosition{font-variant-numeric:tabular-nums;white-space:nowrap}
 #viewport{position:relative}
+#viewport #sharpInk[hidden]{display:none}
 #viewport #sharpInk{position:absolute;background:transparent;pointer-events:none;max-width:none;border:0;border-radius:0;margin:0}
 #sizeRail{display:flex;gap:7px;align-items:center;flex:none;white-space:nowrap;padding:0 5px;font-size:13px}
 #sizeRail[hidden]{display:none}
