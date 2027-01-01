@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {geometry,enclosed,validatePad,smoothInk,tidyShape} from "./pad-data.mjs";
+import {geometry,enclosed,validatePad,smoothInk,tidyShape,strokeHit,visibleRuns,shiftInk} from "./pad-data.mjs";
 
 test("shapes stay editable as notebook strokes and lasso catches crossing lines",()=>{
   const line={color:"#123456",width:7,erase:false,points:geometry("line",[0,20],[100,20])};
@@ -29,4 +29,21 @@ test("shape fitting distinguishes open lines, boxes, ellipses and handwriting",(
   assert.notEqual(tidyShape(oval),oval);
   const text=[[0,0,.5],[10,35,.5],[20,0,.5],[30,35,.5],[40,0,.5]];
   assert.equal(tidyShape(text),text);
+});
+
+test("object eraser hits fast crossings and dots without deleting distant strokes",()=>{
+  const l={points:geometry('line',[0,50],[200,50]),width:4};
+  assert.ok(strokeHit(l,[100,0],[100,100],2));
+  assert.ok(strokeHit({...l,points:[[10,50,.4]]},[10,50],[10,50],2));
+  assert.equal(strokeHit(l,[100,0],[100,42],2),false);
+});
+test("copying across an erased gap does not replay the eraser",()=>{
+  const l={erase:false,color:'#ababab',points:geometry('line',[0,50],[200,50]),width:4};
+  const mask={erase:true,width:5,points:geometry('line',[100,0],[100,100])};
+  const moved=shiftInk(visibleRuns(l,[mask]),10,20);
+  assert.equal(moved.length,2);
+  assert.ok(moved.every(x=>!x.erase));
+  assert.ok(moved[0].points.at(-1)[0]<90&&moved[1].points[0][0]>130);
+  assert.equal(moved[0].points[0][1],70);
+  assert.equal(l.points[0][1],50);
 });

@@ -2,7 +2,7 @@ import {pdfInk} from "./pdf-ink.mjs";
 import {sheet,pagePDF,pdfWriter} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
-import {validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge} from "./pad-data.mjs";
+import {strokeHit,visibleRuns,shiftInk,validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
 import {createLocalOCR,prepareInk} from "./ocr.mjs";
 
@@ -121,6 +121,28 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #inkReview #preview button:not([hidden]){display:inline-block;font-size:15px;padding:10px;margin:4px 0}
 #inkReview #useScan{background:var(--ink);color:var(--panel)}
 #inkReview #scanStatus{display:block;margin-bottom:10px}
+#inkKit,#swatches,#textTools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#inkKit{margin-bottom:6px}
+#inkKit label{display:flex;align-items:center;gap:5px}
+#swatches button{width:31px;height:31px;padding:0;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--hair)}
+#swatches button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+#advanced,#selection,#textTools{font-size:14px}
+#advanced button,#selection button,#textTools button,#advanced select{padding:7px 9px}
+#selection:not([hidden]){background:var(--panel);border:1px solid var(--hair);border-radius:10px;padding:6px;margin:6px 0}
+#selection #selectedCount{font-size:13px}
+#wideView #selection:not([hidden]){top:auto;bottom:12px;transform:translateX(-50%);margin:0;max-height:30dvh;overflow:auto}
+#wideView.bottom #selection:not([hidden]){bottom:auto;top:12px}
+#wideView #advanced{max-width:100%}
+#wideView #advanced label{white-space:normal}
+#wideView #inkKit{flex-basis:100%;justify-content:center}
+#wideView #extras{width:min(730px,95%)}
+#splitNotes #inkKit{padding:6px;flex-wrap:nowrap;overflow:auto}
+#splitNotes #inkKit>*{flex:none}
+#splitNotes #textTools{padding-inline:8px}
+#textGrip{touch-action:none;cursor:grab}
+#clearInk{color:var(--ink)}
+#clearInk:hover{color:var(--panel)}
+#pagePosition{font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 <dialog id=pdfBook aria-label="Export pages">
 <h2>Export pages</h2>
@@ -153,25 +175,33 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <select id=more aria-label="Page actions"><option value="">Page options</option><option value=copy>Duplicate page</option><option value=png>Save ink as PNG</option><option value=clear>Clear ink</option><option value=remove>Delete page</option><option value=restore>Import notebook</option></select>
 <input type=file id=importFile accept=".json" hidden><small id=statusLine role=status></small></div>
 <main><article><small>Lecture title</small><input maxlength=250 id=subject aria-label=Title placeholder=Untitled>
-<nav aria-label="Writing tools"><button id=pen class=on>Pen</button><button id=marker>Highlight</button><button id=erase>Eraser</button><button id=pan>Pan</button>
+<nav aria-label="Writing tools"><button id=pen class=on>Pen</button><button id=marker>Highlight</button><button id=erase>Eraser</button><button id=pan>Pan</button><button id=lassoTool>Lasso</button><button id=allInk>Select all ink</button><button id=pasteInk disabled>Paste ink</button>
 <input type=color id=ink value="#202126" aria-label="Ink color">
 <select id=weight aria-label="Stroke width"><option value=2>Fine</option><option value=5 selected>Medium</option><option value=9>Bold</option><option value=1>1 px</option><option value=3>3 px</option><option value=4>4 px</option><option value=6>6 px</option><option value=7>7 px</option><option value=8>8 px</option><option value=10>10 px</option><option value=11>11 px</option><option value=12>12 px</option></select>
 <button id=undo>↶ Undo</button><button id=redo>↷ Redo</button>
 <select id=paper aria-label="Paper style"><option value=dots>Dotted</option><option value=ruled>Ruled</option><option value=grid>Grid</option><option value=plain>Plain</option></select>
 <select id=zoom aria-label="Zoom"><option value=100>Fit width</option><option value=125>125%</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
-<label><input type=checkbox id=pencil> Pen only</label><button id=quickInk>Read handwriting</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
+<label><input type=checkbox id=pencil> Pen only</label><button id=clearInk>Clear all ink</button><button id=appendPage>New page</button><button id=quickInk>Read handwriting</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
+<div id=inkKit>
+  <label>Pen <select id=stabilizer aria-label="Pen smoothing"><option value=0>Natural</option><option selected value=1>Smooth</option><option value=2>Extra smooth</option></select></label>
+  <select id=eraseType aria-label="Eraser type"><option value=pixel>Pixel eraser</option><option value=object>Object eraser</option></select>
+  <select id=eraseSize aria-label="Eraser size"><option value=2>Small eraser</option><option selected value=5>Medium eraser</option><option value=10>Large eraser</option></select>
+  <div id=swatches aria-label="Highlighter colours"></div>
+</div>
 <div id=advanced>
 <select id=cleanup aria-label="Clean up ink"><option value="">Clean up ink</option><option value=smooth>Smooth writing</option><option value=shape>Fit shape</option></select>
 <small id=cleanupStatus role=status>Last stroke or lasso selection</small>
 <select id=shape aria-label="Drawing tool"><option value=pen>Freehand</option><option value=line>Line</option><option value=box>Rectangle</option><option value=oval>Ellipse</option><option value=lasso>Lasso</option></select>
 <label>Highlight <input type=color id=highlightColor aria-label="Highlighter colour" value="#bdebd9"></label>
-<button id=previousSheet>← Page</button><button id=nextSheet>Page →</button><button id=extend>＋ Continue</button>
+<span id=pagePosition></span><button id=previousSheet>← Page</button><button id=nextSheet>Page →</button><button id=extend>＋ Continue</button>
+<button id=insertBefore>Insert before</button><button id=cloneSheet>Duplicate page</button><button id=earlier>Move earlier</button><button id=later>Move later</button>
 <label><input type=checkbox id=autoSheet> Auto page at bottom</label>
 </div>
-<div id=selection hidden><span id=selectedCount></span><button id=readSelection>Read selection</button><button id=smoothSelected>Smooth</button><button id=shapeSelected>Fit shape</button><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
+<div id=selection hidden><span id=selectedCount></span><button id=copyInk>Copy</button><button id=cutInk>Cut</button><button id=duplicateInk>Duplicate</button><button id=readSelection>Read selection</button><button id=smoothSelected>Smooth</button><button id=shapeSelected>Fit shape</button><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
 <button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read handwriting</button> <button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
+<div id=textTools><button id=allText>Select all text</button><button id=copyText>Copy text</button><button id=textUp>↑ Line</button><button id=textDown>↓ Line</button><button id=textGrip>Drag lines</button><small id=textResult role=status></small></div>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
 <section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
@@ -218,19 +248,19 @@ try{
   host.textContent="Notepad storage unavailable. Existing data has been left unchanged.";
   return;
 }
-let cleared=null,page,stack=[],active=null,mode='pen',cards,index,record
+let page,active=null,mode='pen',cards,index,record
 const savedTime=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();const message='Saved locally · '+savedTime.format(Date.now());if($('statusLine').textContent!==message)$('statusLine').textContent=message}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.';
   $('noticePad').textContent=$('statusLine').textContent;$('noticePad').hidden=false}}
 function menu(){$('pages').replaceChildren(...db.list.map((p,i)=>new Option(p.title||'Untitled',i)));$('pages').value=db.i}
-function openPage(i){stopReading();lastRead=null;finish();resetSelection();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];$('previousSheet').disabled=i===0;$('nextSheet').disabled=i===db.list.length-1;showFolder();cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
+function openPage(i){stopReading();lastRead=null;finish();resetSelection();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];$('previousSheet').disabled=i===0;$('nextSheet').disabled=i===db.list.length-1;showFolder();$('pagePosition').textContent=(i+1)+' / '+db.list.length;$('earlier').disabled=i===0;$('later').disabled=i===db.list.length-1;$('textResult').textContent='';c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
 $('pages').onchange=e=>openPage(+e.target.value)
 $('add').onclick=()=>{const next=blank();if(page.folder)next.folder=page.folder.slice();db.list.push(next);openPage(db.list.length-1);$('subject').select()}
 $('subject').oninput=e=>{page.title=e.target.value;menu();save()}
 $('notes').oninput=e=>{page.text=e.target.value;update();save()}
 const c=$('pad'),ctx=c.getContext('2d')
 function segment(l,a,b,brush=ctx){brush.globalCompositeOperation=l.erase?'destination-out':l.marker?'destination-over':'source-over';brush.strokeStyle=l.color;brush.lineWidth=l.erase?8*(l.width||5):l.marker?6*l.width:(l.width||5)*(.4+1.2*b[2]);brush.lineCap='round';brush.beginPath();brush.moveTo(...a);brush.lineTo(b[0]+.01,b[1]);brush.stroke()}
-function draw(){ctx.clearRect(0,0,c.width,c.height);for(let l of page.lines)l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b))}
+function draw(skip){ctx.clearRect(0,0,c.width,c.height);for(let l of page.lines)if(!skip?.has(l)&&(!objectErase||(!hitObjects.has(l)&&l!==page.lines.at(-1))))l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b))}
 let drag=null,penDown=false;
 pencilBridge(c,()=>penDown);
 let selection=[],selectionPath=[],placing=false,origin=null;
@@ -249,13 +279,15 @@ function selectInk(path){
   $('cleanupStatus').textContent='Selected strokes';
   selection=enclosed(page.lines,path);selectionPath=path;
   if(!selection.length){resetSelection();draw();return}
+  updateBounds();markSelection();
+}
+function updateBounds(){
   let x=Infinity,y=Infinity,u=-Infinity,v=-Infinity;
   for(const l of selection)for(const [a,b] of l.points){
     x=Math.min(x,a);y=Math.min(y,b);u=Math.max(u,a);v=Math.max(v,b);
   }
   bounds={x,y,w:u-x,h:v-y};
-  $('selection').hidden=false;$('selectedCount').textContent=selection.length+' selected';
-  markSelection();
+  $('selection').hidden=false;$('selectedCount').textContent=selection.length+' selected · drag to move';
 }
 function cleanWriting(action){
   if(active!==null||placing)return;
@@ -273,8 +305,7 @@ function cleanWriting(action){
     status.textContent=action==='smooth'?'No pen strokes need smoothing.':'Try a single line, rectangle or oval in one stroke.';
     return;
   }
-  cleared=page.lines;stack=[];page.lines=next;
-  resetSelection();draw();save();
+  replaceInk(next);
   status.textContent=changed+(changed===1?' stroke updated':' strokes updated')+' · Undo to restore';
 }
 $('cleanup').onchange=e=>{
@@ -285,15 +316,14 @@ $('cleanup').onchange=e=>{
 $('smoothSelected').onclick=()=>cleanWriting('smooth');
 $('shapeSelected').onclick=()=>cleanWriting('shape');
 function editInk(target){
+  if(!selection.length)return;
   const chosen=new Set(selection);
-  cleared=page.lines;stack=[];
+  const next=page.lines.filter(l=>!chosen.has(l));
   if(target){
     const {x,y,w,h}=bounds;
-    const dx=Math.max(-x,Math.min(1600-x-w,target[0]-x-w/2));
-    const dy=Math.max(-y,Math.min(960-y-h,target[1]-y-h/2));
-    page.lines=page.lines.map(l=>chosen.has(l)?{...l,points:l.points.map(([a,b,p])=>[a+dx,b+dy,p])}:l);
-  }else page.lines=page.lines.filter(l=>!chosen.has(l));
-  resetSelection();draw();save();
+    const moved=shiftInk(extractInk(),...inkOffset(bounds,target[0]-x-w/2,target[1]-y-h/2));
+    replaceInk([...next,...moved]);showGroup(moved);
+  }else replaceInk(next);
 }
 $('relocate').onclick=()=>{placing=true;$('readSelection').disabled=true;$('selectedCount').textContent='Tap destination'};
 $('removeInk').onclick=()=>editInk(null);
@@ -302,6 +332,7 @@ function useTool(id){
   if(active!==null)return;
   resetSelection();draw();
   for(const key of ['pen','marker','erase','pan'])$(key).className=key===id?'on':'';
+  $('lassoTool').className=id==='lasso'?'on':'';
   mode=id;
   $('shape').value=['line','box','oval','lasso'].includes(id)?id:'pen';
   c.style.cursor=id==='pan'?'grab':'crosshair';
@@ -309,15 +340,27 @@ function useTool(id){
 }
 for(const id of ['pen','marker','erase','pan'])$(id).onclick=()=>useTool(id);
 $('shape').onchange=e=>useTool(e.target.value);
+$('lassoTool').onclick=()=>useTool('lasso');
 function position(e,r=c.getBoundingClientRect()){
   return [Math.round((e.clientX-r.left)*160000/r.width)/100,Math.round((e.clientY-r.top)*96000/r.height)/100,Math.round((e.pressure||.5)*100)/100];
 }
+let objectErase=false,hitObjects=null;
 function point(b){
   const l=page.lines.at(-1);
   if(['line','box','oval'].includes(mode)){
     l.points=geometry(mode,origin,b);draw();return;
   }
   const last=l.points.at(-1);
+  if(objectErase){
+    let changed=false;
+    for(const line of page.lines){
+      if(line===l||line.erase||hitObjects.has(line))continue;
+      if(strokeHit(line,last||b,b,l.width*2)){hitObjects.add(line);changed=true}
+    }
+    l.points.push(b);
+    if(changed)draw();
+    return;
+  }
   if(last&&last[0]===b[0]&&last[1]===b[1]&&last[2]===b[2])return;
   if(mode==='lasso'&&last&&Math.hypot(last[0]-b[0],last[1]-b[1])<5)return;
   segment(l,last||b,b);l.points.push(b);
@@ -347,12 +390,28 @@ c.onpointerdown=e=>{
   }
   if(active!==null||(pencil.checked&&e.pointerType!=='pen'))return;
   if(placing){editInk(position(e));tentative=null;return}
+  if(selection.length){
+    const [x,y]=position(e),box=bounds;
+    if(x>=box.x-18&&x<=box.x+box.w+18&&y>=box.y-18&&y<=box.y+box.h+18){
+      drag={id:e.pointerId,ink:true,x,y,dx:0,dy:0,chosen:new Set(selection),lines:extractInk()};
+      tentative=null;captureInk(c,e.pointerId);return;
+    }
+  }
   if(selection.length){resetSelection();draw()}
   if($('cleanupStatus').textContent!=='Last stroke or lasso selection')$('cleanupStatus').textContent='Last stroke or lasso selection';
   origin=position(e);active=e.pointerId;captureInk(c,active);penDown=e.pointerType==="pen";
-  if(mode!=='lasso'){cleared=null;stack=[]}
-  page.lines.push({erase:mode==='erase',color:mode==='marker'?$('highlightColor').value:mode==='lasso'?'#326fd1':$('ink').value,marker:mode==='marker',width:Number($('weight').value),points:[]});point(origin)}
+  objectErase=mode==='erase'&&$('eraseType').value==='object';
+  hitObjects=objectErase?new Set():null;
+  page.lines.push({erase:mode==='erase',color:mode==='marker'?$('highlightColor').value:mode==='lasso'?'#326fd1':$('ink').value,marker:mode==='marker',width:Number($(mode==='erase'?'eraseSize':'weight').value),points:[]});point(origin)}
 c.onpointermove=e=>{
+  if(drag?.id===e.pointerId&&drag.ink){
+    const [x,y]=position(e);
+    [drag.dx,drag.dy]=inkOffset(bounds,x-drag.x,y-drag.y);
+    draw(drag.chosen);
+    ctx.save();ctx.translate(drag.dx,drag.dy);
+    for(const l of drag.lines)l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b));
+    ctx.restore();return;
+  }
   if(drag?.id===e.pointerId){viewport.scrollTo(drag.x-e.clientX,drag.y-e.clientY);return}
   if(active!==e.pointerId)return;
   const rect=c.getBoundingClientRect();
@@ -367,9 +426,30 @@ function finish(){
   if(active===null)return;
   active=null;
   if(mode==='lasso'){selectInk(page.lines.pop().points);return}
+  if(objectErase){
+    page.lines.pop();objectErase=false;
+    if(hitObjects.size)replaceInk(page.lines.filter(l=>!hitObjects.has(l)));
+    else draw();
+    hitObjects=null;return;
+  }
+  rememberInk(page.lines.slice(0,-1));
+  if(mode==='pen'&&$('stabilizer').value!=='0'){
+    const stroke=page.lines.at(-1);
+    let points=smoothInk(stroke.points);
+    if($('stabilizer').value==='2')points=smoothInk(points);
+    if(points!==stroke.points){stroke.points=points;draw()}
+  }
   save();
 }
 c.onlostpointercapture=c.onpointerup=c.onpointercancel=e=>{
+  if(drag?.ink&&drag.id===e.pointerId){
+    const d=drag;drag=null;
+    if(e.type==='pointerup'&&(d.dx||d.dy)){
+      const moved=shiftInk(d.lines,d.dx,d.dy);
+      replaceInk([...page.lines.filter(l=>!d.chosen.has(l)),...moved]);showGroup(moved);
+    }else markSelection();
+    return;
+  }
   const end=active===e.pointerId&&e.type==='pointerup'?position(e):null;
   if(end){
     const last=page.lines.at(-1)?.points.at(-1);
@@ -379,8 +459,154 @@ c.onlostpointercapture=c.onpointerup=c.onpointercancel=e=>{
   if(active===e.pointerId||drag?.id===e.pointerId)finish();
   if(extend&&!unsaved)extendSheet();
 };
-function move(a,b){if(a.length&&active===null){b.push(a.pop());draw();save()}}
-$('undo').onclick=()=>{resetSelection();draw();if(cleared){page.lines=cleared;cleared=null;draw();save()}else move(page.lines,stack)};$('redo').onclick=()=>move(stack,page.lines)
+const historyByPage=new WeakMap();
+function historyForPage(){
+  if(!historyByPage.has(page))historyByPage.set(page,{past:[],future:[]});
+  return historyByPage.get(page);
+}
+function rememberInk(before){
+  const {past,future}=historyForPage();
+  past.push(before);if(past.length>40)past.shift();
+  future.length=0;
+}
+function replaceInk(next){
+  rememberInk(page.lines);
+  page.lines=next;resetSelection();draw();save();
+}
+function stepInk(back){
+  if(active!==null||drag)return;
+  const {past,future}=historyForPage();
+  const from=back?past:future,to=back?future:past;
+  resetSelection();
+  if(from.length){to.push(page.lines);page.lines=from.pop()}
+  else if(back&&page.lines.length){to.push(page.lines);page.lines=page.lines.slice(0,-1)}
+  draw();save();
+}
+$('undo').onclick=()=>stepInk(true);
+$('redo').onclick=()=>stepInk(false);
+$('clearInk').onclick=()=>{
+  if(active!==null||drag||!page.lines.length)return;
+  replaceInk([]);panel(false);
+  $('statusLine').textContent=unsaved?$('statusLine').textContent:'Ink cleared · Undo to restore';
+};
+let inkCopy=null;
+function showGroup(lines){
+  selection=lines;
+  if(!lines.length){resetSelection();draw();return}
+  updateBounds();
+  const {x,y,w,h}=bounds;
+  selectionPath=geometry('box',[x-12,y-12],[x+w+12,y+h+12]);
+  markSelection();
+}
+$('allInk').onclick=()=>{
+  if(active!==null||drag)return;
+  panel(false);resetSelection();
+  showGroup(page.lines.filter(l=>!l.erase&&l.points.length));
+};
+function extractInk(){
+  const chosen=new Set(selection),masks=[],result=[];
+  for(let i=page.lines.length-1;i>=0;i--){
+    const l=page.lines[i];
+    if(l.erase)masks.push(l);
+    else if(chosen.has(l))result.push(visibleRuns(l,masks));
+  }
+  return result.reverse().flat();
+}
+function inkOffset(box,dx,dy){
+  return [Math.max(-box.x,Math.min(1600-box.x-box.w,Math.round(dx))),
+    Math.max(-box.y,Math.min(960-box.y-box.h,Math.round(dy)))];
+}
+$('copyInk').onclick=()=>{
+  if(!selection.length)return;
+  const lines=extractInk();
+  if(!lines.length)return;
+  inkCopy={lines,box:{...bounds},owner:page};
+  $('pasteInk').disabled=false;
+  $('selectedCount').textContent='Copied · paste on any page';
+};
+$('pasteInk').onclick=()=>{
+  if(!inkCopy||active!==null||drag)return;
+  const delta=inkCopy.owner===page?32:0;
+  const copies=shiftInk(inkCopy.lines,...inkOffset(inkCopy.box,delta,delta));
+  replaceInk([...page.lines,...copies]);showGroup(copies);panel(false);
+};
+$('duplicateInk').onclick=()=>{$('copyInk').click();$('pasteInk').click()};
+$('cutInk').onclick=()=>{$('copyInk').click();$('removeInk').click()};
+$('eraseType').onchange=()=>useTool('erase');
+$('eraseSize').onchange=()=>useTool('erase');
+$('stabilizer').onchange=()=>useTool('pen');
+$('highlightColor').oninput=()=>{useTool('marker');markColour()};
+function markColour(){
+  for(const b of $('swatches').children)b.setAttribute('aria-pressed',String(b.dataset.colour===$('highlightColor').value));
+}
+for(const [name,colour] of Object.entries({Mint:'#bdebd9',Lemon:'#fff29c',Sky:'#abdafa',Rose:'#ffbdd5',Lilac:'#d8c7fe',Peach:'#ffc9a7'})){
+  const b=document.createElement('button');
+  b.style.background=colour;b.dataset.colour=colour;b.title=name+' highlighter';
+  b.setAttribute('aria-label',b.title);
+  b.onclick=()=>{$('highlightColor').value=colour;markColour();useTool('marker')};
+  $('swatches').append(b);
+}
+markColour();
+$('appendPage').onclick=()=>{finish();panel(false);$('add').click()};
+$('insertBefore').onclick=()=>{
+  finish();const next=blank();next.paper=page.paper||'dots';
+  if(page.folder)next.folder=page.folder.slice();
+  db.list.splice(db.i,0,next);changeSheet(db.i);
+};
+$('cloneSheet').onclick=()=>{panel(false);$('more').value='copy';$('more').onchange({target:$('more')})};
+function reorderSheet(direction){
+  finish();
+  const from=db.i,to=from+direction;
+  if(!db.list[to])return;
+  [db.list[from],db.list[to]]=[db.list[to],db.list[from]];
+  changeSheet(to);
+}
+$('earlier').onclick=()=>reorderSheet(-1);
+$('later').onclick=()=>reorderSheet(1);
+const textArea=$('notes');
+$('allText').onclick=()=>{textArea.focus();textArea.select()};
+$('copyText').onclick=async()=>{
+  if(!textArea.value)return;
+  if(textArea.selectionStart===textArea.selectionEnd)$('allText').click();
+  const value=textArea.value.slice(textArea.selectionStart,textArea.selectionEnd);
+  try{await navigator.clipboard.writeText(value);$('textResult').textContent='Copied'}
+  catch{textArea.focus();$('textResult').textContent='Use Copy on the selected text.'}
+};
+function linesSelected(){
+  const lines=textArea.value.split('\n');
+  const start=textArea.selectionStart,end=Math.max(start,textArea.selectionEnd-1);
+  const lineAt=i=>textArea.value.slice(0,i).split('\n').length-1;
+  return {lines,a:lineAt(start),b:lineAt(end)};
+}
+function moveText({lines,a,b},by){
+  const target=Math.max(0,Math.min(lines.length-(b-a+1),a+by));
+  if(target===a)return;
+  const block=lines.splice(a,b-a+1);
+  lines.splice(target,0,...block);
+  const left=lines.slice(0,target).reduce((n,line)=>n+line.length+1,0);
+  textArea.value=lines.join('\n');
+  textArea.dispatchEvent(new Event('input'));
+  textArea.focus();textArea.setSelectionRange(left,left+block.join('\n').length);
+  $('textResult').textContent='Moved to line '+(target+1);
+}
+$('textUp').onclick=()=>moveText(linesSelected(),-1);
+$('textDown').onclick=()=>moveText(linesSelected(),1);
+let textDrag=null;
+$('textGrip').onpointerdown=e=>{
+  if(textDrag)return;
+  e.preventDefault();captureInk(e.currentTarget,e.pointerId);
+  textDrag={id:e.pointerId,y:e.clientY,range:linesSelected(),by:0};
+};
+$('textGrip').onpointermove=e=>{
+  if(textDrag?.id!==e.pointerId)return;
+  textDrag.by=Math.round((e.clientY-textDrag.y)/28);
+  const {lines,a,b}=textDrag.range;
+  $('textResult').textContent='Move to line '+(1+Math.max(0,Math.min(lines.length-b+a-1,a+textDrag.by)));
+};
+$('textGrip').onpointerup=e=>{
+  if(textDrag?.id===e.pointerId){moveText(textDrag.range,textDrag.by);textDrag=null}
+};
+$('textGrip').onpointercancel=$('textGrip').onlostpointercapture=()=>{textDrag=null};
 function update(){
 $('publish').disabled=!page.text.trim();
 let lines=page.text.split('\n').map(x=>x.trim()).filter(Boolean)
@@ -934,6 +1160,11 @@ if(document.documentElement.dataset.padCloud){
 const editor=$('editor'),wide=$('wideView'),viewport=$('viewport');
 const bar=root.querySelector('nav'),extras=$('extras');
 const paths={
+  lassoTool:'M8 17c-9-4-6-14 4-14s13 12 1 14c-4 1-6-4-2-4s3 8-5 8',
+  allInk:'M3 8V3h5 M16 3h5v5 M3 16v5h5 M16 21h5v-5 M8 8h8v8H8z',
+  pasteInk:'M8 5H5v16h14V5h-3 M8 3h8v4H8z M9 12h6 M9 16h4',
+  clearInk:'M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
+  appendPage:'M13 3H5v18h14V9z M13 3v6h6 M9 14h6 M12 11v6',
   pen:'M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4',
   marker:'M3 21h11 M5 17l4-4 3 3-4 2z M8 12l9-10 5 5-9 10z',
   erase:'M3 14L14 3l7 7-10 11H9z M8 9l7 7 M11 21h10',
@@ -950,7 +1181,7 @@ for(const [id,path] of Object.entries(paths)){
   el.setAttribute('aria-label',el.title);
   el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');
 }
-const slots=['ink','weight','paper','zoom','advanced','pencil','scribble','save','pdf'].map(id=>{
+const slots=['ink','weight','paper','zoom','inkKit','advanced','pencil','scribble','save','pdf'].map(id=>{
   const element=id==='pencil'?$(id).parentNode:$(id);
   const slot=document.createComment(id);element.before(slot);
   return {element,slot};
@@ -1034,7 +1265,7 @@ function gesture(){
 c.addEventListener('pointerdown',e=>{
   if(e.pointerType==='pen'){
     if(tentative&&active===tentative.id){
-      page.lines.pop();stack=tentative.stack;cleared=tentative.cleared;active=null;draw();
+      page.lines.pop();objectErase=false;active=null;draw();
     }
     if(active!==null)finish();
     fingers.clear();pinch=null;tentative=null;drag=null;
@@ -1050,13 +1281,13 @@ c.addEventListener('pointerdown',e=>{
   fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   captureInk(c,e.pointerId);
   if(fingers.size===1){
-    if(active===null&&mode!=='pan'&&!$('pencil').checked)tentative={id:e.pointerId,stack,cleared};
+    if(active===null&&mode!=='pan'&&!$('pencil').checked)tentative={id:e.pointerId};
     return;
   }
   e.stopImmediatePropagation();
   if(fingers.size!==2||active!==null&&active!==tentative?.id)return;
   if(active!==null){
-    page.lines.pop();stack=tentative.stack;cleared=tentative.cleared;active=null;draw();
+    page.lines.pop();objectErase=false;active=null;draw();
   }
   drag=null;tentative=null;
   const start=gesture();
@@ -1191,7 +1422,7 @@ $('more').onchange=e=>{
     db.list.splice(db.i+1,0,copy);openPage(db.i+1);
   }
   if(action==='clear'&&page.lines.length&&confirm('Clear all ink on this page? Undo restores the ink before drawing again or changing pages.')){
-    resetSelection();cleared=page.lines;stack=[];page.lines=[];draw();save();
+    replaceInk([]);
   }
   if(action==='remove'&&confirm('Delete this page, its ink and scores from this notebook and synced copies?')){
     db.list.splice(db.i,1);if(!db.list.length)db.list.push(blank());openPage(Math.min(db.i,db.list.length-1));
@@ -1215,7 +1446,7 @@ function splitNotes(on){
   const pane=$('splitNotes');
   if(on===!pane.hidden)return true;
   if(on){
-    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['quickInk','splitBar'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['pan','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['notes','splitNotes']]){
+    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['quickInk','splitBar'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['pan','splitBar'],['lassoTool','splitBar'],['allInk','splitBar'],['pasteInk','splitBar'],['clearInk','splitBar'],['appendPage','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['inkKit','splitNotes'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['textTools','splitNotes'],['notes','splitNotes']]){
       const element=id==='pencil'?$(id).parentElement:$(id);
       const slot=document.createComment(id);
       element.before(slot);moved.push({slot,element});

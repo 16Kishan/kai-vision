@@ -208,3 +208,11 @@ Notepad → Annotate PDF → Split screen keeps the current Notepad page beside 
 Lasso → Read selection previews only ink inside the loop, with erasures applied. Read on device uses local English OCR. When cloud handwriting is available, Send ink and read sends the preview image after confirmation. Review the draft before adding it to Key points.
 
 Clean up ink applies to the last pen stroke or whole strokes selected with Lasso. Smooth writing reduces minor wobble. Fit shape recognises single-stroke straight lines, axis-aligned boxes and ellipses. Use Undo immediately to restore the original. Highlighters and erasers are skipped.
+
+### Writing tools
+
+- Pen smoothing defaults to Smooth. Natural keeps raw points. Extra smooth applies a second pass on lift.
+- Pixel eraser rubs out part of the ink. Object eraser removes whole strokes crossed during a gesture. Choose a size, or tap a pastel swatch for a highlighter.
+- Use Lasso or Select all ink, then drag inside the dashed box. Copy, Cut, Duplicate and Paste ink work within this open Notepad, including across pages. Pixel-erased portions are approximated as visible stroke fragments when pasted.
+- Clear all ink clears the current drawing only. Undo and Redo keep up to 40 recent edits per page while Notepad stays open. New page appends a blank sheet. Use Continue, Insert before, Duplicate page or Move earlier/later to organise the notebook.
+- Under Key points, select text and copy it, or move selected lines with arrows or the drag handle.
