@@ -839,6 +839,12 @@ function syntheticPdf() {
     await setStart("Resume writing");
     await prefs.reload();
     await prefs.locator("#leave").waitFor();
+    assert.equal(await prefs.locator("#toolColour").inputValue(),"#2457ad");
+    assert.equal(await prefs.locator("#sizeRange").inputValue(),"7");
+    await prefs.locator("#favourites button").first().click();
+    await prefs.locator("#marker").click();
+    await prefs.locator("#sizeRange").press("End");
+    await prefs.locator("#erase").click();
     await prefs.locator("#tools").click();
     await prefs.locator("#dock").click();
     await prefs.locator("#tools").click();
@@ -849,6 +855,11 @@ function syntheticPdf() {
     await prefs.waitForFunction(()=>JSON.parse(localStorage.kaiVisionWritingLayout).y>0);
     await prefs.reload();
     await prefs.locator("#wideView.bottom[open]").waitFor();
+    assert.equal(await prefs.locator("#marker").getAttribute("class"),"on");
+    assert.equal(await prefs.locator("#sizeRange").inputValue(),"12");
+    await prefs.locator("#pen").click();
+    assert.equal(await prefs.locator("#penStyle").inputValue(),"mono");
+    assert.equal(await prefs.locator("#sizeRange").inputValue(),"3");
     await prefs.locator("#favourites button").nth(2).click();
     assert.equal(await prefs.locator("#toolColour").inputValue(),"#2457ad");
     assert.equal(await prefs.locator("#sizeRange").inputValue(),"7");

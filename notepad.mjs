@@ -432,7 +432,35 @@ function widthFor(id){
   if(id==='marker'&&markerWidth)return markerWidth;
   return +$('weight').value;
 }
-function refreshRail(){
+const brushSessionKey='kaiVisionLastBrush1';
+function saveBrushSession(){
+  if(mode!=='marker' && mode!=='pen')return;
+  const settings={
+    tool:mode, ink:$('ink').value, weight:+$('weight').value,
+    style:$('penStyle').value, smoothing:$('stabilizer').value,
+    highlight:$('highlightColor').value, markerWidth
+  };
+  try{localStorage.setItem(brushSessionKey,JSON.stringify(settings))}catch{}
+}
+function restoreBrushSession(){
+  let b;
+  try{b=JSON.parse(localStorage.getItem(brushSessionKey))}catch{return}
+  const colour=value=>typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
+  const width=value=>Number.isInteger(value)&&value>=1&&value<=12;
+  if(!b || !['pen','marker'].includes(b.tool) || !colour(b.ink) || !colour(b.highlight)
+    || !width(b.weight) || !(b.markerWidth===0 || width(b.markerWidth))
+    || !['pressure','mono'].includes(b.style) || !['0','1','2'].includes(b.smoothing))return;
+  $('ink').value=b.ink;
+  $('weight').value=b.weight;
+  $('penStyle').value=b.style;
+  $('stabilizer').value=b.smoothing;
+  $('highlightColor').value=b.highlight;
+  markerWidth=b.markerWidth;
+  markColour();
+  useTool(b.tool);
+}
+function refreshRail(remember=true){
+  if(remember)saveBrushSession();
   const erase=mode==='erase',mark=mode==='marker';
   $('sizeRail').hidden=mode==='pan'||mode==='lasso';
   const size=widthFor(mode);
@@ -458,7 +486,7 @@ $('toolColour').oninput=e=>{
   $(mode==='marker'?'highlightColor':'ink').value=e.target.value;
   markColour();refreshRail();
 };
-$('ink').oninput=()=>{useTool('pen');refreshRail()};
+$('ink').oninput=()=>useTool('pen');
 $('weight').onchange=()=>{
   if(mode==='marker')markerWidth=+$('weight').value;
   refreshRail();
@@ -468,7 +496,7 @@ $('penStyle').onchange=()=>useTool('pen');
 for(let i=1;i<=12;i++){
   if(![2,5,10].includes(i))$('eraseSize').add(new Option('Size '+i,i));
 }
-refreshRail();
+refreshRail(false);
 
 function position(e,r=c.getBoundingClientRect()){
   return [Math.round((e.clientX-r.left)*160000/r.width)/100,Math.round((e.clientY-r.top)*96000/r.height)/100,mode==='pen'&&$('penStyle').value==='mono' ? .5 : Math.round((e.pressure||.5)*100)/100];
@@ -1697,6 +1725,7 @@ resolutionObserver.observe(viewport);
 resolutionObserver.observe(c);
 openPage(Number.isInteger(requestedPage)&&db.list[requestedPage]?requestedPage:db.i);
 if(requestedPage==="resume"){
+  restoreBrushSession();
   let layout;
   try { layout=JSON.parse(localStorage.getItem(layoutKey)); } catch {}
   wide.classList.toggle("bottom",layout?.bottom===true);
