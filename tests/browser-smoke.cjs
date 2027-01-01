@@ -281,6 +281,7 @@ function syntheticPdf() {
     });
     const rough=await latestInk();
     await tablet.locator("#preferences").click();
+    await tablet.locator("#categoryEdit").click();
     await tablet.locator("#cleanup").selectOption("smooth");
     assert.notDeepEqual(await latestInk(),rough);
     await tablet.locator("#undo").click();
@@ -309,6 +310,7 @@ function syntheticPdf() {
     await writeStroke([[560,480],[840,480]]);
     assert.equal((await latestInk()).width,12);
     await tablet.locator("#tools").click();
+    await tablet.locator("#categoryLayout").click();
     await tablet.locator("#zoom").selectOption("300");
     const detailCheck=await layer.evaluate(el=>{
       const g=el.getContext("2d"),m=g.getTransform();
@@ -321,6 +323,7 @@ function syntheticPdf() {
     await writeStroke([[560,480],[840,480]]);
     assert.equal((await latestInk()).width,1);
     await tablet.locator("#tools").click();
+    await tablet.locator("#categoryEraser").click();
     await tablet.locator("#autoReturn").check();
     await tablet.locator("#eraseType").selectOption("highlights");
     await slider.press("End");
@@ -331,17 +334,28 @@ function syntheticPdf() {
     await tablet.locator("#pen").click();
     assert.equal(await slider.inputValue(),"12");
     await tablet.locator("#tools").click();
+    await tablet.locator("#categoryEraser").click();
     await tablet.locator("#autoReturn").uncheck();
+    await tablet.locator("#categoryBrushes").click();
     await tablet.locator("#weight").selectOption("5");
+    await tablet.locator("#categoryLayout").click();
     await tablet.locator("#zoom").selectOption("100");
+    await tablet.locator("#tools").click();
+    await tablet.locator("#categoryEdit").click();
     await tablet.locator("#clearInk").click();
     await writeStroke([[100,200],[300,200]]);
+    await tablet.locator("#tools").click();
+    await tablet.locator("#categoryEdit").click();
     await tablet.locator("#allInk").click();
     await tablet.locator("#copyInk").click();
     await writeStroke([[200,200],[200,320],[200,350]]);
     assert.equal((await latestInk()).points[0][1],350);
+    await tablet.locator("#tools").click();
+    await tablet.locator("#categoryEdit").click();
     await tablet.locator("#pasteInk").click();
     assert.equal(await strokeCount(),2);
+    await tablet.locator("#tools").click();
+    await tablet.locator("#categoryEdit").click();
     await tablet.locator("#clearInk").click();
     assert.equal(await strokeCount(),0);
     await tablet.locator("#undo").click();
@@ -350,17 +364,22 @@ function syntheticPdf() {
     assert.equal(await strokeCount(),0);
     await tablet.locator("#undo").click();
     await tablet.locator("#tools").click();
+    await tablet.locator("#categoryEraser").click();
     await tablet.locator("#eraseType").selectOption("object");
     await writeStroke([[180,295],[180,410]]);
     assert.equal(await strokeCount(),1);
     await tablet.locator("#tools").click();
+    await tablet.locator("#categoryEraser").click();
     await tablet.locator("#eraseType").selectOption("pixel");
     await writeStroke([[150,220],[150,250]]);
     assert.equal((await latestInk()).erase,true);
     await tablet.locator("#tools").click();
+    await tablet.locator("#categoryBrushes").click();
     await tablet.getByRole("button",{name:"Rose highlighter"}).click();
     await writeStroke([[400,400],[480,400]]);
     assert.equal((await latestInk()).color,"#ffbdd5");
+    await tablet.locator("#tools").click();
+    await tablet.locator("#categoryEdit").click();
     await tablet.locator("#clearInk").click();
     await tablet.locator("#pen").click();
     await tablet.locator("#leave").click();
@@ -373,7 +392,9 @@ function syntheticPdf() {
     await penEvent("mouseReleased",90);
     await pad.tap();
     assert.equal(await strokeCount(),1);
+    await tablet.locator("#categoryBrushes").click();
     await tablet.locator("#weight").selectOption("7");
+    await tablet.locator("#categoryEdit").click();
     await tablet.locator("#shape").selectOption("box");
     await pad.scrollIntoViewIfNeeded();
     const area=await pad.boundingBox();
@@ -399,7 +420,9 @@ function syntheticPdf() {
     await tablet.locator("#undo").click();
     assert.equal(await strokeCount(),2);
     await tablet.locator("#undo").click();
+    await tablet.locator("#categoryPages").click();
     await tablet.locator("#extend").click();
+    await tablet.locator("#categoryEdit").click();
     await tablet.locator("#pasteInk").click();
     assert.equal(await tablet.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[1].lines.length),1);
     await tablet.locator("#clearInk").click();
@@ -408,6 +431,7 @@ function syntheticPdf() {
     await tablet.locator("#textDown").click();
     assert.equal(await tablet.locator("#notes").inputValue(),"Second\nFirst");
     assert.equal(await tablet.locator("#pages").inputValue(),"1");
+    await tablet.locator("#categoryPages").click();
     await tablet.locator("#previousSheet").click();
     assert.equal(await strokeCount(),1);
     await tablet.locator("#pen").click();
@@ -500,12 +524,16 @@ function syntheticPdf() {
       assert.ok(await page.locator("#notes").isHidden());
     }
     await page.locator("#tools").click();
+    await page.locator("#categoryPages").click();
     await page.locator("#paper").selectOption("ruled");
+    await page.locator("#categoryBrushes").click();
     await page.locator("#weight").selectOption("9");
+    await page.locator("#categoryLayout").click();
     await page.locator("#zoom").selectOption("150");
     await page.locator("#marker").click();
     await page.locator("#pad").click({position:{x:65,y:180}});
     await page.locator("#tools").click();
+    await page.locator("#categoryLayout").click();
     await page.locator("#save").click();
     assert.match(await page.locator("#statusLine").innerText(),/Saved locally/);
     const saved=await page.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0]);
@@ -514,6 +542,7 @@ function syntheticPdf() {
     assert.equal(saved.lines.at(-1).marker,true);
     const downloading=page.waitForEvent("download");
     await page.locator("#tools").click();
+    await page.locator("#categoryLayout").click();
     await page.locator("#pdf").click();
     const bytes=await readFile(await (await downloading).path());
     assert.equal(bytes.subarray(0,4).toString(),"%PDF");
@@ -604,6 +633,7 @@ function syntheticPdf() {
     await page.locator("#wide").click();
     for(const n of [1,2]){
       await page.locator("#tools").click();
+    await page.locator("#categoryPages").click();
       await page.locator("#widePages").click();
       await page.locator("#savedPages.preview[open]").waitFor();
       assert.ok(await page.locator("#pageResults canvas").count()>=2);
@@ -865,6 +895,7 @@ function syntheticPdf() {
     assert.equal(await prefs.locator("#weight").inputValue(),"7");
     await prefs.locator("#preferences").click();
     await prefs.locator("#brushSlot").selectOption("3");
+    await prefs.locator("#categoryBrushes").click();
     await prefs.locator("#saveBrush").click();
     const lastTitle = await prefs.locator("#subject").inputValue();
     await setStart("Resume writing");
@@ -877,8 +908,10 @@ function syntheticPdf() {
     await prefs.locator("#sizeRange").press("End");
     await prefs.locator("#erase").click();
     await prefs.locator("#tools").click();
+    await prefs.locator("#categoryLayout").click();
     await prefs.locator("#dock").click();
     await prefs.locator("#tools").click();
+    await prefs.locator("#categoryLayout").click();
     await prefs.locator("#zoom").selectOption("150");
     await prefs.waitForFunction(()=>JSON.parse(localStorage.getItem("kaiVisionWritingLayout"))?.zoom==="150");
     const writingArea = prefs.locator("#viewport");
@@ -899,6 +932,7 @@ function syntheticPdf() {
     const [left,top] = await writingArea.evaluate(el=>[el.scrollLeft,el.scrollTop]);
     assert.ok(Math.abs(left-360)<=1 && Math.abs(top-260)<=1);
     await prefs.locator("#tools").click();
+    await prefs.locator("#categoryLayout").click();
     await prefs.locator("#pageStart").click();
     assert.deepEqual(await writingArea.evaluate(el=>[el.scrollLeft,el.scrollTop]),[0,0]);
     await prefs.locator("#leave").click();

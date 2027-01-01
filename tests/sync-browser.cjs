@@ -121,6 +121,7 @@ async function waitFor(predicate, label, seconds=30) {
     assert.equal(await a.locator("#notes").inputValue(),"Edited lecture");
     assert.ok(await a.locator("#wideView").isVisible());
     await a.locator("#leave").click();
+    await a.locator("#categoryEdit").click();
     await a.locator("#shape").selectOption("lasso");
     await a.locator("#pad").evaluate(canvas=>{
       const rect=canvas.getBoundingClientRect();
@@ -145,9 +146,11 @@ async function waitFor(predicate, label, seconds=30) {
     await a.locator("#skip").click();
     await a.locator("#forward").click();
     assert.equal(pad,null);
+    await a.locator("#storage summary").click();
     await a.locator("#toggleCloud").click();
     await a.getByText("Notebook synced",{exact:true}).waitFor();
     await openPad(b);
+    await b.locator("#storage summary").click();
     await b.locator("#toggleCloud").click();
     await b.waitForFunction(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].title==="Lecture A");
     assert.equal(await b.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.length),1);
