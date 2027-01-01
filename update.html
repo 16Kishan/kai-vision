@@ -4,23 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#090a0c">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'">
 <title>Update study desk · KAI Vision</title>
+<link rel="icon" href="vision-192.png">
 <style>
-body{margin:0;min-height:100svh;display:grid;place-items:center;font:16px/1.6 system-ui,sans-serif;color:#18181b;background:white}
-main{width:min(86%,440px)}img{border-radius:9px;vertical-align:middle;margin-right:8px}
-h1{font:400 36px Georgia,serif;letter-spacing:-.035em;margin:32px 0 8px}
-p{color:#55555c}a{color:inherit}button{background:#171718;color:white;border:0;border-radius:7px;font:inherit;padding:10px 20px;cursor:pointer}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;font:15px/1.55 system-ui,sans-serif;color:#f6f6f8;background:#090a0c;color-scheme:dark}
+main{width:min(88%,360px);padding:32px 0;text-align:center}
+img{display:block;margin:auto}
+h1{font:600 30px/1.1 system-ui,sans-serif;letter-spacing:-.05em;margin:0}
+em{font:italic 34px Georgia,serif}
+p{color:#c2c5cd;margin:22px auto 0;text-wrap:balance}
+small{display:block;color:#a1a5af;margin:12px auto}
+a,button{color:inherit;font:inherit;padding:12px 18px;cursor:pointer;text-underline-offset:4px}
+a{display:inline-block}
+button{background:#eff0f4;color:#131418;border:0;border-radius:10px}
+[hidden]{display:none}
 </style>
 <script defer src="update.js"></script>
 </head>
 <body>
 <main>
-<strong><img src="vision-192.png" alt="" width="32" height="32"> KAI Vision</strong>
-<h1>Updating your study desk</h1>
-<p role="status">Checking for the latest version…</p>
-<p>Your saved notes stay in this browser. Once the new desk opens, reload any older tabs after finishing your work.</p>
+<img src="vision-192.png" alt="" width="96" height="96">
+<h1>KAI <em>Vision</em></h1>
+<p role="status">Checking for updates…</p>
+<div id="options" hidden>
+<small>Your saved notes stay in this browser.</small>
 <button hidden>Try again</button>
+<a href="./desk.html">Open study desk</a>
+</div>
 <noscript>Enable JavaScript to update the app.</noscript>
 </main>
 </body>

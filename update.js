@@ -1,6 +1,12 @@
 // This entry point stays outside the offline shell so old installations can reach it.
 const message = document.querySelector('[role="status"]');
 const retry = document.querySelector("button");
+const options = document.querySelector("#options");
+const slow = setTimeout(() => {
+  options.hidden = false;
+  retry.hidden = false;
+  message.textContent = "Still updating. You can open your desk while you wait.";
+}, 8000);
 retry.onclick = () => location.reload();
 async function openLatest() {
   if (!("serviceWorker" in navigator)) return location.replace("./desk.html");
@@ -26,7 +32,8 @@ async function openLatest() {
   });
   location.replace("./desk.html");
 }
-openLatest().catch(()=>{
+openLatest().finally(() => clearTimeout(slow)).catch(()=>{
   message.textContent="The update could not finish. Check your connection and try again.";
+  options.hidden=false;
   retry.hidden=false;
 });

@@ -88,6 +88,15 @@ function syntheticPdf() {
     await launch.evaluate(() => document.body.classList.remove("dark"));
     assert.equal(await chromeColour.getAttribute("content"),"#ffffff");
     await launch.close();
+    const interrupted = await browser.newPage({viewport:{width:320,height:568}});
+    await interrupted.addInitScript(() => {
+      Object.defineProperty(navigator,"serviceWorker",{value:{register:async()=>{throw Error("Offline")}}});
+    });
+    await interrupted.goto(base+"update.html");
+    await interrupted.getByRole("button",{name:"Try again"}).waitFor();
+    assert.equal(await interrupted.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    assert.equal(await interrupted.getByRole("link",{name:"Open study desk"}).getAttribute("href"),"./desk.html");
+    await interrupted.close();
     const upgradeContext = await browser.newContext({viewport:{width:1366,height:900}});
     const legacy = await upgradeContext.newPage();
     await legacy.goto(base+"api/test");
