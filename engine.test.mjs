@@ -138,3 +138,31 @@ test("latest practice restores exact options, incorrect and skipped responses",(
   assert.equal(readPractice(cards,saved),null);
   assert.equal(readPractice(cards,Array(21).fill(saved[0])),null);
 });
+
+test("complete OS concepts survive masking, grading and practice restore",()=>{
+  const cards=deck(index(["Round robin assigns a fixed time slice to each ready process. A page fault occurs when a requested page is absent from physical memory. Paging is a technique that divides memory into pages. Least recently used replacement evicts the least recently accessed page."]));
+  const qs=quizQuestions(cards,{},"mixed",10,()=>1);
+  assert.deepEqual(qs.map(q=>q.label),["Round robin","page fault","Paging","Least recently used replacement"]);
+  assert.equal(qs[0].term,"Round");
+  assert.equal(qs[0].answer,"Round robin");
+  assert.match(qs[1].answer,/^A _____ occurs/);
+  const answers=qs.map(q=>q.options[0]);
+  assert.deepEqual(readPractice(cards,packPractice(cards,qs,answers)),{questions:qs,answers});
+  const legacy=readPractice(cards,[{term:"Round",options:["Round","Paging"],reverse:false,picked:0}]);
+  assert.equal(legacy.questions[0].answer,"Round");
+});
+test("mixed sessions cover pages and prefer unseen terms without overriding weak mode",()=>{
+  const cards=deck(index(["Alpha = first letter. Beta = second letter. Gamma = third letter.","Delta = fourth letter.","Epsilon = fifth letter."]));
+  const first=quizQuestions(cards,{},"mixed",3,()=>1);
+  assert.deepEqual(first.map(c=>c.page),[1,2,3]);
+  assert.deepEqual(quizQuestions(cards,{},"mixed",2,()=>1,first).map(c=>c.term),["Beta","Gamma"]);
+  assert.equal(quizQuestions(cards,{Alpha:2},"weak",1,()=>1,first)[0].term,"Alpha");
+});
+test("filter vague fragments and overlapping definition formats",()=>{
+  const cards=deck(index(["Page 12 of 40 notes. This is a summary. Memory is important. CPU = A processing unit. GPU is a processing unit. Queue = first in first out. Stack = last in first out."]));
+  assert.deepEqual(quizQuestions(cards).map(c=>c.term).sort(),["Queue","Stack"]);
+});
+test("same page alternatives take priority",()=>{
+  const cards=deck(index(["Alpha = first letter. Beta = second letter. Gamma = third letter. Delta = fourth letter.","Epsilon = fifth letter."]));
+  assert.deepEqual(quizQuestions(cards,{},"mixed",1,()=>1)[0].options.sort(),["Alpha","Beta","Delta","Gamma"]);
+});
