@@ -191,6 +191,28 @@ function syntheticPdf() {
     const strokeCount=()=>tablet.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.length);
     assert.equal(await strokeCount(),0);
     const penSession=await tablet.context().newCDPSession(tablet);
+    // Simulate a missing lift, a short stroke with no move, and a Safari
+    // stylus-only contact. An ordinary finger must not trigger the fallback.
+    const penRecovery=await pad.evaluate(canvas=>{
+      const box=canvas.getBoundingClientRect();
+      const point=x=>({clientX:box.left+x,clientY:box.top+20});
+      const pointer=(type,id,x)=>canvas.dispatchEvent(new PointerEvent(type,{...point(x),pointerId:id,pointerType:"pen",pressure:.6}));
+      pointer("pointerdown",991,10);
+      pointer("pointerdown",992,20);
+      pointer("pointerup",992,60);
+      for(const touchType of ["direct","stylus"]){
+        for(const type of ["touchstart","touchend"]){
+          const event=new Event(type,{cancelable:true});
+          Object.defineProperty(event,"changedTouches",{value:[{identifier:10,touchType,...point(type==="touchstart"?20:90)}]});
+          canvas.dispatchEvent(event);
+        }
+      }
+      return JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.map(l=>l.points.length);
+    });
+    assert.deepEqual(penRecovery,[1,2,2]);
+    for(let n=0;n<3;n++)await tablet.locator("#undo").click();
+    assert.equal(await strokeCount(),0);
+    await pad.scrollIntoViewIfNeeded();
     const pos=await pad.boundingBox();
     const penEvent=(type,offset)=>penSession.send("Input.dispatchMouseEvent",{type,pointerType:"pen",x:pos.x+offset,y:pos.y+60,button:"left",buttons:type==="mouseReleased"?0:1,force:.6});
     await penEvent("mousePressed",30);

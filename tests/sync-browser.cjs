@@ -93,11 +93,15 @@ async function waitFor(predicate, label, seconds=30) {
     await a.locator("#filePage").click();
     await a.locator("#weight").selectOption("9");
     await a.locator("#pad").click();
-    await a.locator("#vision").click();
+    await a.locator("#wide").click();
+    await a.locator("#quickInk").click();
+    await a.locator("#sendInk").click();
     await a.locator("#preview").waitFor();
     assert.equal(await a.locator("#draft").inputValue(),"Synthetic lecture");
     assert.equal(await a.locator("#notes").inputValue(),"");
-    await a.locator("#dismissScan").click();
+    await a.locator("#inkReview #dismissScan").click({timeout:5000});
+    assert.ok(await a.locator("#wideView").isVisible());
+    await a.locator("#leave").click();
     await a.locator("#notes").fill("Stack = Last in first out");
     await a.locator("#start").click();
     await a.locator("#skip").click();

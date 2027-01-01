@@ -1,3 +1,4 @@
+import {captureInk,pencilBridge} from "./pad-data.mjs";
 import {pdfWriter} from "./pad-export.mjs";
 
 export function pdfInk(root,pencil,download,splitNotes){
@@ -223,13 +224,18 @@ export function pdfInk(root,pencil,download,splitNotes){
     const r=surface.getBoundingClientRect();
     return [Math.round((e.clientX-r.left)/r.width*100000)/100000,Math.round((e.clientY-r.top)/r.height*100000)/100000];
   }
+  pencilBridge(surface,()=>active?.pen);
   surface.onpointerdown=e=>{
+    if(active&&e.pointerType==="pen"){
+      if(active.pen)commitStroke();
+      else{active=null;redraw()}
+    }
     if(!ready||busy||active||mode.value==="Pan"||e.button!==0)return;
     if(e.pointerType==="pen")$("pOnly").checked=true;
     if($("pOnly").checked&&e.pointerType!=="pen")return;
     const tool=mode.value;
-    active={id:e.pointerId,line:{tool,color:$("pColor").value,width:+$("pSize").value*(tool==="Pen"?1:8),points:[point(e)]}};
-    surface.setPointerCapture(e.pointerId);
+    active={id:e.pointerId,pen:e.pointerType==="pen",line:{tool,color:$("pColor").value,width:+$("pSize").value*(tool==="Pen"?1:8),points:[point(e)]}};
+    captureInk(surface,e.pointerId);
     paint(active.line);compose();
   };
   surface.onpointermove=e=>{
@@ -242,6 +248,10 @@ export function pdfInk(root,pencil,download,splitNotes){
   };
   surface.onpointerup=surface.onpointercancel=surface.onlostpointercapture=e=>{
     if(active?.id!==e.pointerId)return;
+    if(e.type==="pointerup")active.line.points.push(point(e));
+    commitStroke();
+  };
+  function commitStroke(){
     strokes().push(active.line);active=null;redo[number]=[];redraw();save();
   };
   $("pExport").onclick=async()=>{
