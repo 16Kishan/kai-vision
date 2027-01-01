@@ -87,6 +87,11 @@ function syntheticPdf() {
     assert.equal(await chromeColour.getAttribute("content"),"#161617");
     await launch.evaluate(() => document.body.classList.remove("dark"));
     assert.equal(await chromeColour.getAttribute("content"),"#ffffff");
+    const splash = launch.locator("#desk-launch");
+    assert.equal(await splash.isVisible(),true);
+    assert.equal(await splash.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(9, 10, 12)");
+    await splash.evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>a.finish()));
+    assert.equal(await splash.getByRole("link",{name:"Retry"}).isVisible(),true);
     await launch.close();
     const interrupted = await browser.newPage({viewport:{width:320,height:568}});
     await interrupted.addInitScript(() => {
@@ -111,6 +116,7 @@ function syntheticPdf() {
     await fresh.goto(base+"update.html");
     await fresh.getByRole("heading",{name:"Study summary"}).waitFor();
     assert.equal(await fresh.evaluate(()=>localStorage.getItem("upgradeMarker")),"keep");
+    assert.equal(await fresh.locator("#desk-launch").count(),0);
     await fresh.locator("#theme").click();
     assert.equal(await fresh.locator("#upload").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(245, 245, 245)");
     assert.equal(await fresh.locator("nav").evaluate(el=>el.scrollWidth<=el.clientWidth),true);
