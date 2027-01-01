@@ -10,7 +10,7 @@ import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } fr
 import { loadLibrary, activeTopics, recordTopic, missCount } from "./integrity.mjs";
 import { createLocalOCR, imageCanvas, pdfCanvas, cleanText, isImage, MAX_SCAN_PAGES } from "./ocr.mjs";
 import { focusDashboard } from "./focus-ui.mjs";
-import { NOTE_LIMIT, bookmarkPages, toggleBookmark, annotation, updateAnnotation, notebookEntries, revisionReport } from "./notebook.mjs";
+import { NOTE_LIMIT, findPages, filterPassages, bookmarkPages, toggleBookmark, annotation, updateAnnotation, notebookEntries, revisionReport } from "./notebook.mjs";
 let examSession = null, examTimer = null, noteDraft = null;
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -641,13 +641,67 @@ function flushNote() {
   if(stored)noteDraft.saved=field.value;
   return stored;
 }
-function reader(page) {
+function readerTools(page,search){
+  const jump=$("#jump-page");
+  jump.value=page;
+  $("#jump-form").onsubmit=e=>{
+    e.preventDefault();
+    if(jump.valueAsNumber!==page)reader(jump.valueAsNumber);
+  };
+  const field=$("#find-text"),feedback=$("#find-feedback");
+  const controls=$("#find-actions");
+  const reset=()=>{
+    controls.replaceChildren();
+    feedback.textContent="";
+    const mark=$(".note-source mark");
+    if(mark)mark.replaceWith(mark.textContent);
+  };
+  field.oninput=reset;
+  $("#find-form").onsubmit=e=>{
+    e.preventDefault();
+    const query=field.value.trim();
+    reset();
+    if(!query)return;
+    const matches=findPages(d.pages,query);
+    if(!matches.length){feedback.textContent="No matching pages";return}
+    const index=Math.max(0,matches.findIndex(hit=>hit.page>=page));
+    reader(matches[index].page,{query,matches,index});
+  };
+  if(!search)return;
+  const {query,matches,index}=search;
+  const hit=matches[index];
+  field.value=query;
+  feedback.textContent=matches.length===1?"1 matching page":`Matching page ${index+1} of ${matches.length}`;
+  if(matches.length>1){
+    for(const [delta,label] of [[-1,"Previous match"],[1,"Next match"]]){
+      button(label,()=>{
+        const i=(index+delta+matches.length)%matches.length;
+        reader(matches[i].page,{query,matches,index:i});
+      },"ref",controls);
+    }
+  }
+  const source=$(".note-source"),mark=document.createElement("mark");
+  const text=d.pages[page-1];
+  mark.textContent=text.slice(hit.start,hit.end);
+  source.replaceChildren(text.slice(0,hit.start),mark,text.slice(hit.end));
+  source.scrollTop+=mark.getBoundingClientRect().top-source.getBoundingClientRect().top-source.clientHeight/3;
+}
+function reader(page,search=null) {
+  if(!flushNote()){
+    $("#note-saved").textContent="Could not save. Copy your changes before leaving.";
+    return;
+  }
   rememberReading(d,page);
-  flushNote();
   noteDraft=null;
   main.innerHTML=`<section class="notebook-head"><div><small>PAGE ${page} / ${d.pages.length}</small><h2>${esc(d.name)}</h2></div><button id="note-back">← Notebook</button></section>
+    <section class="reader-tools" aria-label="Navigate document">
+      <form id="jump-form"><label for="jump-page">Page</label><input id="jump-page" type="number" inputmode="numeric" min="1" max="${d.pages.length}" required><span>of ${d.pages.length}</span><button>Go</button></form>
+      <form id="find-form"><input type="search" maxlength="160" id="find-text" placeholder="Find in this document" aria-label="Find in this document"><button>Find</button></form>
+      <div class="find-results"><span role="status" id="find-feedback"></span><span id="find-actions"></span></div>
+    </section>
     <div class="notebook-layout"><article><div class="note-source-head"><h3>Source page</h3><button id="note-bookmark"></button></div><p class="note-source">${esc(d.pages[page-1]||"No selectable text on this page.")}</p><div class="note-page-actions" id="note-page-actions"></div></article>
     <article><h3>My study notes</h3><p class="muted">Add your own explanations or reminders. The original source is unchanged.</p><label for="note-editor">Personal notes for page ${page}</label><textarea id="note-editor" maxlength="${NOTE_LIMIT}" rows="11" placeholder="Write your notes…"></textarea><div class="note-page-actions"><button class="primary" id="note-save">Save notes</button><small id="note-saved" role="status">Notes save when you leave this editor.</small></div></article></div>`;
+  readerTools(page,search);
   const field=$("#note-editor");
   field.value=annotation(d,page);
   noteDraft={doc:d,page,field,saved:field.value};
@@ -673,28 +727,42 @@ function renderNotebook() {
   noteDraft=null;
   const entries=notebookEntries(docs);
   main.innerHTML=`<section class="notebook-head"><div><h2>Notebook</h2><p class="muted">Write beside your source pages and return to saved passages.</p></div><button class="primary" id="new-note-document">＋ Create text notes</button></section>
-    <div class="notebook-layout"><article><small>CURRENT DOCUMENT</small><h3>${esc(d.name)}</h3><label for="note-doc">Document</label><select id="note-doc"></select><label for="note-page">Page</label><select id="note-page"></select><button class="primary" id="note-open">Open page editor →</button></article>
-    <article><small>YOUR LIBRARY</small><h3>Saved passages</h3><p class="muted">${entries.filter(x=>x.bookmarked).length} bookmarked pages · ${entries.filter(x=>x.note).length} annotated pages</p><div id="note-entries"></div></article></div>`;
+    <div class="notebook-layout"><article><h3>Continue reading</h3><label for="note-doc">Document</label><select id="note-doc"></select><label for="note-page">Page</label><select id="note-page"></select><button class="primary" id="note-open">Open page editor →</button></article>
+    <article><small>YOUR LIBRARY</small><h3>Saved passages</h3><p class="muted">${entries.filter(x=>x.bookmarked).length} bookmarked pages · ${entries.filter(x=>x.note).length} annotated pages</p><div id="saved-filters"><input type="search" id="saved-query" aria-label="Search saved passages" placeholder="Search saved passages"><select aria-label="Passage type" id="saved-kind"><option value="all">All passages</option><option value="bookmarks">Bookmarks</option><option value="notes">With notes</option></select></div><div id="note-entries"></div></article></div>`;
   const select=$("#note-doc"), pages=$("#note-page");
-  docs.forEach((doc,i)=>select.add(new Option(doc.name,String(i))));
+  docs.forEach((doc,i)=>select.add(new Option(doc.subject+" · "+doc.name,String(i))));
   select.value=String(docs.indexOf(d));
   function fillPages(){
     const doc=docs[Number(select.value)];
     pages.replaceChildren();
-    doc.pages.forEach((_,i)=>pages.add(new Option("Page "+(i+1),String(i+1))));
+    const marked=new Set(bookmarkPages(doc));
+    doc.pages.forEach((_,i)=>pages.add(new Option("Page "+(i+1)+(marked.has(i+1)?" · ★":"")+(annotation(doc,i+1)?" · Notes":""),String(i+1))));
+    pages.value=String(lastPage(doc));
   }
   select.onchange=fillPages;
   fillPages();
   // Capture the page before openDoc replaces the controls.
   $("#note-open").onclick=()=>{const doc=docs[Number(select.value)],page=Number(pages.value);openDoc(doc,"Notebook");reader(page)};
   const target=$("#note-entries");
-  if(!entries.length)target.textContent="Bookmark a page or save personal notes to see it here.";
-  for(const item of entries){
-    const el=document.createElement("div");
-    el.className="saved-passage";
-    el.innerHTML=`<div><small>${esc(item.doc.name)} · p. ${item.page}${item.bookmarked?" · ★":""}</small><p>${esc(item.note?item.note.slice(0,180):item.doc.pages[item.page-1].slice(0,180))}</p></div>`;
-    button("Open",()=>{openDoc(item.doc,"Notebook");reader(item.page)},"",el);
-    target.append(el);
+  if(!entries.length){
+    target.textContent="Bookmark a page or save personal notes to see it here.";
+    $("#saved-filters").hidden=true;
+  }else{
+    const filter=$("#saved-kind"),query=$("#saved-query");
+    function updatePassages(){
+      const items=filterPassages(entries,query.value,filter.value);
+      target.replaceChildren();
+      if(!items.length)target.textContent="No matching passages.";
+      for(const item of items){
+        const el=document.createElement("div");
+        el.className="saved-passage";
+        el.innerHTML=`<div><small>${esc(item.doc.subject)} · ${esc(item.doc.name)} · p. ${item.page}${item.bookmarked?" · ★":""}</small><p>${esc((item.note||item.doc.pages[item.page-1]).slice(0,180))}</p></div>`;
+        button("Open",()=>{openDoc(item.doc,"Notebook");reader(item.page)},"",el);
+        target.append(el);
+      }
+    }
+    query.oninput=filter.onchange=updatePassages;
+    updatePassages();
   }
   $("#new-note-document").onclick=createTextNotes;
 }
@@ -1116,18 +1184,13 @@ function renderLibrary() {
   const view = libraryView(docs, libraryState);
   if (libraryState.subject && !view.subjects.some(s => s.toLocaleLowerCase() === libraryState.subject.toLocaleLowerCase())) libraryState.subject = "";
   main.innerHTML = `<section class="library-heading">
-    <div><h2>Your library</h2><p class="muted">Organise your notes and return to any study session.</p></div>
+    <div><h2>Your library</h2><p class="muted">${docs.length} ${docs.length===1?"document":"documents"} · ${view.subjects.length} ${view.subjects.length===1?"subject":"subjects"} · ${view.pages} ${view.pages===1?"page":"pages"}</p></div>
     <button class="primary" id="library-import">＋ Import notes</button>
-  </section>
-  <section class="library-stats" aria-label="Library totals">
-    <div><strong>${docs.length}</strong><span>Documents</span></div>
-    <div><strong>${view.subjects.length}</strong><span>Subjects</span></div>
-    <div><strong>${view.pages}</strong><span>Pages</span></div>
   </section>
   <section class="library-toolbar" aria-label="Filter documents">
     <label class="search-field"><span>Search library</span><input id="library-query" type="search" placeholder="Search titles or subjects"></label>
     <label><span>Subject</span><select id="library-subject"><option value="">All subjects</option></select></label>
-    <label><span>Sort by</span><select id="library-sort"><option value="recent">Recently imported</option><option value="title">Title A–Z</option><option value="pages">Most pages</option></select></label>
+    <label><span>Sort by</span><select id="library-sort"><option value="recent">Recently imported</option><option value="subject">Group by subject</option><option value="title">Title A–Z</option><option value="pages">Most pages</option></select></label>
   </section>
   <div class="library-results-head"><span class="muted" id="library-count" role="status"></span><button id="library-reset" class="ref">Clear filters</button></div>
   <section id="library-results" aria-label="Documents"></section>`;
@@ -1150,15 +1213,27 @@ function renderLibrary() {
       target.append(empty);
       return;
     }
+    const grouped=libraryState.sort==="subject";
+    const key=doc=>(doc.subject||"Unfiled").normalize("NFKC").trim().toLocaleLowerCase();
+    if(grouped)list.sort((a,b)=>key(a.doc).localeCompare(key(b.doc))||a.doc.name.localeCompare(b.doc.name));
+    let group;
     for (const {doc} of list) {
+      if(grouped&&group!==key(doc)){
+        group=key(doc);
+        const heading=document.createElement("h2");
+        heading.className="subject-heading";
+        heading.textContent=doc.subject||"Unfiled";
+        target.append(heading);
+      }
+      const resume=lastPage(doc);
       const card = document.createElement("article");
       card.className = "library-card";
       const tries = (doc.history ?? []).length;
       card.innerHTML = `<div class="library-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6"/></svg></div>
-      <div class="library-info"><small>${esc(doc.subject)}</small><h3>${esc(doc.name)}</h3><p class="muted">${doc.pages.length} ${doc.pages.length===1?"page":"pages"} · ${tries} ${tries===1?"quiz":"quizzes"} completed</p></div>
+      <div class="library-info">${grouped?"":"<small>"+esc(doc.subject)+"</small>"}<h3>${esc(doc.name)}</h3><p class="muted">${doc.pages.length} ${doc.pages.length===1?"page":"pages"} · ${tries} ${tries===1?"quiz":"quizzes"} completed${resume>1?" · Resume p. "+resume:""}</p></div>
       <div class="library-card-actions"></div>`;
       const actions = card.querySelector(".library-card-actions");
-      button("Open notes →", () => openDoc(doc), "primary", actions);
+      button("Open notes →", () => {openDoc(doc,"Notebook");reader(resume)}, "primary", actions);
       button("Edit details", () => editLibraryDoc(doc), "", actions);
       button("Remove", () => {
         if (!confirm("Remove this document and its progress?")) return;
@@ -1201,7 +1276,9 @@ function editLibraryDoc(doc) {
     e.preventDefault();
     const title=form.elements.title.value.trim(), subject=form.elements.subject.value.trim();
     if (!title || !subject) return;
+    const resume=lastPage(doc);
     doc.name=title; doc.subject=subject;
+    if(resume>1)rememberReading(doc,resume);
     dialog.close();
     save();
     renderLibrary();

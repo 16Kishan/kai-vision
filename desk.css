@@ -456,11 +456,7 @@ nav {
 .library-heading {display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
 .library-heading h2 {font-size:clamp(34px,4vw,54px);margin:0 0 6px}
 .library-heading p {margin:0}
-.library-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--panel);border:1px solid var(--hair);border-radius:16px;margin-bottom:26px}
-.library-stats div {display:grid;gap:2px;padding:18px 23px;min-width:0}
-.library-stats div+div {border-left:1px solid var(--hair)}
-.library-stats strong {font:32px system-ui,sans-serif;letter-spacing:-.04em;color:var(--ink)}
-.library-stats span,.library-toolbar label span {color:var(--sub);font-size:12px}
+.library-toolbar label span {color:var(--sub);font-size:12px}
 .library-toolbar {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:12px}
 .library-toolbar label,.edit-library-dialog label {display:grid;gap:5px;min-width:0}
 .library-toolbar input,.library-toolbar select,.edit-library-dialog input {width:100%;min-width:0;height:46px}
@@ -492,8 +488,6 @@ nav button.active {font-weight:600}
   .library-heading #library-import {display:none}
   .library-toolbar {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .library-toolbar .search-field {grid-column:1/-1}
-  .library-stats div {padding:13px 10px}
-  .library-stats strong {font-size:27px}
   .library-card {grid-template-columns:42px minmax(0,1fr);padding:16px;gap:10px}
   .library-icon {width:42px;height:48px}
   .library-info h3 {font-size:22px}
@@ -515,7 +509,7 @@ nav button.active {font-weight:600}
 }
 @media(max-width:360px) {
   .bar {gap:6px}.brand {font-size:16px}.brand em {font-size:19px}.brand img {height:30px}
-  #upload {padding-inline:7px}.library-stats div {padding-inline:8px}
+  #upload {padding-inline:7px}
 }
 @media(prefers-reduced-motion:reduce) {
   button {transition:none}
@@ -746,7 +740,7 @@ small,.eyebrow{letter-spacing:.08em}
  .bar nav button{flex:none;min-height:42px;gap:7px;font-size:14px;padding:9px 12px}
 }
 @media(max-width:480px){.bar .brand{font-size:16px}.brand img{height:26px}#upload{padding:8px;font-size:12px}#theme{width:32px}}
-@media(min-width:961px) and (max-width:1100px){body{--side:192px}.planner-stats,.library-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:961px) and (max-width:1100px){body{--side:192px}.planner-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.bar .brand{font-size:14px;gap:2px}.bar .brand img{height:24px}#upload{padding:6px}}
 
 /* Reading and practice */
@@ -995,4 +989,26 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
  .study-desk article{width:100%}
  .plan-switch{gap:12px;justify-content:space-between}
  .plan-switch button{font-size:14px;padding-inline:2px}
+}
+
+/* Document navigation and saved passages */
+.subject-heading {margin:24px 0 10px;font-size:24px;overflow-wrap:anywhere}
+.library-info,.notebook-head>div,.notebook-layout>article {min-width:0;overflow-wrap:anywhere}
+.reader-tools,.reader-tools form,.find-results,#find-actions,#saved-filters:not([hidden]) {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+}
+.reader-tools {justify-content:space-between;column-gap:24px;margin-bottom:14px}
+.reader-tools input,#saved-filters input {min-width:0;height:44px;background:var(--panel);border:1px solid var(--hair);border-radius:8px;color:var(--ink);padding:0 12px;font-size:16px}
+.reader-tools button {margin:0;min-height:44px}
+#jump-page {width:78px}
+#find-form {flex:1 1 270px;max-width:440px;min-width:0}
+#find-text,#saved-query {flex:1 1 120px;width:0}
+#saved-kind {flex:1 1 130px;min-height:44px}
+.find-results {flex-basis:100%;justify-content:flex-end;color:var(--sub);font-size:14px}
+.find-results:has(#find-feedback:empty){display:none}
+.note-source mark {background:var(--ink);color:var(--bg);border-radius:3px}
+@media(max-width:720px){
+  #find-form {max-width:none;flex-basis:100%}
+  .find-results {justify-content:flex-start}
+  .notebook-layout .saved-passage {flex-wrap:wrap}
 }

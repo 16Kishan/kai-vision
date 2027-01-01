@@ -39,3 +39,23 @@ test("report uses real metrics and excludes source and annotation contents",()=>
  assert.doesNotMatch(report,/Secret note|Process scheduling is/);
  assert.match(revisionReport(studyPlan([doc],+now),studyActivity([doc],now),now),/Not yet measured/);
 });
+
+import {findPages,filterPassages} from "./notebook.mjs";
+test("search returns the first original range on each matching page, including PDF line breaks",()=>{
+  const pages=["See PAGE\n  fault, then page fault.","no match","page fault"];
+  assert.deepEqual(findPages(pages," page fault "),[{page:1,start:4,end:16},{page:3,start:0,end:10}]);
+  assert.deepEqual(findPages(pages,"  "),[]);
+});
+test("document search is literal and supports non-Latin text",()=>{
+  const pages=["C++ [v2]","स्मृति प्रबंधन","C annotation"];
+  assert.deepEqual(findPages(pages,"C++ [v2]").map(x=>x.page),[1]);
+  assert.deepEqual(findPages(pages,"स्मृति").map(x=>x.page),[2]);
+  assert.deepEqual(findPages(pages,".*"),[]);
+});
+test("saved passage searches combine subject, notes and bookmarks",()=>{
+  const entries=notebookEntries([{...doc,bookmarks:[1],annotations:{2:"Virtual addresses"}}]);
+  assert.deepEqual(filterPassages(entries,"cse","bookmarks").map(x=>x.page),[1]);
+  assert.deepEqual(filterPassages(entries,"virtual","notes").map(x=>x.page),[2]);
+  assert.deepEqual(filterPassages(entries,"virtual","bookmarks"),[]);
+  assert.deepEqual(filterPassages(entries,"paging","all").map(x=>x.page),[2]);
+});
