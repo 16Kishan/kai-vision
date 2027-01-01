@@ -200,3 +200,5 @@ Notepad tools support custom pen and highlight colours, widths 1–12, lines, re
 ### Annotate PDF
 
 Open Notepad → Annotate PDF and select an unlocked PDF. Use Pen, Highlight, Eraser or Pan. Pen only ignores non-stylus input. Ink is stored locally by file digest and restored when the identical file is reopened in the same browser. The original PDF is never added to notebook sync. Download annotated PDF flattens all pages to images at up to 2400 pixels on the long side. Text selection, links and interactive forms are lost in the copy. Keep the original file.
+
+Use the page number and Go to jump within a PDF. Quick links lists bookmarks and pages with saved strokes. Bookmarks are local to the identical PDF in this browser and are excluded from the flattened download.
