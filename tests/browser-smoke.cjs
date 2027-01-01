@@ -171,8 +171,9 @@ function syntheticPdf() {
     await legacy.reload();
     await legacy.getByRole("heading",{name:"Study summary"}).waitFor();
     await fresh.getByRole("button",{name:"Planner",exact:true}).click();
+    await fresh.getByRole("button",{name:"Exams",exact:true}).click();
     await fresh.setViewportSize({width:320,height:844});
-    await fresh.getByRole("button",{name:/Exam prep/}).click();
+    await fresh.getByRole("button",{name:"Create timetable"}).click();
     await fresh.getByLabel("Exam name",{exact:true}).fill("OS final");
     const examDate=await fresh.evaluate(()=>{
       const d=new Date();d.setDate(d.getDate()+4);
@@ -185,6 +186,7 @@ function syntheticPdf() {
     await fresh.getByRole("heading",{name:"OS final · 4 days left"}).waitFor();
     await fresh.reload();
     await fresh.getByRole("button",{name:"Planner",exact:true}).click();
+    await fresh.getByRole("button",{name:"Exams",exact:true}).click();
     await fresh.locator(".prep-row").first().waitFor();
     assert.equal(await fresh.locator(".prep-row").count(),4);
     assert.match(await fresh.locator(".prep-row").last().innerText(),/Review · Paging/);
@@ -201,6 +203,7 @@ function syntheticPdf() {
     await fresh.getByLabel("Complete DBMS today").click();
     await fresh.reload();
     await fresh.getByRole("button",{name:"Planner",exact:true}).click();
+    await fresh.getByRole("button",{name:"Exams",exact:true}).click();
     await fresh.getByText("Today · 1 of 2 complete").waitFor();
     assert.ok(await fresh.getByLabel("Complete DBMS today").isChecked());
     assert.ok(!await fresh.getByLabel("Complete OS final today").isChecked());
@@ -230,12 +233,12 @@ function syntheticPdf() {
     assert.equal(await fresh.getByText(/Time clash with/).count(),0);
     fresh.once("dialog",dialog=>dialog.accept());
     await fresh.locator("#prep-controls").getByRole("button",{name:"Remove"}).click();
-    await fresh.getByRole("button",{name:/Exam prep/}).waitFor();
+    await fresh.getByRole("button",{name:"Create timetable"}).waitFor();
     await fresh.evaluate(()=>localStorage.setItem("kaiVisionNotepad1",JSON.stringify({i:0,list:[
       {title:"Week 1",folder:["Semester 4","Systems","Processes"],text:"",lines:[],log:[]},
       {title:"Week 2",folder:["Semester 4","Systems","Paging"],text:"",lines:[],log:[{term:"Frame",ok:false,skip:true,time:1}]}
     ]})));
-    await fresh.getByRole("button",{name:"Exam prep",exact:true}).click();
+    await fresh.getByRole("button",{name:"Create timetable",exact:true}).click();
     await fresh.locator("#prep-source").selectOption("0");
     await fresh.getByLabel("Exam date",{exact:true}).fill(examDate);
     assert.match(await fresh.locator("#prep-preview").innerText(),/1 priority/);
@@ -829,6 +832,7 @@ function syntheticPdf() {
     await page.getByRole("button",{name:"End session"}).click();
     await page.getByText("2 ratings saved · 1 recall lapse since this upgrade.").waitFor();
     await page.getByRole("button",{name:"Planner",exact:true}).click();
+    await page.getByRole("button",{name:"Progress",exact:true}).click();
     await page.getByRole("heading",{name:"Flashcard analytics"}).waitFor();
     await page.getByRole("heading",{name:"Practice consistency"}).waitFor();
     await page.getByRole("heading",{name:"Subject performance"}).waitFor();
@@ -842,9 +846,10 @@ function syntheticPdf() {
     assert.ok(await page.locator("#subject-performance .subject-entry").count()>=2);
     const sampleSubject=page.locator(".subject-entry").filter({hasText:"Sample notes"});
     assert.equal(await sampleSubject.locator(".subject-numbers strong").nth(1).innerText(),"1");
-    await page.locator(".revision-next").getByRole("heading",{name:"Learn new flashcards"}).waitFor();
     assert.equal(await page.getByLabel("Library latest Good ratings").getAttribute("value"),"1");
     assert.equal(await page.getByLabel("Library latest Again ratings").getAttribute("value"),"1");
+    await page.getByRole("button",{name:"Revision",exact:true}).click();
+    await page.locator(".revision-next").getByRole("heading",{name:"Learn new flashcards"}).waitFor();
     await page.locator("[data-target-card]").filter({hasText:"Review early"}).first().click();
     await page.getByText("FLASHCARD • 1 / 1",{exact:true}).waitFor();
     await page.getByRole("button",{name:"End session"}).click();
@@ -869,6 +874,7 @@ function syntheticPdf() {
     await page.getByRole("button",{name:"Next page →"}).click();
     assert.equal(await page.locator("#note-editor").inputValue(),"");
     await page.getByRole("button",{name:"Planner",exact:true}).click();
+    await page.getByRole("button",{name:"Progress",exact:true}).click();
     const downloadPromise=page.waitForEvent("download");
     await page.getByRole("button",{name:"Download report ↓"}).click();
     const reportFile=await downloadPromise;
@@ -883,10 +889,17 @@ function syntheticPdf() {
     await page.getByRole("button",{name:"Library",exact:true}).click();
     console.log("PASS notebook annotations, bookmarks, page navigation, and report download");
     await page.getByRole("button",{name:"Study space",exact:true}).click();
+    assert.ok(await page.locator("#task-title").isHidden());
+    await page.locator("#add-task summary").click();
     await page.locator("#task-title").fill("Synthetic lab assignment");
     await page.locator("#task-subject").fill("CSE");
     await page.getByRole("button",{name:"Add assignment"}).click();
     await page.locator("#assignment-list").getByText("Synthetic lab assignment").waitFor();
+    assert.equal(await page.getByText("Synthetic lab assignment",{exact:true}).count(),1);
+    await page.locator("#add-task summary").click();
+    await page.locator("#task-title").fill("Draft for later");
+    await page.locator("#calendar-next").click();
+    await page.locator("#calendar-today").click();
     await page.locator("#focus-minutes").fill("1");
     await page.getByRole("button",{name:"Start focus",exact:true}).click();
     await page.getByRole("button",{name:"Pause",exact:true}).click();
@@ -895,6 +908,8 @@ function syntheticPdf() {
     await page.getByRole("button",{name:"Study space",exact:true}).click();
     await page.getByRole("button",{name:"Resume",exact:true}).click();
     await page.getByRole("button",{name:"Reset timer",exact:true}).click();
+    assert.equal(await page.locator("#task-title").inputValue(),"Draft for later");
+    assert.equal(await page.locator("#focus-minutes").inputValue(),"1");
     await page.locator("#assignment-list").getByRole("button",{name:"Complete",exact:true}).click();
     await page.locator("#assignment-list").getByRole("button",{name:"Reopen",exact:true}).waitFor();
     await page.getByRole("button",{name:"Library",exact:true}).click();
@@ -1000,6 +1015,7 @@ function syntheticPdf() {
     await page.waitForFunction(()=>["Offline ready","Offline · Local study available"].includes(document.querySelector("#pwa-status").textContent));
     assert.equal(await page.evaluate(async()=>{try{await fetch("./api/test");return false;}catch{return true;}}),true);
     await page.getByRole("button",{name:"Planner",exact:true}).click();
+    await page.getByRole("button",{name:"Progress",exact:true}).click();
     await page.getByRole("heading",{name:"Practice consistency"}).waitFor();
     assert.equal(await page.locator(".consistency-day.practiced").count(),1);
     await page.getByLabel("Activity",{exact:true}).selectOption("flashcards");

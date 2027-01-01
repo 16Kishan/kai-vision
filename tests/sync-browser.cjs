@@ -187,7 +187,8 @@ async function waitFor(predicate, label, seconds=30) {
       localStorage.kaiVisionSyncV1=JSON.stringify(baseline);
     },legacyDigest);
     await a.getByRole("button",{name:"Planner",exact:true}).click();
-    await a.getByRole("button",{name:/Exam prep/}).click();
+    await a.getByRole("button",{name:"Exams",exact:true}).click();
+    await a.getByRole("button",{name:"Create timetable",exact:true}).click();
     await a.getByRole("textbox",{name:"Exam name"}).fill("Cloud timetable fixture");
     await a.locator('input[name="date"]').fill("2099-01-01");
     await a.getByRole("textbox",{name:"Topics, one per line"}).fill("Paging\nDeadlocks");
@@ -231,6 +232,7 @@ async function waitFor(predicate, label, seconds=30) {
     await b.getByRole("button",{name:"Turn off sync",exact:true}).waitFor();
     console.log("PASS conflict keeps both copies and explicit resolution applies cloud version");
     await b.getByRole("button",{name:"Planner",exact:true}).click();
+    await b.getByRole("button",{name:"Exams",exact:true}).click();
     await b.getByRole("heading",{name:/Cloud timetable fixture/}).waitFor();
     await b.getByRole("button",{name:"Remove",exact:true}).click();
     await waitFor(()=>row.payload.examPlan===null,"exam removal upload");

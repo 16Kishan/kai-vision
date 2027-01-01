@@ -859,7 +859,8 @@ function renderExamPlan(selected=0){
     fields.exam.focus();
   }
   if(!plan){
-    button("Exam prep",()=>edit(null,0),"primary",root);
+    root.innerHTML='<article class="empty-exams"><h3>Plan your first exam</h3><p class="muted">Choose a date and topics to build a daily timetable.</p></article>';
+    button("Create timetable",()=>edit(null,0),"primary",root.firstElementChild);
 
     return;
   }
@@ -1006,14 +1007,15 @@ function renderPlanner() {
     rec.mode==="wait" ? esc(recDoc.name)+" · Next review "+esc(new Date(rec.next).toLocaleString()) :
     "Import lecture notes or create a text document to build a deck.";
   main.innerHTML = `
-    <div class="planner-head"><div><h2>Revision planner</h2>
-      <p class="muted">Your entire library, prioritised by due flashcards and missed terms.</p></div>
-      <div><span class="planner-date">${esc(new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</span><button id="revision-report">Download report ↓</button></div>
+    <div class="planner-head"><h2>Planner</h2>
+      <span class="planner-date">${esc(new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</span>
     </div>
-    <section id="exam-plan" aria-label="Exam prep"></section>
-    <section class="planner-stats" aria-label="Study performance">
-      ${stats.map(([value,label]) => `<article><small>${label}</small><strong>${value}</strong></article>`).join("")}
-    </section>
+    <div class="plan-switch" role="group" aria-label="Planner views">
+      <button aria-controls="revision-view" aria-pressed="true">Revision</button>
+      <button aria-controls="exam-plan" aria-pressed="false">Exams</button>
+      <button aria-controls="progress-view" aria-pressed="false">Progress</button>
+    </div>
+    <section id="revision-view">
     <article class="revision-next" aria-label="Recommended session"><div><small>RECOMMENDED SESSION</small><h3>${recTitle}</h3><p>${recDetail}</p><p class="muted">${rec.mode==="returning"?"Scheduled reviews take priority; weak returning cards come first.":rec.mode==="new"?"No previously reviewed cards are due.":rec.mode==="wait"?"Return when the next card is due.":"No flashcards are available yet."}</p></div><div id="recommended-action"></div></article>
     <div class="planner-grid">
       <article class="schedule"><h3>Next 7 days</h3>
@@ -1032,6 +1034,16 @@ function renderPlanner() {
           <button class="ref" data-target-card="${i}">${due?"Review":"Review early"} →</button></div>`).join("") || "Missed terms and cards rated Again or Hard will appear here."}</div>
       </article>
     </div>
+    <article class="planner-queue"><h3>Suggested review order</h3>
+      <p class="muted">Documents are listed by due-card count. Open any deck for a custom session.</p>
+      <div id="revision-documents"></div>
+    </article></section>
+    <section id="exam-plan" aria-label="Exam prep" hidden></section>
+    <section id="progress-view" hidden>
+      <div class="progress-head"><h3>Study progress</h3><button id="revision-report">Download report ↓</button></div>
+    <section class="planner-stats" aria-label="Study performance">
+      ${stats.map(([value,label]) => `<article><small>${label}</small><strong>${value}</strong></article>`).join("")}
+    </section>
     <section class="performance-grid" aria-label="Practice dashboard">
       <article class="consistency-panel"><h3>Practice consistency</h3>
         <label for="activity-scope">Activity</label> <select id="activity-scope"><option value="practice">Quizzes &amp; exams</option><option value="flashcards">Flashcard reviews</option><option value="combined">All recorded study</option></select>
@@ -1042,10 +1054,16 @@ function renderPlanner() {
       </article>
     </section>
     <article class="recall-analytics"><h3>Flashcard analytics</h3><p class="muted">Coverage and latest self-rated recall across your library.</p><div class="exam-metrics"><div><strong>${plan.reviewedCards}/${plan.cards}</strong><span>Cards reviewed</span></div><div><strong>${plan.returningDue}</strong><span>Previously reviewed · due</span></div><div><strong>${plan.newDue}</strong><span>New cards · due</span></div><div><strong>${recallLabel}</strong><span>Good or Easy · latest ratings</span></div></div><div class="recall-distribution">${ratings.map(r=>`<div><span>${r}</span><progress aria-label="Library latest ${r} ratings" max="${Math.max(1,plan.ratedCards)}" value="${plan.lastRatings[r]}"></progress><strong>${plan.lastRatings[r]}</strong></div>`).join("")}</div><p class="muted">${plan.ratedCards} cards with a latest rating · ${plan.recallRatings} total ratings · ${plan.recallLapses} Again ratings. Self-ratings are not measured exam accuracy.</p></article>
-    <article class="planner-queue"><h3>Suggested review order</h3>
-      <p class="muted">Documents are listed by due-card count. Open any deck for a custom session.</p>
-      <div id="revision-documents"></div>
-    </article>`;
+    </section>`;
+  for(const control of main.querySelectorAll(".plan-switch button")){
+    control.onclick=()=>{
+      for(const item of main.querySelectorAll(".plan-switch button")){
+        item.setAttribute("aria-pressed",String(item===control));
+        document.getElementById(item.getAttribute("aria-controls")).hidden=item!==control;
+      }
+    };
+  }
+
   function renderConsistency(scope) {
     const flash=scope==="flashcards", both=scope==="combined";
     const summary=flash?performance.flashcards:both?performance.combined:performance;
@@ -1448,7 +1466,7 @@ function renderStudentDashboard(){
   for(const exam of upcoming){
     const date=exam.date===dayKey()?"Today":new Date(exam.date+"T12:00").toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
     button(date+" · "+exam.name,()=>{
-      show("Planner");renderExamPlan(exam.id);$("#exam-plan").scrollIntoView();
+      show("Planner");$('.plan-switch [aria-controls="exam-plan"]').click();renderExamPlan(exam.id);$("#exam-plan").scrollIntoView();
     },"student-link",plans);
   }
   button("Open planner →",()=>show("Planner"),"",plans);
@@ -1487,7 +1505,7 @@ function renderDailyRevision(data){
         if(dayKey()!==dayKey(data.days.at(-1).date))return show("Home");
         if(task.type==="pad")return show("Notepad",task.id);
         if(task.type==="exam"){
-          show("Planner");renderExamPlan(task.id);$("#exam-plan").scrollIntoView();return;
+          show("Planner");$('.plan-switch [aria-controls="exam-plan"]').click();renderExamPlan(task.id);$("#exam-plan").scrollIntoView();return;
         }
         if(task.type==="quiz"){
           openDoc(docs[task.id],"Quiz");

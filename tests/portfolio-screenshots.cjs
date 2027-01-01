@@ -44,6 +44,7 @@ const server=createServer(async(req,res)=>{
       localStorage.setItem("kaiVisionV1",JSON.stringify(docs));
     });
     await page.goto(base+"desk.html?portfolio=1#planner",{waitUntil:"networkidle"});
+    await page.getByRole("button",{name:"Progress",exact:true}).click();
     await page.getByRole("heading",{name:"Subject performance"}).waitFor();
     await page.locator(".performance-grid").screenshot({path:resolve(output,"performance.jpg"),type:"jpeg",quality:85,animations:"disabled"});
     if(errors.length) throw Error(errors.join("\n"));
