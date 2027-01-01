@@ -204,3 +204,5 @@ Open Notepad → Annotate PDF and select an unlocked PDF. Use Pen, Highlight, Er
 Use the page number and Go to jump within a PDF. Quick links lists bookmarks and pages with saved strokes. Bookmarks are local to the identical PDF in this browser and are excluded from the flattened download.
 
 Notepad → Annotate PDF → Split screen keeps the current Notepad page beside the PDF, or below it on narrow portrait phones. Each pane has separate drawing tools, page navigation, zoom and undo. Scroll the toolbars for more controls. PDF only restores the regular PDF view. PDF downloads include PDF marks only. Notepad retains its own save, sync and export settings.
+
+Lasso → Read selection previews only ink inside the loop, with erasures applied. Read on device uses local English OCR. When cloud handwriting is available, Send ink and read sends the preview image after confirmation. Review the draft before adding it to Key points.

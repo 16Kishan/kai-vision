@@ -115,6 +115,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #inkReview{width:min(94%,620px);max-height:88dvh;overflow:auto}
 #inkReview #preview{margin:10px 0;padding:12px}
 #inkReview textarea{display:block;width:100%;font-size:17px;user-select:text;-webkit-user-select:text}
+#selectedPhoto:not([hidden]){display:block;max-width:100%;max-height:36dvh;margin:14px auto}
 #inkReview #inkPhoto{max-height:22dvh}
 #inkReview #preview:not([hidden]){display:block}
 #inkReview #preview button:not([hidden]){display:inline-block;font-size:15px;padding:10px;margin:4px 0}
@@ -166,7 +167,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <button id=previousSheet>← Page</button><button id=nextSheet>Page →</button><button id=extend>＋ Continue</button>
 <label><input type=checkbox id=autoSheet> Auto page at bottom</label>
 </div>
-<div id=selection hidden><span id=selectedCount></span><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
+<div id=selection hidden><span id=selectedCount></span><button id=readSelection>Read selection</button><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
 <button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read handwriting</button> <button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
@@ -230,9 +231,9 @@ function segment(l,a,b,brush=ctx){brush.globalCompositeOperation=l.erase?'destin
 function draw(){ctx.clearRect(0,0,c.width,c.height);for(let l of page.lines)l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b))}
 let drag=null,penDown=false;
 pencilBridge(c,()=>penDown);
-let selection=[],placing=false,origin=null;
+let selection=[],selectionPath=[],placing=false,origin=null;
 function resetSelection(){
-  selection=[];placing=false;$('selection').hidden=true;
+  selection=[];selectionPath=[];placing=false;$('readSelection').disabled=false;$('selection').hidden=true;
 }
 function markSelection(){
   draw();
@@ -242,7 +243,7 @@ function markSelection(){
 }
 let bounds;
 function selectInk(path){
-  selection=enclosed(page.lines,path);
+  selection=enclosed(page.lines,path);selectionPath=path;
   if(!selection.length){resetSelection();draw();return}
   let x=Infinity,y=Infinity,u=-Infinity,v=-Infinity;
   for(const l of selection)for(const [a,b] of l.points){
@@ -263,7 +264,7 @@ function editInk(target){
   }else page.lines=page.lines.filter(l=>!chosen.has(l));
   resetSelection();draw();save();
 }
-$('relocate').onclick=()=>{placing=true;$('selectedCount').textContent='Tap destination'};
+$('relocate').onclick=()=>{placing=true;$('readSelection').disabled=true;$('selectedCount').textContent='Tap destination'};
 $('removeInk').onclick=()=>editInk(null);
 $('cancelInk').onclick=()=>{resetSelection();draw()};
 function useTool(id){
@@ -566,7 +567,7 @@ $('publish').onclick=()=>{exitWide();publish(page.title,page.text)};
 const review=document.createElement('dialog');
 review.id='inkReview';
 review.setAttribute('aria-label','Handwriting review');
-review.innerHTML='<button id="sendInk" class="on" hidden>Send ink and read</button> <button id="stopReading" hidden>Stop reading</button> <button id="hideReading">Back to writing</button>';
+review.innerHTML='<img hidden id="selectedPhoto" alt="Selected ink for transcription"><button hidden id="readHere">Read on device</button> <button id="sendInk" class="on" hidden>Send ink and read</button> <button id="stopReading" hidden>Stop reading</button> <button id="hideReading">Back to writing</button>';
 $('editor').append(review);
 
 // Keep only the latest accepted reading in memory. Never persist the raster.
@@ -627,14 +628,68 @@ function showReading(){
   review.showModal();
 }
 function hideReading(){
-  if(!$('sendInk').hidden){$('sendInk').onclick=null;$('sendInk').hidden=true;$('scanStatus').textContent=''}
+  if(!$('sendInk').hidden||!$('readHere').hidden)$('scanStatus').textContent='';
+  clearChoice();
   review.close();
   $('vision').before($('scanStatus'),$('preview'));
   $('editor').append(review);
 }
 $('hideReading').onclick=hideReading;
 review.oncancel=e=>{e.preventDefault();hideReading()};
+// Repaint only selected strokes, replaying erasers in their original order.
+// Clip at the actual lasso boundary even when a stroke spans two words.
+function selectionInput(){
+  const mask=document.createElement('canvas');
+  mask.width=c.width;mask.height=c.height;
+  const brush=mask.getContext('2d'),chosen=new Set(selection);
+  brush.beginPath();
+  for(const [x,y] of selectionPath)brush.lineTo(x,y);
+  brush.closePath();brush.clip('evenodd');
+  for(const l of page.lines){
+    if(!l.erase&&!chosen.has(l))continue;
+    l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b,brush));
+  }
+  const prepared=prepareInk(mask);
+  mask.width=mask.height=0;
+  return prepared;
+}
+function clearChoice(){
+  $('selectedPhoto').hidden=true;
+  $('selectedPhoto').removeAttribute('src');
+  for(const id of ['readHere','sendInk']){
+    $(id).hidden=true;$(id).onclick=null;
+  }
+}
+$('readSelection').onclick=()=>{
+  if(job||!$('preview').hidden){showReading();return}
+  const status=$('scanStatus');
+  if(!selection.length||placing)return;
+  const input=selectionInput();
+  if(!input){
+    status.textContent='No readable ink inside this loop. Try a larger selection.';
+    showReading();return;
+  }
+  const source='selection:'+JSON.stringify(selectionPath);
+  if(reuseReading(source))return;
+  const image=input.render(0).toDataURL('image/png');
+  const cloud=!$('vision').hidden;
+  status.textContent=cloud?'Read on this device, or send only the ink shown below to Cloudflare Workers AI.':'Read the selected ink on this device.';
+  $('selectedPhoto').src=image;
+  $('selectedPhoto').hidden=false;
+  $('readHere').hidden=false;
+  $('readHere').onclick=()=>{
+    clearChoice();readLocalInk(input,source);
+  };
+  if(cloud){
+    $('sendInk').hidden=false;
+    $('sendInk').onclick=()=>{
+      clearChoice();readCloudInk(page,image,status,source);
+    };
+  }
+  showReading();
+};
 $('quickInk').onclick=()=>{
+  if(selection.length){$('readSelection').click();return}
   finish();
   if(!$('preview').hidden||$('scan').disabled){showReading();return}
   $('scanStatus').textContent='';
@@ -675,6 +730,7 @@ $('dismissScan').onclick=()=>{
 };
 $('vision').hidden=!document.documentElement.dataset.padCloud;
 $('vision').onclick=async()=>{
+  if(selection.length){$('readSelection').click();return}
   const original=page,status=$('scanStatus');
   if(!$('preview').hidden){showReading();return}
 
@@ -692,8 +748,8 @@ $('vision').onclick=async()=>{
   };
   showReading();
 };
-async function readCloudInk(original,image,status){
-  const task=startReading('cloud'),{controller}=task;
+async function readCloudInk(original,image,status,source='cloud'){
+  const task=startReading(source),{controller}=task;
   const timer=setTimeout(()=>controller.abort(),45000);
   status.textContent='Reading handwriting…';
   try{
@@ -716,16 +772,19 @@ async function readCloudInk(original,image,status){
   }
 };
 $('scan').onclick=async()=>{
-  if(selection.length){resetSelection();draw()}
+  if(selection.length){$('readSelection').click();return}
   if(!page.lines.length){$('scanStatus').textContent='Write on the pad first.';return}
   if(!$('preview').hidden){showReading();return}
   if(reuseReading('local'))return;
-  const task=startReading('local'),{controller,original}=task;
+  return readLocalInk();
+};
+async function readLocalInk(input=null,source='local'){
+  const task=startReading(source),{controller,original}=task;
   const timer=setTimeout(()=>controller.abort(),45000);
   $('scanStatus').textContent='Preparing ink…';
   let worker;
   try{
-    const prepared=prepareInk(c);
+    const prepared=input??prepareInk(c);
     if(!prepared){$('scanStatus').textContent='No readable strokes found.';return}
     $('scanStatus').textContent='Loading English reader…';
     worker=await createLocalOCR(()=>{},controller.signal);
