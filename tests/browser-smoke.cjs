@@ -822,12 +822,25 @@ function syntheticPdf() {
     await new Promise(resolve => {server.close(resolve);server.closeAllConnections();});
     await page.context().setOffline(true);
     assert.deepEqual(manifest.shortcuts.map(item=>item.name),["Notepad","Library","Quiz"]);
+    const prefs = await phone.newPage();
+    await prefs.goto(base+"desk.html");
+    const setStart = async name => {
+      await prefs.locator("nav").getByRole("button",{name:"Profile",exact:true}).click();
+      await prefs.getByLabel("Start screen",{exact:true}).selectOption(name);
+    };
+    await setStart("Notepad");
+    await prefs.reload();
+    await prefs.waitForFunction(()=>document.querySelector("#view-title")?.textContent==="Notepad");
     for (const shortcut of manifest.shortcuts) {
       const quick = await page.context().newPage();
       await quick.goto(new URL(shortcut.url,base).href);
       await quick.waitForFunction(name=>document.querySelector("#view-title")?.textContent===name,shortcut.name);
       await quick.close();
     }
+    await setStart("Overview");
+    await prefs.reload();
+    await prefs.waitForFunction(()=>document.querySelector("#view-title")?.textContent==="Overview");
+    await prefs.close();
     await page.reload();
     await page.getByRole("heading",{name:"Java OOP"}).waitFor();
     assert.equal(await page.locator(".library-card").count(),3);
