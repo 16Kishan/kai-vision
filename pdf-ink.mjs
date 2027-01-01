@@ -1,0 +1,178 @@
+import {pdfWriter} from "./pad-export.mjs";
+
+export function pdfInk(root,pencil,download){
+  const $=id=>root.getElementById(id);
+  const view=document.createElement("dialog");
+  view.id="pdfStudio";
+  view.setAttribute("aria-label","Annotate PDF");
+  view.innerHTML=`<style>
+  #pdfStudio{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:none;border-radius:0;overscroll-behavior:none}
+  #pdfStudio[open]{display:flex;flex-direction:column}
+  #pdfStudio nav{padding:8px;gap:6px;border-bottom:1px solid var(--hair);user-select:none;-webkit-user-select:none;overflow:auto;max-height:45dvh}
+  #pdfStudio nav>*{flex:none}
+  #pdfStudio button,#pdfStudio select{padding:7px 10px;font-size:14px}
+  #pdfStudio input[type=color]{padding:2px;width:34px;height:34px}
+  #pdfStage{flex:1;overflow:auto;background:var(--rail);overscroll-behavior:contain}
+  #pdfStage canvas{background:white;border:none;margin:auto;max-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #pdfMessage{padding:6px 12px;overflow-wrap:anywhere}
+  </style>
+  <nav aria-label="PDF tools">
+  <button id=pBack aria-label="Previous PDF page">←</button><span id=pNumber></span><button id=pNext aria-label="Next PDF page">→</button>
+  <select id=pMode aria-label="PDF drawing tool"><option>Pen</option><option>Highlight</option><option>Eraser</option><option>Pan</option></select>
+  <input type=color value="#213a90" id=pColor aria-label="PDF ink colour">
+  <select id=pSize aria-label="PDF thickness"><option value=2>Fine</option><option value=4 selected>Medium</option><option value=8>Bold</option></select>
+  <button id=pUndo>Undo</button><button id=pRedo>Redo</button>
+  <select id=pZoom aria-label="PDF zoom"><option value=100>Fit width</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
+  <label><input type=checkbox id=pOnly> Pen only</label>
+  <button id=pExport class=on>Download annotated PDF</button><button id=pClose>Close</button></nav>
+  <small id=pdfMessage role=status></small>
+  <div id=pdfStage><canvas id=pSurface aria-label="PDF writing surface"></canvas></div>`;
+  const input=document.createElement("input");
+  input.type="file";input.accept=".pdf,application/pdf";input.hidden=true;input.id="pdfSource";
+  root.append(input,view);
+  const surface=$("pSurface"),stage=$("pdfStage"),mode=$("pMode");
+  const base=document.createElement("canvas"),ink=document.createElement("canvas");
+  const g=surface.getContext("2d"),brush=ink.getContext("2d");
+  let doc,file,key,raw,marks,redo,number,busy=false,active=null,dirty=false,ready=false;
+  const message=text=>$("pdfMessage").textContent=text;
+  const strokes=()=>marks[number]??=[];
+  function controls(){
+    for(const el of view.querySelectorAll("nav button,nav select,nav input"))el.disabled=busy;
+    $("pClose").disabled=busy;
+    $("pBack").disabled=busy||number<=1;
+    $("pNext").disabled=busy||number>=doc?.numPages;
+    $("pUndo").disabled=busy||!marks?.[number]?.length;
+    $("pRedo").disabled=busy||!redo?.[number]?.length;
+    $("pExport").disabled=busy||!ready;
+    $("pNumber").textContent=doc?number+" / "+doc.numPages:"";
+  }
+  function save(){
+    dirty=true;
+    try{
+      if(localStorage.getItem(key)!==raw)throw Error();
+      const value=JSON.stringify(marks);
+      localStorage.setItem(key,value);raw=value;dirty=false;
+      message("Ink saved on this device. Reopen the same PDF to resume.");
+    }catch{message("Ink unsaved. Storage full or another tab changed it. Download before closing.")}
+    controls();
+  }
+  function paint(line){
+    const {points,tool,color,width}=line;
+    brush.save();
+    brush.globalCompositeOperation=tool==="Eraser"?"destination-out":tool==="Highlight"?"destination-over":"source-over";
+    brush.globalAlpha=tool==="Highlight" ? .36 : 1;
+    brush.strokeStyle=color;
+    brush.lineWidth=width*ink.width/1600;
+    brush.lineCap=brush.lineJoin="round";
+    brush.beginPath();
+    for(const [x,y] of points)brush.lineTo(x*ink.width,y*ink.height);
+    const [x,y]=points.at(-1);
+    brush.lineTo(x*ink.width+.01,y*ink.height);
+    brush.stroke();brush.restore();
+  }
+  function compose(){
+    g.drawImage(base,0,0);g.drawImage(ink,0,0);
+  }
+  function redraw(n=number){
+    brush.clearRect(0,0,ink.width,ink.height);
+    for(const line of marks[n]||[])paint(line);
+    compose();
+  }
+  async function render(n){
+    const page=await doc.getPage(n);
+    const size=page.getViewport({scale:1});
+    const scale=Math.min(2400/Math.max(size.width,size.height),3);
+    const viewport=page.getViewport({scale});
+    for(const c of [base,ink,surface]){
+      c.width=Math.max(1,Math.round(viewport.width));c.height=Math.max(1,Math.round(viewport.height));
+    }
+    await page.render({canvasContext:base.getContext("2d"),viewport}).promise;
+    page.cleanup();redraw(n);return size;
+  }
+  async function show(n){
+    busy=true;ready=false;number=n;controls();
+    try{
+      await render(n);stage.scrollTo(0,0);ready=true;
+      message(dirty?"Unsaved ink. Download before closing.":"Ink stays on this device. Choose Pan to scroll.");
+    }catch{message("Could not render this page. Try another page or PDF.")}
+    finally{busy=false;controls()}
+  }
+  $("pdfAnnotate").onclick=()=>{input.value="";input.click()};
+  input.onchange=async()=>{
+    file=input.files[0];if(!file)return;
+    busy=true;ready=false;dirty=false;number=1;marks={};redo={};doc=null;
+    $("pOnly").checked=pencil.checked;mode.value="Pen";mode.onchange();
+    $("pZoom").value="100";$("pZoom").onchange();
+    controls();view.showModal();message("Opening PDF on this device…");
+    try{
+      const pdf=await import("./pdf.min.mjs");
+      pdf.GlobalWorkerOptions.workerSrc="./pdf.worker.min.mjs";
+      const data=await file.arrayBuffer();
+      key="kaiVisionPdfInk1:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data))).join("-");
+      raw=localStorage.getItem(key);marks=JSON.parse(raw)??{};
+      doc=await pdf.getDocument({data,isEvalSupported:false}).promise;
+      await show(1);
+    }catch{busy=false;controls();message("Cannot open this PDF. Check browser storage and choose an unlocked file.")}
+  };
+  const colors={Pen:"#213a90",Highlight:"#35ce91"};
+  mode.onchange=()=>{
+    surface.style.touchAction=mode.value==="Pan"?"auto":"none";
+    $("pColor").hidden=!colors[mode.value];
+    if(colors[mode.value])$("pColor").value=colors[mode.value];
+  };
+  $("pColor").oninput=e=>colors[mode.value]=e.target.value;
+  $("pZoom").onchange=e=>surface.style.width=$("pZoom").value+"%";
+  $("pBack").onclick=()=>show(number-1);
+  $("pNext").onclick=()=>show(number+1);
+  $("pUndo").onclick=()=>{(redo[number]??=[]).push(strokes().pop());redraw();save()};
+  $("pRedo").onclick=()=>{strokes().push(redo[number].pop());redraw();save()};
+  surface.oncontextmenu=e=>e.preventDefault();
+  function point(e){
+    const r=surface.getBoundingClientRect();
+    return [Math.round((e.clientX-r.left)/r.width*100000)/100000,Math.round((e.clientY-r.top)/r.height*100000)/100000];
+  }
+  surface.onpointerdown=e=>{
+    if(!ready||busy||active||mode.value==="Pan"||e.button!==0)return;
+    if(e.pointerType==="pen")$("pOnly").checked=true;
+    if($("pOnly").checked&&e.pointerType!=="pen")return;
+    const tool=mode.value;
+    active={id:e.pointerId,line:{tool,color:$("pColor").value,width:+$("pSize").value*(tool==="Pen"?1:8),points:[point(e)]}};
+    surface.setPointerCapture(e.pointerId);
+    paint(active.line);compose();
+  };
+  surface.onpointermove=e=>{
+    if(active?.id!==e.pointerId)return;
+    const line=active.line;
+    const events=e.getCoalescedEvents?.();
+    const points=[line.points.at(-1),...(events?.length?events:[e]).map(point)];
+    line.points.push(...points.slice(1));
+    paint({...line,points});compose();
+  };
+  surface.onpointerup=surface.onpointercancel=surface.onlostpointercapture=e=>{
+    if(active?.id!==e.pointerId)return;
+    strokes().push(active.line);active=null;redo[number]=[];redraw();save();
+  };
+  $("pExport").onclick=async()=>{
+    busy=true;controls();surface.style.visibility="hidden";
+    const writer=pdfWriter();
+    let result;
+    try{
+      for(let i=1;i<=doc.numPages;i++){
+        message("Preparing page "+i+" of "+doc.numPages);
+        const size=await render(i);
+        writer.addImage(surface,size.width,size.height);
+      }
+      download(writer.finish(),".pdf",file.name.replace(/\.pdf$/i,"").slice(0,80)+" annotated");
+      result="Image-based PDF prepared. Original file unchanged.";
+    }catch{result="Export failed. Try a smaller PDF."}
+    finally{await show(number);surface.style.visibility="";if(ready)message(result)}
+  };
+  view.oncancel=e=>{e.preventDefault();$("pClose").click()};
+  $("pClose").onclick=()=>{
+    if(busy||active)return;
+    if(dirty&&!confirm("Close without saving the latest ink?"))return;
+    view.close();doc?.destroy();doc=null;
+    for(const c of [surface,base,ink])c.width=c.height=0;
+    marks=redo=raw=file=null;input.value="";
+  };
+}

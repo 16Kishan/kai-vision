@@ -34,15 +34,15 @@ export function pdfWriter(){
   }
   write('%PDF-1.4\n');
   object(1,'<< /Type /Catalog /Pages 2 0 R >>');
-  function flush(){
+  function flush(image=canvas,w=860,h=610){
     const id=3+kids.length*3;
     kids.push(id+' 0 R');
-    const data=Uint8Array.from(atob(canvas.toDataURL('image/jpeg',.94).split(',')[1]),x=>x.charCodeAt(0));
-    const cmd='q 860 0 0 610 0 0 cm /Sheet Do Q\n';
-    object(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 860 610] /Resources << /XObject << /Sheet '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>');
+    const data=Uint8Array.from(atob(image.toDataURL('image/jpeg',.94).split(',')[1]),x=>x.charCodeAt(0));
+    const cmd='q ' + w + ' 0 0 ' + h + ' 0 0 cm /Sheet Do Q\n';
+    object(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Sheet '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>');
     object(id+1,'<< /Length '+cmd.length+' >>\nstream\n'+cmd+'endstream');
     offsets[id+2]=bytes;
-    write((id+2)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width 1720 /Height 1220 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+data.length+' >>\nstream\n');
+    write((id+2)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+image.width+' /Height '+image.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+data.length+' >>\nstream\n');
     write(data);write('\nendstream\nendobj\n');
   }
   function add(page,ink){
@@ -88,5 +88,5 @@ export function pdfWriter(){
     canvas.width=canvas.height=0;
     return new Blob(chunks,{type:'application/pdf'});
   }
-  return {add,finish};
+  return {add,addImage:flush,finish};
 }
