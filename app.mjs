@@ -3,7 +3,7 @@ import {notepad} from "./notepad.mjs";
 import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
 import {readFocus,dayKey,folderSyllabi,sessionBreakdown,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
 import { profile } from "./profile.mjs";
-import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summarize, quizQuestions, libraryView } from "./engine.mjs";
+import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summarize, quizQuestions, packPractice, readPractice, libraryView } from "./engine.mjs";
 import { studyPlan, performanceDashboard, studentDashboard, dailyRevision } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } from "./review.mjs";
@@ -35,10 +35,7 @@ let docs = libraryLoad.docs,
   d,
   rows,
   cards,
-  tab,
-  queue,
-  score,
-  total;
+  tab;
 function save() {
   if(libraryLoad.recovery!==null){status.textContent="Recovery mode: the original library is preserved. Export it before restoring a valid backup.";return false;}
   try {
@@ -425,11 +422,7 @@ function show(name,requestedPage) {
       const info=document.createElement("span");
       row.append(info);
       const action=button(label,()=>{
-        queue=pool.slice(0,Number(count.value));
-        total=queue.length;
-        score=0;
-        setup.replaceChildren();
-        practice();
+        practice(setup,pool.slice(0,Number(count.value)));
       },cls,row);
       action.disabled=!pool.length;
       const update=()=>{
@@ -441,43 +434,74 @@ function show(name,requestedPage) {
     }
     choice("Mixed practice",mixed,"From across these notes","primary");
     choice("Focus on weak topics",weak,"Previously missed terms only","");
+    const last=readPractice(cards,d.lastPractice);
+    if(last)button("View last report",()=>practiceReport(setup,last.questions,last.answers),"ref",setup);
+
 
   }
 }
-function practice() {
-  const el = $("article"), r = queue[0];
-  if (!r) {
-    el.innerHTML = "<h2>"+(total ? "Score • "+score+" / "+total : "Import at least two passages with distinct terms")+"</h2>";
-    if(total) {
-      d.history.push({score,total,answered:total,mode:"practice",timestamp:Date.now(),date:new Date().toLocaleDateString()});
+function practice(el,questions){
+  const answers=[];
+  function next(){
+    const i=answers.length,r=questions[i],total=questions.length;
+    if(!r)return practiceReport(el,questions,answers);
+    el.innerHTML=`<small>QUIZ • ${i+1} / ${total}</small>
+      <progress aria-label="Quiz progress" max="${total}" value="${i}"></progress>
+      <h2 tabindex="-1">${esc(r.prompt)}</h2><div></div>`;
+    const area=el.querySelector("div");
+    el.querySelector("h2").focus();
+    function submit(option){
+      if(answers.length!==i)return;
+      answers.push(option);
+      area.replaceChildren();
+      if(option!==null&&option!==r.answer)recordMiss(d.misses,r.term);
+      if(answers.length===total){
+        d.history.push({...examScore(questions,answers),mode:"practice",timestamp:Date.now(),date:new Date().toLocaleDateString()});
+        d.lastPractice=packPractice(cards,questions,answers);
+      }
       save();
+      area.innerHTML=`<strong role="status" tabindex="-1"></strong><p></p>`;
+      const feedback=area.firstElementChild;
+      feedback.textContent=option===r.answer?"Correct!":(option===null?"Skipped · ":"")+"Correct answer · "+r.answer;
+      if(option!==null&&option!==r.answer){
+        const picked=document.createElement("p");
+        picked.textContent="Your answer · "+option;
+        feedback.after(picked);
+      }
+      area.lastElementChild.textContent=r.text+" · p. "+r.page;
+      el.querySelector("progress").value=i+1;
+      button(i+1===total?"View report →":"Continue →",next,"primary",area);
+      feedback.focus();
     }
-    button("New quiz",()=>show("Quiz"),"primary",el);
-    button("Back to home",()=>show("Home"),"",el);
-    return;
+    for(const option of r.options)button(option,()=>submit(option),"option",area);
+    button("Skip question",()=>submit(null),"ref skip-question",area);
   }
-  el.innerHTML = `<small>QUIZ • ${total-queue.length+1} / ${total}</small><progress max="${total}" value="${total-queue.length}"></progress><h2>${esc(r.prompt)}</h2><div></div>`;
-  const area=el.querySelector("div");
-  for(const option of r.options) button(option,()=>{
-    area.replaceChildren();
-    if(option===r.answer)score++;
-    else recordMiss(d.misses,r.term);
-    const feedback=document.createElement("strong");
-    feedback.setAttribute("role","status");
-    feedback.textContent=option===r.answer?"Correct!":"Correct answer · "+r.answer;
-    area.append(feedback);
-    if(option!==r.answer){
-      const picked=document.createElement("p");
-      picked.textContent="Your answer · "+option;
-      area.append(picked);
-    }
-    el.querySelector("progress").value=total-queue.length+1;
-    save();
-    const passage=document.createElement("p");
-    passage.textContent=r.text+" · p. "+r.page;
-    area.append(passage);
-    button("Continue →",()=>{queue.shift();practice()},"primary",area);
-  },"option",area);
+  next();
+}
+
+function practiceReport(el,questions,answers){
+  const {score,answered,total}=examScore(questions,answers);
+  const retry=questions.filter((q,i)=>q.answer!==answers[i]);
+  el.innerHTML=`<div class="practice-head"><h2 tabindex="-1">Quiz report</h2>
+    <strong>${score} / ${total} correct · ${Math.round(score*100/total)}%</strong></div>
+    <p class="muted">${answered} answered · ${answered-score} incorrect · ${total-answered} skipped</p>
+    <div class="report-actions"></div><div class="report-items"></div>`;
+  const actions=el.querySelector(".report-actions"),list=el.querySelector(".report-items");
+  if(retry.length)button("Retry missed & skipped ("+retry.length+")",()=>practice(el,retry),"primary",actions);
+  button("New quiz",()=>show("Quiz"),retry.length?"":"primary",actions);
+  button("Back to home",()=>show("Home"),"",actions);
+  const items=questions.map((q,i)=>({q,i,correct:answers[i]===q.answer}));
+  for(const {q,i,correct} of items.sort((a,b)=>Number(a.correct)-Number(b.correct))){
+    const row=document.createElement("details");
+    const state=correct?"Correct":answers[i]===null?"Skipped":"Incorrect";
+    row.innerHTML=`<summary><span>${i+1}. ${esc(q.term)}</span><small>${state} · p. ${q.page}</small></summary>
+      <p>${esc(q.prompt)}</p>
+      ${!correct&&answers[i]!==null?'<p class="muted">Your answer · '+esc(answers[i])+'</p>':""}
+      <strong>Correct answer · ${esc(q.answer)}</strong><blockquote>${esc(q.text)}</blockquote>`;
+    button("Open page "+q.page,()=>{show("Notebook");reader(q.page)},"ref",row);
+    list.append(row);
+  }
+  el.querySelector("h2").focus();
 }
 $("#upload").onclick = () => { if (leaveExam()) { if (tab === "Exam") renderExam(); $("#file").click(); } };
 function reviewScan(canvas,text,label,controller){

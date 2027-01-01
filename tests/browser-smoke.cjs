@@ -126,6 +126,27 @@ function syntheticPdf() {
     await fresh.getByRole("button",{name:"Start quiz",exact:true}).click();
     assert.ok(await fresh.getByRole("button",{name:"Focus on weak topics"}).isDisabled());
     const expected=await fresh.locator("#quiz-count").inputValue();
+    const reportPage=await browser.newPage({viewport:{width:360,height:800}});
+    await reportPage.goto(base+"desk.html?tool=quiz");
+    const pressQuiz=name=>reportPage.getByRole("button",{name,exact:true}).click();
+    await reportPage.locator("#quiz-count").selectOption("5");
+    await pressQuiz("Mixed practice");
+    for(let i=0;i<5;i++){
+      await pressQuiz("Skip question");
+      if(i<4)await pressQuiz("Continue →");
+    }
+    await reportPage.reload();
+    await pressQuiz("Quiz");
+    await pressQuiz("View last report");
+    await reportPage.getByText("0 answered · 0 incorrect · 5 skipped").waitFor();
+    assert.equal(await reportPage.locator(".report-items summary").count(),5);
+    await reportPage.locator(".report-items summary").first().click();
+    assert.ok(await reportPage.locator(".report-items blockquote").first().isVisible());
+    assert.ok(await reportPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await pressQuiz("Retry missed & skipped (5)");
+    await reportPage.getByText("QUIZ • 1 / 5").waitFor();
+    assert.equal(await reportPage.evaluate(()=>JSON.parse(localStorage.kaiVisionV1)[0].history.length),1);
+    await reportPage.close();
     await fresh.getByRole("button",{name:"Mixed practice"}).click();
     assert.equal(await fresh.locator(".practice-panel progress").getAttribute("max"),expected);
     await fresh.getByRole("button",{name:"Home",exact:true}).click();

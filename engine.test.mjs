@@ -124,3 +124,17 @@ test("unclear readings and ambiguous prompts don't become graded questions",()=>
  assert.equal(cards.length,4);
  assert.deepEqual(quizQuestions(cards).map(q=>q.term).sort(),["Deadlock","Paging"]);
 });
+
+import {packPractice,readPractice} from "./engine.mjs";
+test("latest practice restores exact options, incorrect and skipped responses",()=>{
+  const cards=deck(rows);
+  const questions=quizQuestions(cards,{},"mixed",2,()=>0);
+  const answers=[questions[0].options.find(x=>x!==questions[0].answer),null];
+  const saved=JSON.parse(JSON.stringify(packPractice(cards,questions,answers)));
+  assert.deepEqual(readPractice(cards,saved),{questions,answers});
+  assert.deepEqual(readPractice(cards,packPractice(cards,questions,questions.map(q=>q.answer))).answers,questions.map(q=>q.answer));
+  assert.equal(readPractice([],saved),null);
+  saved[1].picked=15;
+  assert.equal(readPractice(cards,saved),null);
+  assert.equal(readPractice(cards,Array(21).fill(saved[0])),null);
+});
