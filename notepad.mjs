@@ -559,7 +559,7 @@ $('publish').onclick=()=>{exitWide();publish(page.title,page.text)};
 const review=document.createElement('dialog');
 review.id='inkReview';
 review.setAttribute('aria-label','Handwriting review');
-review.innerHTML='<button id="hideReading">Back to writing</button>';
+review.innerHTML='<button id="sendInk" class="on" hidden>Send ink and read</button> <button id="hideReading">Back to writing</button>';
 $('editor').append(review);
 
 function showReading(){
@@ -571,6 +571,7 @@ function showReading(){
   review.showModal();
 }
 function hideReading(){
+  if(!$('sendInk').hidden){$('sendInk').onclick=null;$('sendInk').hidden=true;$('scanStatus').textContent=''}
   review.close();
   $('vision').before($('scanStatus'),$('preview'));
   $('editor').append(review);
@@ -618,8 +619,17 @@ $('vision').onclick=async()=>{
   finish();resetSelection();draw();
   const input=prepareInk(c);
   if(!input){status.textContent='Write on the pad first.';return}
-  if(!confirm('Send an image of this page’s visible ink to Cloudflare Workers AI for transcription? Review the result before saving. Cancel to keep it on this device.'))return;
   const image=input.render(0).toDataURL('image/png');
+  status.textContent='Send this page’s visible ink to Cloudflare Workers AI for transcription? You can review the draft before adding it.';
+  $('sendInk').hidden=false;
+  $('sendInk').onclick=()=>{
+    $('sendInk').hidden=true;
+    $('sendInk').onclick=null;
+    readCloudInk(original,image,status);
+  };
+  showReading();
+};
+async function readCloudInk(original,image,status){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
   $('scan').disabled=$('vision').disabled=true;
   status.textContent='Reading handwriting…';
