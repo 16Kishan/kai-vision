@@ -774,7 +774,9 @@ function syntheticPdf() {
     await page.waitForFunction(()=>navigator.serviceWorker.controller && document.querySelector("#pwa-status").textContent==="Offline ready");
     const manifest = await page.evaluate(async()=> (await fetch("manifest.webmanifest")).json());
     assert.equal(manifest.display,"standalone");
-    assert.deepEqual(manifest.icons.map(x=>x.sizes),["192x192","512x512"]);
+    assert.deepEqual(manifest.icons.map(x=>x.sizes),["192x192","512x512","512x512"]);
+    assert.equal(manifest.icons[2].purpose,"maskable");
+    assert.equal(manifest.background_color,"#090a0c");
     const cacheUrls = await page.evaluate(async()=> {
       const names = await caches.keys();
       const matching = names.filter(x=>x.startsWith("kai-vision-shell:"));
