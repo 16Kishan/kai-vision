@@ -253,6 +253,46 @@ function syntheticPdf() {
     await tablet.locator("#undo").click();
     assert.equal(await strokeCount(),0);
     await pad.scrollIntoViewIfNeeded();
+    // Exercise the full-screen toolbar with standalone-style pen events.
+    await tablet.locator("#wide").click();
+    const writeStroke=async(points)=>pad.evaluate((canvas,points)=>{
+      const r=canvas.getBoundingClientRect();
+      for(const [i,[x,y]] of points.entries()){
+        canvas.dispatchEvent(new PointerEvent(i===0?"pointerdown":i===points.length-1?"pointerup":"pointermove",{
+          pointerId:884,pointerType:"pen",pressure:.5,clientX:r.x+x*r.width/1600,clientY:r.y+y*r.height/960}));
+      }
+    },points);
+    await writeStroke([[100,200],[300,200]]);
+    await tablet.locator("#allInk").click();
+    await tablet.locator("#copyInk").click();
+    await writeStroke([[200,200],[200,320],[200,350]]);
+    assert.equal((await latestInk()).points[0][1],350);
+    await tablet.locator("#pasteInk").click();
+    assert.equal(await strokeCount(),2);
+    await tablet.locator("#clearInk").click();
+    assert.equal(await strokeCount(),0);
+    await tablet.locator("#undo").click();
+    assert.equal(await strokeCount(),2);
+    await tablet.locator("#redo").click();
+    assert.equal(await strokeCount(),0);
+    await tablet.locator("#undo").click();
+    await tablet.locator("#tools").click();
+    await tablet.locator("#eraseType").selectOption("object");
+    await writeStroke([[180,295],[180,410]]);
+    assert.equal(await strokeCount(),1);
+    await tablet.locator("#tools").click();
+    await tablet.locator("#eraseType").selectOption("pixel");
+    await writeStroke([[150,220],[150,250]]);
+    assert.equal((await latestInk()).erase,true);
+    await tablet.locator("#tools").click();
+    await tablet.getByRole("button",{name:"Rose highlighter"}).click();
+    await writeStroke([[400,400],[480,400]]);
+    assert.equal((await latestInk()).color,"#ffbdd5");
+    await tablet.locator("#clearInk").click();
+    await tablet.locator("#pen").click();
+    await tablet.locator("#leave").click();
+    await tablet.waitForFunction(()=>!document.fullscreenElement);
+    await pad.scrollIntoViewIfNeeded();
     const pos=await pad.boundingBox();
     const penEvent=(type,offset)=>penSession.send("Input.dispatchMouseEvent",{type,pointerType:"pen",x:pos.x+offset,y:pos.y+60,button:"left",buttons:type==="mouseReleased"?0:1,force:.6});
     await penEvent("mousePressed",30);
@@ -287,6 +327,13 @@ function syntheticPdf() {
     assert.equal(await strokeCount(),2);
     await tablet.locator("#undo").click();
     await tablet.locator("#extend").click();
+    await tablet.locator("#pasteInk").click();
+    assert.equal(await tablet.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[1].lines.length),1);
+    await tablet.locator("#clearInk").click();
+    await tablet.locator("#notes").fill("First\nSecond");
+    await tablet.locator("#notes").evaluate(el=>el.setSelectionRange(0,5));
+    await tablet.locator("#textDown").click();
+    assert.equal(await tablet.locator("#notes").inputValue(),"Second\nFirst");
     assert.equal(await tablet.locator("#pages").inputValue(),"1");
     await tablet.locator("#previousSheet").click();
     assert.equal(await strokeCount(),1);

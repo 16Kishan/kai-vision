@@ -130,3 +130,44 @@ export function tidyShape(points){
   if(!count||sectors!==255||Math.min(oval,box)>.09*count||Math.abs(oval-box)<.02*count)return points;
   return geometry(oval<box?"oval":"box",[left,top],[right,bottom]);
 }
+
+// Distance from a point to a finite stroke segment, including single-point dots.
+function distanceToSegment([x,y],[u,v],[a,b]){
+  const dx=a-u,dy=b-v;
+  const t=Math.max(0,Math.min(1,((x-u)*dx+(y-v)*dy)/(dx*dx+dy*dy||1)));
+  return Math.hypot(x-u-t*dx,y-v-t*dy);
+}
+function side(a,b,p){return (b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])}
+export function strokeHit(line,a,b,radius){
+  return line.points.some((d,i)=>{
+    const c=line.points[i-1]||d;
+    const limit=radius+(line.erase?4:line.marker?3:.2+.6*d[2])*(line.width||5);
+    if(Math.max(a[0],b[0])+limit<Math.min(c[0],d[0])||Math.min(a[0],b[0])-limit>Math.max(c[0],d[0])||
+       Math.max(a[1],b[1])+limit<Math.min(c[1],d[1])||Math.min(a[1],b[1])-limit>Math.max(c[1],d[1]))return false;
+    return (side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0)||
+      distanceToSegment(a,c,d)<=limit||distanceToSegment(b,c,d)<=limit||
+      distanceToSegment(c,a,b)<=limit||distanceToSegment(d,a,b)<=limit;
+  });
+}
+
+// Convert masked ink to visible runs before moving or pasting. Do not paste
+// eraser commands over unrelated writing on the destination page.
+export function visibleRuns(line,masks){
+  if(!masks.length)return [line];
+  const runs=[];
+  let current=null;
+  for(const [i,p] of line.points.entries()){
+    const a=line.points[i-1]||p;
+    const steps=Math.min(1000,Math.max(1,Math.ceil(Math.hypot(p[0]-a[0],p[1]-a[1])/3)));
+    for(let n=1;n<=steps;n++){
+      const q=n===steps?p:a.map((v,j)=>Math.round((v+(p[j]-v)*n/steps)*100)/100);
+      if(masks.some(mask=>strokeHit(mask,q,q,0))){current=null;continue}
+      if(!current){current=[];runs.push({...line,points:current})}
+      current.push(q);
+    }
+  }
+  return runs;
+}
+export function shiftInk(lines,dx,dy){
+  return lines.map(l=>({...l,points:l.points.map(([x,y,p])=>[x+dx,y+dy,p])}));
+}
