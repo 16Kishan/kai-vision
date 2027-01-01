@@ -1313,11 +1313,19 @@ function panel(open){
   $('tools').setAttribute('aria-expanded',String(open));
 }
 $('tools').onclick=()=>panel(extras.hidden);
-$('dock').onclick=()=>{wide.classList.toggle('bottom');panel(false)};
+const layoutKey = "kaiVisionWritingLayout";
+let layoutTimer;
+function rememberLayout(){
+  clearTimeout(layoutTimer);
+  const layout = {zoom:$('zoom').value,bottom:wide.classList.contains('bottom')};
+  try { localStorage.setItem(layoutKey,JSON.stringify(layout)); } catch {}
+}
+$('dock').onclick=()=>{wide.classList.toggle('bottom');rememberLayout();panel(false)};
 $('leave').onclick=exitWide;
 function exitWide(){
   if(review.open)hideReading();
   if(!wide.open)return;
+  rememberLayout();
   fingers.clear();pinch=null;tentative=null;
   finish();panel(false);wide.close();
   if(root.fullscreenElement===editor)document.exitFullscreen().catch(()=>{});
@@ -1329,7 +1337,7 @@ function exitWide(){
 }
 wide.oncancel=e=>{e.preventDefault();exitWide()};
 editor.onfullscreenchange=()=>{if(!document.fullscreenElement&&wide.open&&wide.dataset.native==='yes')exitWide()};
-function enterWide(){
+function enterWide(native = true){
   if($("pdfStudio")?.open)return;
   if(wide.open)return;
   finish();
@@ -1338,12 +1346,16 @@ function enterWide(){
   for(const id of fingers.keys())if(c.isConnected){try{c.setPointerCapture(id)}catch{}}
   wide.showModal();
   viewport.scrollTo(0,0);syncDetail();
-  if(document.fullscreenEnabled&&editor.requestFullscreen){
+  if(native && document.fullscreenEnabled&&editor.requestFullscreen){
     editor.requestFullscreen({navigationUI:'hide'}).then(()=>{if(root.fullscreenElement===editor)wide.dataset.native='yes'}).catch(()=>{});
   }
 }
-$('wide').onclick=enterWide;
+$('wide').onclick=()=>enterWide();
 function zoomTo(scale,x=viewport.clientWidth/2,y=viewport.clientHeight/2){
+  if(wide.open){
+    clearTimeout(layoutTimer);
+    layoutTimer=setTimeout(rememberLayout,150);
+  }
   if($("pdfStudio")?.open&&arguments.length>1){
     const box=viewport.getBoundingClientRect();x-=box.left;y-=box.top;
   }
@@ -1590,5 +1602,15 @@ viewport.addEventListener('scroll',syncDetail,{passive:true});
 const resolutionObserver=new ResizeObserver(syncDetail);
 resolutionObserver.observe(viewport);
 resolutionObserver.observe(c);
-openPage(Number.isInteger(requestedPage)&&db.list[requestedPage]?requestedPage:db.i)
+openPage(Number.isInteger(requestedPage)&&db.list[requestedPage]?requestedPage:db.i);
+if(requestedPage==="resume"){
+  let layout;
+  try { layout=JSON.parse(localStorage.getItem(layoutKey)); } catch {}
+  wide.classList.toggle("bottom",layout?.bottom===true);
+  const z=$('zoom');
+  if([...z.options].some(option=>option.value===layout?.zoom)) z.value=layout.zoom;
+  // Startup has no user gesture. Use the wide dialog without requesting native fullscreen.
+  enterWide(false);
+  zoomTo(Number(z.value)/100,0,0);
+}
 }
