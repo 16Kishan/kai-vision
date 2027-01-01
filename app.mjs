@@ -82,6 +82,33 @@ const icons = {
   Profile:"M12 3a4 4 0 1 0 .01 0 M4 21v-2a8 6 0 0 1 16 0v2"
 };
 const tabs=Object.keys(icons);
+const startKey = "kaiVisionStartScreen";
+const startScreens = tabs.filter(name => name !== "Profile");
+function startScreen() {
+  try {
+    const screen = localStorage.getItem(startKey);
+    if (startScreens.includes(screen)) return screen;
+  } catch {}
+  return "Overview";
+}
+function addStartPicker() {
+  const panel = document.createElement("div");
+  panel.innerHTML = '<label for="start-screen">Start screen</label><select id="start-screen" style="display:block;width:100%;margin:8px 0"></select><p class="muted" role="status">Applies on this device. Shortcuts still open their own tools.</p>';
+  const picker = panel.querySelector("select");
+  for (const name of startScreens) picker.add(new Option(name,name));
+  picker.value = startScreen();
+  picker.onchange = () => {
+    const feedback = panel.querySelector("p");
+    try {
+      localStorage.setItem(startKey,picker.value);
+      feedback.textContent = "Next launch on this device will open " + picker.value + ".";
+    } catch {
+      picker.value = startScreen();
+      feedback.textContent = "This browser could not save your start screen.";
+    }
+  };
+  main.querySelector("#accuracy").after(panel);
+}
 function icon(name){
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
 }
@@ -161,7 +188,10 @@ function show(name,requestedPage) {
     esc(d.name) +
     "</h2>";
   if (tab === "Dashboard") return renderStudentDashboard();
-  if (tab === "Profile") return profile(main, docs, button, {save, recovery:libraryLoad.recovery!==null, isCurrent:()=>localStorage.getItem("kaiVisionV1")===persistedLibrary});
+  if (tab === "Profile") {
+    profile(main, docs, button, {save, recovery:libraryLoad.recovery!==null, isCurrent:()=>localStorage.getItem("kaiVisionV1")===persistedLibrary});
+    return addStartPicker();
+  }
   if (tab === "Planner") return renderPlanner();
   if (tab === "Exam") return renderExam();
   if (tab === "Library") return renderLibrary();
@@ -1219,6 +1249,10 @@ if (!location.hash) {
   const shortcuts = new Map([["notepad","Notepad"],["library","Library"],["quiz","Quiz"]]);
   const target = shortcuts.get(new URLSearchParams(location.search).get("tool"));
   if (target) show(target);
+  else if (!location.search && libraryLoad.recovery === null) {
+    const preferred = startScreen();
+    if (preferred !== "Overview") show(preferred);
+  }
 }
 
 function renderStudentDashboard(){
