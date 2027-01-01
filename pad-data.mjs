@@ -79,3 +79,54 @@ export function captureInk(canvas,id){
     // Synthetic stylus events and interrupted Safari contacts may lack capture.
   }
 }
+
+// Dampen small deviations without rounding deliberate corners or moving endpoints.
+export function smoothInk(points){
+  let changed=false;
+  const result=points.map((p,i)=>{
+    if(!i||i===points.length-1)return p;
+    const [x,y,pressure]=p,a=points[i-1],b=points[i+1];
+    const u=x-a[0],v=y-a[1],s=b[0]-x,t=b[1]-y;
+    const left=Math.hypot(u,v),right=Math.hypot(s,t);
+    if(!left||!right||u*s+v*t<.25*left*right)return p;
+    const dx=(left*s-right*u)/(left+right),dy=(left*t-right*v)/(left+right);
+    const weight=Math.min(.55,1.6/Math.max(.01,Math.hypot(dx,dy)));
+    const nx=Math.round((x+dx*weight)*100)/100,ny=Math.round((y+dy*weight)*100)/100;
+    if(nx===x&&ny===y)return p;
+    changed=true;
+    return [nx,ny,pressure];
+  });
+  return changed?result:points;
+}
+
+// Fit a single open line or a closed axis-aligned shape. Ignore uncertain fits.
+export function tidyShape(points){
+  if(points.length<3)return points;
+  const start=points[0],end=points.at(-1);
+  const dx=end[0]-start[0],dy=end[1]-start[1],span=Math.hypot(dx,dy);
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity,length=0,error=0;
+  for(const [i,[x,y]] of points.entries()){
+    left=Math.min(left,x);right=Math.max(right,x);
+    top=Math.min(top,y);bottom=Math.max(bottom,y);
+    if(i)length+=Math.hypot(x-points[i-1][0],y-points[i-1][1]);
+    error=Math.max(error,Math.abs(dx*(y-start[1])-dy*(x-start[0])));
+  }
+  if(span>=30&&length<=1.2*span&&error<=span*Math.max(3,.045*span))
+    return geometry("line",start,end);
+  const w=right-left,h=bottom-top;
+  if(Math.min(w,h)<22||span>.18*Math.min(w,h)||length<1.3*(w+h)||length>2.5*(w+h))return points;
+  let oval=0,box=0,count=0,sectors=0;
+  for(let i=1;i<points.length;i++){
+    const [x,y]=points[i-1],u=points[i][0]-x,v=points[i][1]-y;
+    const steps=Math.min(64,Math.ceil(Math.hypot(u,v)/5));
+    for(let j=0;j<steps;j++){
+      const a=2*(x+u*j/steps-left)/w-1,b=2*(y+v*j/steps-top)/h-1;
+      oval+=Math.abs(Math.hypot(a,b)-1);
+      box+=Math.abs(Math.max(Math.abs(a),Math.abs(b))-1);
+      sectors|=1<<(Math.floor(4*Math.atan2(b,a)/Math.PI)&7);
+      count++;
+    }
+  }
+  if(!count||sectors!==255||Math.min(oval,box)>.09*count||Math.abs(oval-box)<.02*count)return points;
+  return geometry(oval<box?"oval":"box",[left,top],[right,bottom]);
+}

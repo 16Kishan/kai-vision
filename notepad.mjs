@@ -2,7 +2,7 @@ import {pdfInk} from "./pdf-ink.mjs";
 import {sheet,pagePDF,pdfWriter} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
-import {validatePad,geometry,enclosed,captureInk,pencilBridge} from "./pad-data.mjs";
+import {validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
 import {createLocalOCR,prepareInk} from "./ocr.mjs";
 
@@ -162,12 +162,14 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <label><input type=checkbox id=pencil> Pen only</label><button id=quickInk>Read handwriting</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
 <div id=advanced>
+<select id=cleanup aria-label="Clean up ink"><option value="">Clean up ink</option><option value=smooth>Smooth writing</option><option value=shape>Fit shape</option></select>
+<small id=cleanupStatus role=status>Last stroke or lasso selection</small>
 <select id=shape aria-label="Drawing tool"><option value=pen>Freehand</option><option value=line>Line</option><option value=box>Rectangle</option><option value=oval>Ellipse</option><option value=lasso>Lasso</option></select>
 <label>Highlight <input type=color id=highlightColor aria-label="Highlighter colour" value="#bdebd9"></label>
 <button id=previousSheet>← Page</button><button id=nextSheet>Page →</button><button id=extend>＋ Continue</button>
 <label><input type=checkbox id=autoSheet> Auto page at bottom</label>
 </div>
-<div id=selection hidden><span id=selectedCount></span><button id=readSelection>Read selection</button><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
+<div id=selection hidden><span id=selectedCount></span><button id=readSelection>Read selection</button><button id=smoothSelected>Smooth</button><button id=shapeSelected>Fit shape</button><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
 <button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read handwriting</button> <button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
@@ -233,6 +235,7 @@ let drag=null,penDown=false;
 pencilBridge(c,()=>penDown);
 let selection=[],selectionPath=[],placing=false,origin=null;
 function resetSelection(){
+  $('cleanupStatus').textContent='Last stroke or lasso selection';
   selection=[];selectionPath=[];placing=false;$('readSelection').disabled=false;$('selection').hidden=true;
 }
 function markSelection(){
@@ -243,6 +246,7 @@ function markSelection(){
 }
 let bounds;
 function selectInk(path){
+  $('cleanupStatus').textContent='Selected strokes';
   selection=enclosed(page.lines,path);selectionPath=path;
   if(!selection.length){resetSelection();draw();return}
   let x=Infinity,y=Infinity,u=-Infinity,v=-Infinity;
@@ -253,6 +257,33 @@ function selectInk(path){
   $('selection').hidden=false;$('selectedCount').textContent=selection.length+' selected';
   markSelection();
 }
+function cleanWriting(action){
+  if(active!==null||placing)return;
+  const chosen=new Set(selection.length?selection:[page.lines.at(-1)]);
+  let changed=0;
+  const next=page.lines.map(line=>{
+    if(!chosen.has(line)||line.erase||line.marker)return line;
+    const points=action==='smooth'?smoothInk(line.points):tidyShape(line.points);
+    if(points===line.points||JSON.stringify(points)===JSON.stringify(line.points))return line;
+    changed++;
+    return {...line,points};
+  });
+  const status=$('cleanupStatus');
+  if(!changed){
+    status.textContent=action==='smooth'?'No pen strokes need smoothing.':'Try a single line, rectangle or oval in one stroke.';
+    return;
+  }
+  cleared=page.lines;stack=[];page.lines=next;
+  resetSelection();draw();save();
+  status.textContent=changed+(changed===1?' stroke updated':' strokes updated')+' · Undo to restore';
+}
+$('cleanup').onchange=e=>{
+  const action=e.target.value;
+  e.target.value='';
+  if(action)cleanWriting(action);
+};
+$('smoothSelected').onclick=()=>cleanWriting('smooth');
+$('shapeSelected').onclick=()=>cleanWriting('shape');
 function editInk(target){
   const chosen=new Set(selection);
   cleared=page.lines;stack=[];
@@ -317,6 +348,7 @@ c.onpointerdown=e=>{
   if(active!==null||(pencil.checked&&e.pointerType!=='pen'))return;
   if(placing){editInk(position(e));tentative=null;return}
   if(selection.length){resetSelection();draw()}
+  if($('cleanupStatus').textContent!=='Last stroke or lasso selection')$('cleanupStatus').textContent='Last stroke or lasso selection';
   origin=position(e);active=e.pointerId;captureInk(c,active);penDown=e.pointerType==="pen";
   if(mode!=='lasso'){cleared=null;stack=[]}
   page.lines.push({erase:mode==='erase',color:mode==='marker'?$('highlightColor').value:mode==='lasso'?'#326fd1':$('ink').value,marker:mode==='marker',width:Number($('weight').value),points:[]});point(origin)}

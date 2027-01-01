@@ -206,3 +206,5 @@ Use the page number and Go to jump within a PDF. Quick links lists bookmarks and
 Notepad → Annotate PDF → Split screen keeps the current Notepad page beside the PDF, or below it on narrow portrait phones. Each pane has separate drawing tools, page navigation, zoom and undo. Scroll the toolbars for more controls. PDF only restores the regular PDF view. PDF downloads include PDF marks only. Notepad retains its own save, sync and export settings.
 
 Lasso → Read selection previews only ink inside the loop, with erasures applied. Read on device uses local English OCR. When cloud handwriting is available, Send ink and read sends the preview image after confirmation. Review the draft before adding it to Key points.
+
+Clean up ink applies to the last pen stroke or whole strokes selected with Lasso. Smooth writing reduces minor wobble. Fit shape recognises single-stroke straight lines, axis-aligned boxes and ellipses. Use Undo immediately to restore the original. Highlighters and erasers are skipped.

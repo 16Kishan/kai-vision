@@ -234,6 +234,24 @@ function syntheticPdf() {
     assert.deepEqual(burst.points,Array(12).fill(67));
     assert.equal(burst.reads,36);
     for(let i=0;i<12;i++)await tablet.locator("#undo").click();
+    const latestInk=()=>tablet.evaluate(()=>JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.at(-1));
+    await pad.evaluate(canvas=>{
+      const r=canvas.getBoundingClientRect();
+      for(const [type,x,y] of [["pointerdown",15,55],["pointermove",45,57],["pointermove",75,54],["pointerup",105,55]]){
+        canvas.dispatchEvent(new PointerEvent(type,{pointerId:444,pointerType:"pen",pressure:.7,clientX:r.left+x,clientY:r.top+y}));
+      }
+    });
+    const rough=await latestInk();
+    await tablet.locator("#cleanup").selectOption("smooth");
+    assert.notDeepEqual(await latestInk(),rough);
+    await tablet.locator("#undo").click();
+    assert.deepEqual(await latestInk(),rough);
+    await tablet.locator("#cleanup").selectOption("shape");
+    assert.equal((await latestInk()).points.length,2);
+    await tablet.locator("#undo").click();
+    assert.deepEqual(await latestInk(),rough);
+    await tablet.locator("#undo").click();
+    assert.equal(await strokeCount(),0);
     await pad.scrollIntoViewIfNeeded();
     const pos=await pad.boundingBox();
     const penEvent=(type,offset)=>penSession.send("Input.dispatchMouseEvent",{type,pointerType:"pen",x:pos.x+offset,y:pos.y+60,button:"left",buttons:type==="mouseReleased"?0:1,force:.6});
