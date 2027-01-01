@@ -83,7 +83,7 @@ const icons = {
 };
 const tabs=Object.keys(icons);
 const startKey = "kaiVisionStartScreen";
-const startScreens = tabs.filter(name => name !== "Profile");
+const startScreens = [...tabs.filter(name => name !== "Profile"), "Resume writing"];
 function startScreen() {
   try {
     const screen = localStorage.getItem(startKey);
@@ -101,7 +101,9 @@ function addStartPicker() {
     const feedback = panel.querySelector("p");
     try {
       localStorage.setItem(startKey,picker.value);
-      feedback.textContent = "Next launch on this device will open " + picker.value + ".";
+      feedback.textContent = picker.value === "Resume writing"
+        ? "Next launch opens your last Notepad page in wide screen."
+        : "Next launch on this device will open " + picker.value + ".";
     } catch {
       picker.value = startScreen();
       feedback.textContent = "This browser could not save your start screen.";
@@ -1251,7 +1253,8 @@ if (!location.hash) {
   if (target) show(target);
   else if (!location.search && libraryLoad.recovery === null) {
     const preferred = startScreen();
-    if (preferred !== "Overview") show(preferred);
+    if (preferred === "Resume writing") show("Notepad", "resume");
+    else if (preferred !== "Overview") show(preferred);
   }
 }
 

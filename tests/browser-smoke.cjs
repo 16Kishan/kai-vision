@@ -831,6 +831,20 @@ function syntheticPdf() {
     await setStart("Notepad");
     await prefs.reload();
     await prefs.waitForFunction(()=>document.querySelector("#view-title")?.textContent==="Notepad");
+    const lastTitle = await prefs.locator("#subject").inputValue();
+    await setStart("Resume writing");
+    await prefs.reload();
+    await prefs.locator("#leave").waitFor();
+    await prefs.locator("#tools").click();
+    await prefs.locator("#dock").click();
+    await prefs.locator("#tools").click();
+    await prefs.locator("#zoom").selectOption("150");
+    await prefs.waitForFunction(()=>JSON.parse(localStorage.getItem("kaiVisionWritingLayout"))?.zoom==="150");
+    await prefs.reload();
+    await prefs.locator("#wideView.bottom[open]").waitFor();
+    assert.equal(await prefs.locator("#zoom").inputValue(),"150");
+    assert.equal(await prefs.locator("#subject").inputValue(),lastTitle);
+    await prefs.locator("#leave").click();
     for (const shortcut of manifest.shortcuts) {
       const quick = await page.context().newPage();
       await quick.goto(new URL(shortcut.url,base).href);
