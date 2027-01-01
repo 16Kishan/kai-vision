@@ -1,6 +1,6 @@
 import {pdfWriter} from "./pad-export.mjs";
 
-export function pdfInk(root,pencil,download){
+export function pdfInk(root,pencil,download,splitNotes){
   const $=id=>root.getElementById(id);
   const view=document.createElement("dialog");
   view.id="pdfStudio";
@@ -18,8 +18,32 @@ export function pdfInk(root,pencil,download){
   #pdfStage{flex:1;overflow:auto;background:var(--rail);overscroll-behavior:contain}
   #pdfStage canvas{background:white;border:none;margin:auto;max-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   #pdfMessage{padding:6px 12px;overflow-wrap:anywhere}
+  #pdfPane{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1}
+  #pdfStudio.split[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  #pdfStudio.split #pdfPane{border-right:1px solid var(--hair)}
+  #pdfStudio.split nav,#splitHead{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;padding:7px;overflow-x:auto;white-space:nowrap;flex:none}
+  #pdfStudio.split nav{scrollbar-width:thin}
+  #pdfStudio.split #pdfMessage,#splitStatus{display:block;font-size:12px;padding:5px 10px;overflow-wrap:anywhere}
+  #splitNotes{overflow:auto;min-width:0;min-height:0;overscroll-behavior:contain}
+  #splitHead>*{flex:none}
+  #splitHead #subject{width:145px;margin:0;font:18px Georgia,serif}
+  #splitHead #pages{max-width:135px}
+  #splitNotes #viewport{max-height:64dvh;border-radius:0;margin:0}
+  #splitNotes #pad{width:calc(100% * var(--scale,1));max-width:none}
+  #splitNotes #advanced{padding:6px;flex-wrap:nowrap;overflow:auto;white-space:nowrap}
+  #splitNotes #advanced>*{flex:none}
+  #splitNotes #notes{margin:6px 3%;width:94%;height:20dvh;user-select:text;-webkit-user-select:text}
+  #splitNotes #selection{padding:6px}
+  #splitNotes #selection[hidden]{display:none}
+  #splitNotes[hidden]{display:none}
+  @media(max-width:720px) and (orientation:portrait){
+    #pdfStudio.split[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:44% 56%}
+    #pdfStudio.split #pdfPane{border-right:none;border-bottom:2px solid var(--hair)}
+    #splitNotes #viewport{max-height:34dvh}
+  }
   </style>
-  <nav aria-label="PDF tools">
+  <div id=pdfPane><nav aria-label="PDF tools">
+  <button id=pSplit aria-pressed=false>Split screen</button><button id=pClose>Close</button>
   <button id=pBack aria-label="Previous PDF page">←</button><form id=pJumpForm><input type=number required min=1 step=1 inputmode=numeric aria-label="PDF page number" id=pJump><span id=pNumber></span><button>Go</button></form><button id=pNext aria-label="Next PDF page">→</button>
   <button id=pPin>Bookmark</button><select id=pLinks aria-label="PDF quick links"></select>
   <select id=pMode aria-label="PDF drawing tool"><option>Pen</option><option>Highlight</option><option>Eraser</option><option>Pan</option></select>
@@ -28,12 +52,24 @@ export function pdfInk(root,pencil,download){
   <button id=pUndo>Undo</button><button id=pRedo>Redo</button>
   <select id=pZoom aria-label="PDF zoom"><option value=100>Fit width</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
   <label><input type=checkbox id=pOnly> Pen only</label>
-  <button id=pExport class=on>Download annotated PDF</button><button id=pClose>Close</button></nav>
+  <button id=pExport class=on>Download annotated PDF</button></nav>
   <small id=pdfMessage role=status></small>
-  <div id=pdfStage><canvas id=pSurface aria-label="PDF writing surface"></canvas></div>`;
+  <div id=pdfStage><canvas id=pSurface aria-label="PDF writing surface"></canvas></div></div>
+  <div id=splitNotes role=region aria-label="Study notes" hidden>
+    <div id=splitHead><b>Notepad</b></div>
+    <nav id=splitBar aria-label="Notepad tools"></nav><div id=splitStatus></div>
+  </div>`;
   const input=document.createElement("input");
   input.type="file";input.accept=".pdf,application/pdf";input.hidden=true;input.id="pdfSource";
   root.append(input,view);
+  function setSplit(on){
+    if(!splitNotes(on))return false;
+    view.classList.toggle("split",on);
+    $("pSplit").textContent=on?"PDF only":"Split screen";
+    $("pSplit").setAttribute("aria-pressed",String(on));
+    return true;
+  }
+  $("pSplit").onclick=()=>{if(!active)setSplit(!view.classList.contains("split"))};
   const surface=$("pSurface"),stage=$("pdfStage"),mode=$("pMode");
   const base=document.createElement("canvas"),ink=document.createElement("canvas");
   const g=surface.getContext("2d"),brush=ink.getContext("2d");
@@ -91,7 +127,7 @@ export function pdfInk(root,pencil,download){
     }catch{message("Bookmark could not be saved. Check browser storage.")}
   };
   function controls(){
-    for(const el of view.querySelectorAll("nav button,nav select,nav input"))el.disabled=busy||!doc;
+    for(const el of $("pdfPane").querySelectorAll("nav button,nav select,nav input"))el.disabled=busy||!doc;
     $("pClose").disabled=busy;
     $("pBack").disabled=busy||number<=1;
     $("pNext").disabled=busy||!doc||number>=doc?.numPages;
@@ -227,6 +263,7 @@ export function pdfInk(root,pencil,download){
   $("pClose").onclick=()=>{
     if(busy||active)return;
     if(dirty&&!confirm("Close without saving the latest ink?"))return;
+    if(!setSplit(false))return;
     view.close();doc?.destroy();doc=null;
     for(const c of [surface,base,ink])c.width=c.height=0;
     marks=redo=raw=file=null;input.value="";
