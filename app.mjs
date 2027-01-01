@@ -1215,6 +1215,11 @@ if(location.hash==='#write' || new URLSearchParams(location.search).get('action'
 } else if(location.hash==="#notebook") show("Notebook");
 
 if(location.hash==="#study")show("Study space");
+if (!location.hash) {
+  const shortcuts = new Map([["notepad","Notepad"],["library","Library"],["quiz","Quiz"]]);
+  const target = shortcuts.get(new URLSearchParams(location.search).get("tool"));
+  if (target) show(target);
+}
 
 function renderStudentDashboard(){
   const missing=[];

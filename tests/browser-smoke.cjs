@@ -820,6 +820,13 @@ function syntheticPdf() {
     // This excludes any HTTP-cache or network fallback from the test.
     await new Promise(resolve => {server.close(resolve);server.closeAllConnections();});
     await page.context().setOffline(true);
+    assert.deepEqual(manifest.shortcuts.map(item=>item.name),["Notepad","Library","Quiz"]);
+    for (const shortcut of manifest.shortcuts) {
+      const quick = await page.context().newPage();
+      await quick.goto(new URL(shortcut.url,base).href);
+      await quick.waitForFunction(name=>document.querySelector("#view-title")?.textContent===name,shortcut.name);
+      await quick.close();
+    }
     await page.reload();
     await page.getByRole("heading",{name:"Java OOP"}).waitFor();
     assert.equal(await page.locator(".library-card").count(),3);

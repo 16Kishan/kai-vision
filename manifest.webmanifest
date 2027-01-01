@@ -12,5 +12,40 @@
     {"src":"vision-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
     {"src":"vision-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
     {"src":"vision-mask.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ],
+  "shortcuts": [
+    {
+      "name": "Notepad",
+      "url": "./desk.html?tool=notepad",
+      "icons": [
+        {
+          "src": "quick-notepad.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Library",
+      "url": "./desk.html?tool=library",
+      "icons": [
+        {
+          "src": "quick-library.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Quiz",
+      "url": "./desk.html?tool=quiz",
+      "icons": [
+        {
+          "src": "quick-quiz.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

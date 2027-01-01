@@ -1,6 +1,6 @@
 // Bump this release identifier after changing ANY shell asset.
 // Only public, same-scope static assets are cached. No notes or API responses.
-const RELEASE = "2027-01-01-v1.44.0";
+const RELEASE = "2027-01-01-v1.45.0";
 const scope = new URL(self.registration.scope);
 const prefix = "kai-vision-shell:" + scope.pathname + ":";
 const cacheName = prefix + RELEASE;
@@ -10,11 +10,11 @@ const assets = [
   "cloud.mjs", "supabase.mjs", "pdf.min.mjs", "pdf.worker.min.mjs",
   "ocr-assets/tesseract.mjs", "ocr-assets/worker.min.js", "ocr-assets/tesseract-core-lstm.js",
   "ocr-assets/tesseract-core-lstm.wasm", "ocr-assets/eng.traineddata.gz",
-  "pwa.js", "manifest.webmanifest", "vision-192.png", "vision-512.png", "vision-mask.png"
+  "pwa.js", "manifest.webmanifest", "vision-192.png", "vision-512.png", "vision-mask.png", "quick-notepad.png", "quick-library.png", "quick-quiz.png"
 ];
 // Use the same versioned entry point for online and offline launches.
 const entry = new URL("app.mjs",scope).href;
-const entryURL = entry + "?v=53";
+const entryURL = entry + "?v=54";
 const allowed = new Set(assets.map(path => new URL(path, scope).href));
 
 self.addEventListener("install", event => {
