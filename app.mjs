@@ -7,7 +7,7 @@ import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summari
 import { studyPlan, performanceDashboard, studentDashboard, dailyRevision } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } from "./review.mjs";
-import { loadLibrary, recordMiss, missCount } from "./integrity.mjs";
+import { loadLibrary, activeTopics, recordTopic, missCount } from "./integrity.mjs";
 import { createLocalOCR, imageCanvas, pdfCanvas, cleanText, isImage, MAX_SCAN_PAGES } from "./ocr.mjs";
 import { focusDashboard } from "./focus-ui.mjs";
 import { NOTE_LIMIT, bookmarkPages, toggleBookmark, annotation, updateAnnotation, notebookEntries, revisionReport } from "./notebook.mjs";
@@ -265,13 +265,14 @@ function show(name,requestedPage) {
       } catch { status.textContent = "Clipboard unavailable. Select and copy the excerpts."; }
     }, "", $("#extracts"));
     source(top[0]?.page || 1);
-    if(!d.history.length && !Object.keys(d.misses).length) $("#progress").hidden=true;
-    const weak = Object.entries(d.misses)
+    const pending=activeTopics(d);
+    if(!d.history.length && !Object.keys(pending).length) $("#progress").hidden=true;
+    const weak = Object.entries(pending)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5);
     $("#progress").innerHTML += weak.length
-      ? "Review missed terms • " + esc(weak.map((x) => x[0]).join(", "))
-      : "Finish a quiz to track missed terms.";
+      ? "To revisit · " + esc(weak.map((x) => x[0]).join(", "))
+      : "No quiz terms waiting for review.";
     for (const h of d.history.slice(-5).reverse())
       $("#progress").innerHTML +=
         "<p>" +
@@ -407,7 +408,8 @@ function show(name,requestedPage) {
       button("Choose notes",()=>show("Library"),"primary",setup);
       return;
     }
-    const weak=quizQuestions(cards,d.misses,"weak",20).filter(q=>missCount(d.misses,q.term)>0);
+    const pending=activeTopics(d);
+    const weak=quizQuestions(cards,pending,"weak",20).filter(q=>missCount(pending,q.term)>0);
     setup.innerHTML=`<div class="practice-head"><h2>Choose your practice</h2>
       <label>Questions <select id="quiz-count" aria-label="Question count"></select></label></div>
       <div id="practice-options"></div>`;
@@ -427,13 +429,13 @@ function show(name,requestedPage) {
       action.disabled=!pool.length;
       const update=()=>{
         const n=Math.min(pool.length,Number(count.value));
-        info.textContent=n?n+(n===1?" question":" questions")+" · "+description:"Missed terms will appear after your first incorrect answer.";
+        info.textContent=n?n+(n===1?" question":" questions")+" · "+description:"No missed or skipped terms to retry.";
       };
       count.addEventListener("change",update);
       update();
     }
     choice("Mixed practice",mixed,"From across these notes","primary");
-    choice("Focus on weak topics",weak,"Previously missed terms only","");
+    choice("Focus on weak topics",weak,"Missed or skipped since your last correct answer","");
     const last=readPractice(cards,d.lastPractice);
     if(last)button("View last report",()=>practiceReport(setup,last.questions,last.answers),"ref",setup);
 
@@ -454,7 +456,7 @@ function practice(el,questions){
       if(answers.length!==i)return;
       answers.push(option);
       area.replaceChildren();
-      if(option!==null&&option!==r.answer)recordMiss(d.misses,r.term);
+      const recovered=recordTopic(d,r.term,option,r.answer);
       if(answers.length===total){
         d.history.push({...examScore(questions,answers),mode:"practice",timestamp:Date.now(),date:new Date().toLocaleDateString()});
         d.lastPractice=packPractice(cards,questions,answers);
@@ -462,7 +464,7 @@ function practice(el,questions){
       save();
       area.innerHTML=`<strong role="status" tabindex="-1"></strong><p></p>`;
       const feedback=area.firstElementChild;
-      feedback.textContent=option===r.answer?"Correct!":(option===null?"Skipped · ":"")+"Correct answer · "+r.answer;
+      feedback.textContent=option===r.answer?(recovered?"Correct! Removed from weak topics.":"Correct!"):(option===null?"Skipped · ":"")+"Correct answer · "+r.answer;
       if(option!==null&&option!==r.answer){
         const picked=document.createElement("p");
         picked.textContent="Your answer · "+option;
@@ -1026,7 +1028,7 @@ function renderPlanner() {
         <p class="muted">Due cards first, then missed answers and recent recall difficulty. Reviewing early updates the schedule.</p>
         <div class="focus-list">${plan.targets.map(({id,card,misses,rating,due},i)=>`<div>
           <span><strong>${esc(card.term)}</strong><br>${esc(docs[id].name)} · p. ${card.page}<br>
-          ${[misses?misses+" missed":"",rating?"Last rating · "+esc(rating):"",due?"Due now":"Scheduled"].filter(Boolean).join(" · ")}</span>
+          ${[misses?(docs[id].topicProgress?.[card.term]?.skipped?"Skipped":"Needs practice"):"",rating?"Last rating · "+esc(rating):"",due?"Due now":"Scheduled"].filter(Boolean).join(" · ")}</span>
           <button class="ref" data-target-card="${i}">${due?"Review":"Review early"} →</button></div>`).join("") || "Missed terms and cards rated Again or Hard will appear here."}</div>
       </article>
     </div>
@@ -1292,7 +1294,7 @@ function finishExam(timedOut) {
   const result=examScore(s.questions,s.answers);
   const now=Date.now();
   s.doc.history.push({...result, mode:"exam", timestamp:now, date:new Date(now).toLocaleDateString(), elapsedSeconds:s.duration-remainingSeconds(s.deadline,now)});
-  for (const [i,q] of s.questions.entries()) if (s.answers[i]!==q.answer) recordMiss(s.doc.misses,q.term);
+  for (const [i,q] of s.questions.entries()) recordTopic(s.doc,q.term,s.answers[i],q.answer);
   save();
   main.innerHTML=`<article><small>${timedOut?"TIME EXPIRED":"EXAM COMPLETE"}</small><h2>Score • ${result.score} / ${result.total}</h2>
     <p>${Math.round(100*result.score/result.total)}% accuracy · ${result.answered} answered · ${result.total-result.answered} unanswered</p>
@@ -1452,8 +1454,17 @@ function renderStudentDashboard(){
   button("Open planner →",()=>show("Planner"),"",plans);
   topics.hidden=!weak.length;
   for(const w of weak.slice(0,5)){
-    const reason=w.pad?(w.skip?"Skipped":"Last try incorrect"):w.count+" past "+(w.count===1?"miss":"misses");
-    button(w.term+" · "+w.source+" — "+reason,()=>w.pad?show("Notepad",w.id):openDoc(docs[w.id],"Quiz"),"student-link",topics);
+    const reason=w.skip?"Skipped":w.pad||w.count===1?"Last try incorrect":w.count+" misses";
+    button(w.term+" · "+w.source+" — "+reason,()=>{
+      if(w.pad)return show("Notepad",w.id);
+      openDoc(docs[w.id],"Quiz");
+      const [question]=quizQuestions(cards,{[w.term]:1},"weak",1);
+      if(question?.term===w.term)practice($(".practice-panel"),[question]);
+      else {
+        const card=cards.find(c=>c.term===w.term);
+        if(card){show("Notebook");reader(card.page)}
+      }
+    },"student-link",topics);
   }
   return lastPad;
 }
@@ -1470,13 +1481,17 @@ function renderDailyRevision(data){
       const row=document.createElement("div");
       row.className="revision-task";
       const kind=task.type==="exam"?(task.partial?"Exam prep · partial session":"Exam prep"):
-        task.type==="pad"?"Notepad":task.queue.length+(task.queue.length===1?" card":" cards");
+        task.type==="pad"?"Notepad":task.type==="quiz"?task.queue.length+(task.queue.length===1?" question":" questions"):task.queue.length+(task.queue.length===1?" card":" cards");
       row.innerHTML=`<div><small>${task.minutes} min · ${kind}</small><strong>${esc(task.title)}</strong><span>${esc(task.detail)}</span></div>`;
-      button(task.type==="exam"?"View plan":task.type==="pad"?"Open page":"Start review",()=>{
+      button(task.type==="exam"?"View plan":task.type==="pad"?"Open page":task.type==="quiz"?"Retry quiz":"Start review",()=>{
         if(dayKey()!==dayKey(data.days.at(-1).date))return show("Home");
         if(task.type==="pad")return show("Notepad",task.id);
         if(task.type==="exam"){
           show("Planner");renderExamPlan(task.id);$("#exam-plan").scrollIntoView();return;
+        }
+        if(task.type==="quiz"){
+          openDoc(docs[task.id],"Quiz");
+          return practice($(".practice-panel"),task.queue);
         }
         openDoc(docs[task.id],"Flashcards");
         renderFlashSession({queue:task.queue,position:0,counts:{Again:0,Hard:0,Good:0,Easy:0}});

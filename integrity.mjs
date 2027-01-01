@@ -21,3 +21,31 @@ export function missCount(misses,term){
 export function recordMiss(misses,term){
   Object.defineProperty(misses,term,{value:Math.min(Number.MAX_SAFE_INTEGER,missCount(misses,term)+1),enumerable:true,configurable:true,writable:true});
 }
+
+// Keep lifetime misses intact. Each correct answer resets only the revision queue.
+export function topicNeed(doc,term){
+  const state=Object.hasOwn(doc.topicProgress??{},term)?doc.topicProgress[term]:null;
+  return Math.max(0,missCount(doc.misses,term)-(state?.cleared??0))+(state?.skipped?1:0);
+}
+export function activeTopics(doc){
+  const terms=new Set([...Object.keys(doc.misses??{}),...Object.keys(doc.topicProgress??{})]);
+  const entries=[];
+  for(const term of terms){
+    const count=topicNeed(doc,term);
+    if(count>0)entries.push([term,count]);
+  }
+  return Object.fromEntries(entries);
+}
+export function recordTopic(doc,term,answer,correct){
+  const skipped=answer==null;
+  const solved=answer===correct;
+  const before=topicNeed(doc,term);
+  if(solved&&!before)return false;
+  if(!solved&&!skipped)recordMiss(doc.misses??={},term);
+  const states=doc.topicProgress??={};
+  const old=Object.hasOwn(states,term)?states[term]:null;
+  const cleared=solved?missCount(doc.misses,term):old?.cleared??0;
+  if(!cleared&&!skipped)delete states[term];
+  else Object.defineProperty(states,term,{value:{cleared,skipped},enumerable:true,writable:true,configurable:true});
+  return solved&&before>0;
+}

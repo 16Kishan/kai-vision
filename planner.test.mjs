@@ -144,3 +144,38 @@ test("revision opens the weak card first and leaves future cards alone",()=>{
   assert.ok(task.queue.every(c=>c.question!==cards[0].question));
   assert.equal(task.minutes,task.queue.length);
 });
+
+import {activeTopics,recordTopic} from "./integrity.mjs";
+test("correct retries remove current weaknesses without losing historical misses",()=>{
+  const a=doc("OS",{misses:{Paging:3}}),b=doc("Other",{misses:{Paging:2}});
+  assert.equal(recordTopic(a,"Paging","Paging","Paging"),true);
+  assert.equal(a.misses.Paging,3);
+  assert.deepEqual(activeTopics(a),{});
+  assert.deepEqual(studyPlan([a,b],now).weak,[{term:"Paging",count:2}]);
+  recordTopic(a,"Paging","Deadlock","Paging");
+  assert.equal(a.misses.Paging,4);
+  assert.deepEqual(activeTopics(JSON.parse(JSON.stringify(a))),{Paging:1});
+});
+test("skips enter a time-boxed quiz without double-scheduling the same card",()=>{
+  const a=doc("OS");
+  recordTopic(a,"Paging",null,"Paging");
+  recordTopic(a,"Paging",null,"Paging");
+  assert.deepEqual(a.misses,{});
+  const dashboard=studentDashboard([a],[],[],[],new Date(now));
+  assert.equal(dashboard.weak[0].skip,true);
+  const tasks=dailyRevision([a],dashboard,15,new Date(now));
+  assert.deepEqual(tasks.map(x=>[x.type,x.queue.map(q=>q.term)]),[["quiz",["Paging"]],["cards",["Deadlock"]]]);
+  recordTopic(a,"Paging","Paging","Paging");
+  assert.equal(studentDashboard([a],[],[],[],new Date(now)).weak.length,0);
+  assert.equal(studyPlan([a],now).targets.length,0);
+});
+test("special term names are safe in topic progress",()=>{
+  const a=doc("OS");
+  for(const key of ["__proto__","constructor"]){
+    recordTopic(a,key,null,key);
+    assert.equal(activeTopics(a)[key],1);
+    recordTopic(a,key,key,key);
+  }
+  assert.deepEqual(activeTopics(a),{});
+  assert.equal(Object.getPrototypeOf(a.topicProgress),Object.prototype);
+});
