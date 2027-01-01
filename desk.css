@@ -948,3 +948,40 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 .report-items blockquote{margin:14px 0;padding:4px 14px;border-left:2px solid var(--hair);line-height:1.6}
 .report-items details[open]{padding-bottom:18px}
 @media(max-width:500px){.report-actions button{width:100%}.report-items summary small{max-width:42%}}
+
+/* Daily work and planner views */
+.planner-head,.focus-heading,.progress-head,.agenda-heading,.agenda-date{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 18px
+}
+.planner-head h2,.focus-heading h2{font-size:clamp(32px,4vw,44px);margin:0}
+.plan-switch{display:flex;gap:20px;border-bottom:1px solid var(--hair);margin-bottom:24px}
+.plan-switch button{padding:10px 4px 12px;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--sub);font-weight:500}
+.plan-switch button:is([aria-pressed=true],:hover){color:var(--ink);border-color:var(--ink)}
+.progress-head h3,.agenda-heading h3,.calendar-panel h3{margin:0;font-size:26px}
+#revision-view .revision-next{border-left:1px solid var(--hair);background:var(--tint);flex-wrap:wrap}
+#revision-view .revision-next>div:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.study-desk{grid-template-columns:minmax(310px,1fr) minmax(0,1.25fr);align-items:start}
+.study-desk article{margin:0;min-width:0;padding:clamp(16px,2vw,26px)}
+.study-desk .agenda{grid-area:1 / 2 / 3 / 3}
+.study-desk .focus-panel{background:var(--tint)}
+.study-desk #focus-clock{font:clamp(52px,6vw,76px)/1.1 var(--serif);font-variant-numeric:tabular-nums;color:var(--ink);margin:10px 0}
+.study-desk #focus-progress{display:block;width:100%;height:6px;accent-color:var(--ink);margin:0 0 18px}
+.study-desk .focus-controls{align-items:center}
+.study-desk .focus-controls label{display:flex;align-items:center;font-size:14px;gap:8px}
+.study-desk .focus-controls input{width:70px;min-height:44px;font-size:16px}
+#focus-message:empty{display:none}
+#focus-message,#focus-storage,.agenda-heading span,#assignment-list,.agenda-date{font-size:14px}
+#focus-message{margin:14px 0 0}
+#focus-storage{margin:20px 0}
+.agenda-heading span,#assignment-list:empty{color:var(--sub)}
+.agenda-date{border-top:1px solid var(--hair);padding-top:12px;margin-bottom:12px}
+#add-task{margin-top:16px}
+#add-task summary{cursor:pointer;font-weight:550;font-size:15px;padding:12px 14px;background:var(--tint);border-radius:8px}
+#add-task .assignment-form{margin:14px 0 0}
+#other-tasks h3{margin:24px 0 12px;font-size:22px}
+@media(max-width:800px){
+ .study-desk{display:flex;flex-direction:column;gap:14px}
+ .study-desk article{width:100%}
+ .plan-switch{gap:12px;justify-content:space-between}
+ .plan-switch button{font-size:14px;padding-inline:2px}
+}
