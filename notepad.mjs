@@ -116,6 +116,8 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #inkReview #preview{margin:10px 0;padding:12px}
 #inkReview textarea{display:block;width:100%;font-size:17px;user-select:text;-webkit-user-select:text}
 #inkReview #inkPhoto{max-height:22dvh}
+#inkReview #preview:not([hidden]){display:block}
+#inkReview #preview button:not([hidden]){display:inline-block;font-size:15px;padding:10px;margin:4px 0}
 #inkReview #useScan{background:var(--ink);color:var(--panel)}
 #inkReview #scanStatus{display:block;margin-bottom:10px}
 </style>
@@ -570,7 +572,7 @@ function showReading(){
 }
 function hideReading(){
   review.close();
-  $('scribble').after($('scanStatus'),$('preview'));
+  $('vision').before($('scanStatus'),$('preview'));
   $('editor').append(review);
 }
 $('hideReading').onclick=hideReading;
