@@ -44,3 +44,38 @@ export function enclosed(lines,path){
     return false;
   }));
 }
+
+// Safari can expose a Pencil contact via Touch.touchType alone. Never infer a
+// stylus from pressure or touch radius: a resting hand must not become ink.
+export function pencilBridge(canvas,hasPen){
+  let fallback=null;
+  const id=2147483646;
+  canvas.addEventListener("pointerdown",e=>{
+    if(e.pointerType==="pen"&&e.pointerId!==id&&fallback!==null){
+      // A native pointer arriving after the stylus touch takes over the stroke.
+      fallback=null;
+      canvas.dispatchEvent(new PointerEvent("pointercancel",{pointerType:"pen",pointerId:id}));
+    }
+  },true);
+  for(const [type,event] of Object.entries({touchstart:"pointerdown",touchmove:"pointermove",touchend:"pointerup",touchcancel:"pointercancel"})){
+    canvas.addEventListener(type,e=>{
+      for(const t of Array.from(e.changedTouches)){
+        if(type==="touchstart"){
+          if(t.touchType!=="stylus"||hasPen())continue;
+          fallback=t.identifier;
+        }
+        if(fallback===null||t.identifier!==fallback)continue;
+        if(e.cancelable)e.preventDefault();
+        canvas.dispatchEvent(new PointerEvent(event,{pointerId:id,pointerType:"pen",button:0,
+          buttons:type==="touchend"||type==="touchcancel"?0:1,clientX:t.clientX,clientY:t.clientY,
+          pressure:Math.min(1,t.force||.5),bubbles:true,cancelable:true}));
+        if(type==="touchend"||type==="touchcancel")fallback=null;
+      }
+    },{passive:false});
+  }
+}
+export function captureInk(canvas,id){
+  try{canvas.setPointerCapture(id)}catch{
+    // Synthetic stylus events and interrupted Safari contacts may lack capture.
+  }
+}

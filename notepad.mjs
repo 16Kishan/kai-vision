@@ -2,7 +2,7 @@ import {pdfInk} from "./pdf-ink.mjs";
 import {sheet,pagePDF,pdfWriter} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
-import {validatePad,geometry,enclosed} from "./pad-data.mjs";
+import {validatePad,geometry,enclosed,captureInk,pencilBridge} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
 import {createLocalOCR,prepareInk} from "./ocr.mjs";
 
@@ -110,6 +110,14 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #sheetList{max-height:40dvh;overflow:auto;margin:14px 0}
 #sheetList label{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--hair);padding:10px 0;overflow-wrap:anywhere;cursor:pointer}
 #sheetList input{flex:none;width:18px;height:18px;accent-color:var(--ink)}
+#quickInk{display:none}
+#splitBar #quickInk{display:inline-flex;font-size:14px}
+#inkReview{width:min(94%,620px);max-height:88dvh;overflow:auto}
+#inkReview #preview{margin:10px 0;padding:12px}
+#inkReview textarea{display:block;width:100%;font-size:17px;user-select:text;-webkit-user-select:text}
+#inkReview #inkPhoto{max-height:22dvh}
+#inkReview #useScan{background:var(--ink);color:var(--panel)}
+#inkReview #scanStatus{display:block;margin-bottom:10px}
 </style>
 <dialog id=pdfBook aria-label="Export pages">
 <h2>Export pages</h2>
@@ -148,7 +156,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <button id=undo>↶ Undo</button><button id=redo>↷ Redo</button>
 <select id=paper aria-label="Paper style"><option value=dots>Dotted</option><option value=ruled>Ruled</option><option value=grid>Grid</option><option value=plain>Plain</option></select>
 <select id=zoom aria-label="Zoom"><option value=100>Fit width</option><option value=125>125%</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
-<label><input type=checkbox id=pencil> Pen only</label><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
+<label><input type=checkbox id=pencil> Pen only</label><button id=quickInk>Read handwriting</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
 <div id=extras hidden><button id=dock>Move toolbar</button></div><small role=status hidden id=noticePad></small>
 <div id=advanced>
 <select id=shape aria-label="Drawing tool"><option value=pen>Freehand</option><option value=line>Line</option><option value=box>Rectangle</option><option value=oval>Ellipse</option><option value=lasso>Lasso</option></select>
@@ -217,7 +225,8 @@ $('notes').oninput=e=>{page.text=e.target.value;update();save()}
 const c=$('pad'),ctx=c.getContext('2d')
 function segment(l,a,b,brush=ctx){brush.globalCompositeOperation=l.erase?'destination-out':l.marker?'destination-over':'source-over';brush.strokeStyle=l.color;brush.lineWidth=l.erase?8*(l.width||5):l.marker?6*l.width:(l.width||5)*(.4+1.2*b[2]);brush.lineCap='round';brush.beginPath();brush.moveTo(...a);brush.lineTo(b[0]+.01,b[1]);brush.stroke()}
 function draw(){ctx.clearRect(0,0,c.width,c.height);for(let l of page.lines)l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b))}
-let drag=null;
+let drag=null,penDown=false;
+pencilBridge(c,()=>penDown);
 let selection=[],placing=false,origin=null;
 function resetSelection(){
   selection=[];placing=false;$('selection').hidden=true;
@@ -299,12 +308,12 @@ c.onpointerdown=e=>{
   if(drag||pinch)return;
   if(mode==='pan'&&active===null){
     drag={id:e.pointerId,x:e.clientX+viewport.scrollLeft,y:e.clientY+viewport.scrollTop};
-    c.setPointerCapture(e.pointerId);return;
+    captureInk(c,e.pointerId);return;
   }
   if(active!==null||(pencil.checked&&e.pointerType!=='pen'))return;
   if(placing){editInk(position(e));tentative=null;return}
   if(selection.length){resetSelection();draw()}
-  origin=position(e);active=e.pointerId;c.setPointerCapture(active);
+  origin=position(e);active=e.pointerId;captureInk(c,active);penDown=e.pointerType==="pen";
   if(mode!=='lasso'){cleared=null;stack=[]}
   page.lines.push({erase:mode==='erase',color:mode==='marker'?$('highlightColor').value:mode==='lasso'?'#326fd1':$('ink').value,marker:mode==='marker',width:Number($('weight').value),points:[]});point(e)}
 c.onpointermove=e=>{
@@ -313,13 +322,17 @@ c.onpointermove=e=>{
   if(events?.length)events.forEach(point);else point(e)
 };
 function finish(){
-  drag=null;
+  drag=null;penDown=false;
   if(active===null)return;
   active=null;
   if(mode==='lasso'){selectInk(page.lines.pop().points);return}
   save();
 }
 c.onlostpointercapture=c.onpointerup=c.onpointercancel=e=>{
+  if(active===e.pointerId&&e.type==='pointerup'){
+    const last=page.lines.at(-1)?.points.at(-1),end=position(e);
+    if(last&&Math.hypot(last[0]-end[0],last[1]-end[1])>.5)point(e);
+  }
   const extend=active===e.pointerId&&e.type==='pointerup'&&mode==='pen'&&$('autoSheet').checked&&position(e)[1]>=938;
   if(active===e.pointerId||drag?.id===e.pointerId)finish();
   if(extend&&!unsaved)extendSheet();
@@ -541,6 +554,36 @@ $('form').onsubmit=e=>{e.preventDefault();check(false)};$('skip').onclick=()=>ch
 $('backup').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='KAI-Notepad.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 $('closeQuiz').onclick=()=>$('quiz').close();
 $('publish').onclick=()=>{exitWide();publish(page.title,page.text)};
+const review=document.createElement('dialog');
+review.id='inkReview';
+review.setAttribute('aria-label','Handwriting review');
+review.innerHTML='<button id="hideReading">Back to writing</button>';
+$('editor').append(review);
+
+function showReading(){
+  if(review.open)return;
+  if($('pdfStudio')?.open&&$('splitNotes').hidden)return;
+  const target=$('pdfStudio')?.open?$('splitNotes'):$('editor');
+  target.append(review);
+  review.prepend($('scanStatus'),$('preview'));
+  review.showModal();
+}
+function hideReading(){
+  review.close();
+  $('scribble').after($('scanStatus'),$('preview'));
+  $('editor').append(review);
+}
+$('hideReading').onclick=hideReading;
+review.oncancel=e=>{e.preventDefault();hideReading()};
+$('quickInk').onclick=()=>{
+  finish();
+  if(!$('preview').hidden||$('scan').disabled){showReading();return}
+  $('scanStatus').textContent='';
+  const action=$('vision').hidden?$('scan'):$('vision');
+  action.click();
+  if($('scan').disabled||$('scanStatus').textContent)showReading();
+};
+
 $('scribble').onclick=()=>{
   exitWide();
   $('notes').rows=12;
@@ -561,13 +604,16 @@ $('showGuess').onclick=()=>{
   $('draft').value=guess;$('showGuess').hidden=true;
 };
 $('dismissScan').onclick=()=>{
+  if(review.open)hideReading();
   guess='';$('inkPhoto').removeAttribute('src');$('showGuess').hidden=true;
   $('draft').value='';$('preview').hidden=true;$('scanStatus').textContent='';
 };
 $('vision').hidden=!document.documentElement.dataset.padCloud;
 $('vision').onclick=async()=>{
   const original=page,status=$('scanStatus');
-  if(!$('preview').hidden&&$('draft').value.trim()&&!confirm('Replace the current draft if a new reading succeeds?'))return;
+  if(!$('preview').hidden){showReading();return}
+
+  finish();resetSelection();draw();
   const input=prepareInk(c);
   if(!input){status.textContent='Write on the pad first.';return}
   if(!confirm('Send an image of this page’s visible ink to Cloudflare Workers AI for transcription? Review the result before saving. Cancel to keep it on this device.'))return;
@@ -576,14 +622,12 @@ $('vision').onclick=async()=>{
   $('scan').disabled=$('vision').disabled=true;
   status.textContent='Reading handwriting…';
   try{
-    const session=await cloudRequest('auth/get-session','GET',undefined,undefined,undefined,controller.signal);
-    if(page!==original||!host.isConnected)return;
-    if(!session?.user?.id){status.textContent='Sign in from Profile for handwriting recognition.';return}
     const result=await cloudRequest('handwriting','POST',{image},undefined,undefined,controller.signal);
     if(page!==original||!host.isConnected)return;
     $('inkPhoto').src=image;
     $('draft').value=result.text;
     $('preview').hidden=false;
+    showReading();
     $('showGuess').hidden=true;
     $('readerHint').textContent='Check names, numbers and spelling against the image.';
     status.textContent=result.partial?'Partial draft. Check the last line.':'Review the AI draft before adding it.';
@@ -598,6 +642,7 @@ $('vision').onclick=async()=>{
   }
 };
 $('scan').onclick=async()=>{
+  if(selection.length){resetSelection();draw()}
   if(!page.lines.length){$('scanStatus').textContent='Write on the pad first.';return}
   if(!$('preview').hidden&&$('draft').value.trim()&&!confirm('Replace this draft with a new scan?'))return;
   const original=page;
@@ -619,9 +664,10 @@ $('scan').onclick=async()=>{
     guess=text;
     $('inkPhoto').src=prepared.render(prepared.angle).toDataURL('image/png');
     $('readerHint').textContent=ipad?'If Live Text is available, hold a word in the image above, copy it and paste into the draft.':'Compare the text with the original ink above.';
-    $('draft').value=uncertain?'':text;
-    $('showGuess').hidden=!uncertain||!text;
+    $('draft').value=text||'';
+    $('showGuess').hidden=true;
     $('preview').hidden=false;
+    showReading();
     $('scanStatus').textContent=uncertain?'Some words were unclear. Review the image or use Write as text.':'Review the draft before adding it.';
   }catch{
     if(page===original)$('scanStatus').textContent=controller.signal.aborted?'Reading timed out. Try a smaller page.':worker?'Reader stopped. Try again or use Scribble.':'Reader unavailable. Reopen the app online to load English files.';
@@ -668,7 +714,7 @@ async function syncPad(manual=false){
       const row=await cloudRequest('notepad?download','GET',undefined,revision,owner);
       const remote=validatePad(row.payload);
       agreed=await digest(remote);
-      if(!unchanged()||!host.isConnected||$('quiz').open||$('folderDialog').open||$("lectureView").open||book.open||$('pdfStudio')?.open||browserDialog.open||$('progress').open){
+      if(!unchanged()||!host.isConnected||$('quiz').open||$('folderDialog').open||$("lectureView").open||review.open||book.open||$('pdfStudio')?.open||browserDialog.open||$('progress').open){
         status.textContent='Cloud update available. Check again after editing.';return
       }
       if(hash!==agreed){
@@ -731,6 +777,7 @@ const paths={
   pan:'M12 2v20 M2 12h20 M9 5l3-3 3 3 M9 19l3 3 3-3 M5 9l-3 3 3 3 M19 9l3 3-3 3',
   undo:'M9 5l-6 6 6 6 M3 11h11q7 0 7 8',
   redo:'M15 5l6 6-6 6 M21 11H10q-7 0-7 8',
+  quickInk:'M3 8V4h4 M17 4h4v4 M21 16v4h-4 M7 20H3v-4 M7 9h10 M7 13h7 M7 16h4',
   tools:'M3 7h5m4 0h9 M3 17h10m4 0h4 M8 5h4v4H8z M13 15h4v4h-4z',
   leave:'M9 3v6H3 M15 3v6h6 M9 21v-6H3 M15 21v-6h6'
 };
@@ -753,6 +800,7 @@ $('tools').onclick=()=>panel(extras.hidden);
 $('dock').onclick=()=>{wide.classList.toggle('bottom');panel(false)};
 $('leave').onclick=exitWide;
 function exitWide(){
+  if(review.open)hideReading();
   if(!wide.open)return;
   fingers.clear();pinch=null;tentative=null;
   finish();panel(false);wide.close();
@@ -825,17 +873,19 @@ c.addEventListener('pointerdown',e=>{
     if(tentative&&active===tentative.id){
       page.lines.pop();stack=tentative.stack;cleared=tentative.cleared;active=null;draw();
     }
+    if(active!==null)finish();
     fingers.clear();pinch=null;tentative=null;drag=null;
     if(choice===null){pencil.checked=true;pencil.onchange()}
     return;
   }
+  if(penDown){e.preventDefault();e.stopImmediatePropagation();return}
   if(e.pointerType!=='touch')return;
   // Ignore contact before any touch capture, stroke creation or pinch handling.
   if(pencil.checked&&mode!=='pan'){
     e.preventDefault();e.stopImmediatePropagation();return;
   }
   fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  c.setPointerCapture(e.pointerId);
+  captureInk(c,e.pointerId);
   if(fingers.size===1){
     if(active===null&&mode!=='pan'&&!$('pencil').checked)tentative={id:e.pointerId,stack,cleared};
     return;
@@ -887,6 +937,7 @@ $('save').onclick=()=>{
   if(!unsaved&&consent()&&$('cloudPanel').hidden===false){clearTimeout(timer);syncPad()}
 };
 host.addEventListener('keydown',e=>{
+  if(review.open)return;
   if(e.key==='Escape'&&wide.open){e.preventDefault();exitWide();return}
   if(!(e.ctrlKey||e.metaKey))return;
   if($('pdfStudio')?.open)return;
@@ -1001,13 +1052,14 @@ function splitNotes(on){
   const pane=$('splitNotes');
   if(on===!pane.hidden)return true;
   if(on){
-    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['pan','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['notes','splitNotes']]){
+    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['quickInk','splitBar'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['pan','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['notes','splitNotes']]){
       const element=id==='pencil'?$(id).parentElement:$(id);
       const slot=document.createComment(id);
       element.before(slot);moved.push({slot,element});
       $(parent).append(element);
     }
   }else{
+    if(review.open)hideReading();
     for(const {slot,element} of moved)slot.replaceWith(element);
     moved.length=0;
     $('zoom').value='100';c.style.removeProperty('--scale');
