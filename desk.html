@@ -12,6 +12,16 @@
     <meta name="theme-color" content="#090a0c" />
     <script defer src="pwa.js"></script>
     <link rel="stylesheet" href="desk.css?v=53" />
+    <style>
+      body:has(#desk-launch) > :is(header,.topline,footer){visibility:hidden}
+      #desk-launch{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;overflow:auto;background:#090a0c;color:#f6f6f8;text-align:center}
+      #desk-launch img{display:block;margin:auto}
+      #desk-launch strong{font:600 30px/1.1 system-ui,sans-serif;letter-spacing:-.05em}
+      #desk-launch em{font:italic 34px Georgia,serif}
+      #desk-launch aside{position:absolute;top:max(70%,calc(50% + 92px));left:0;right:0;padding:12px;color:#c2c5cd;font:15px/1.5 system-ui,sans-serif;animation:showRecovery 0s 6s backwards}
+      #desk-launch a{display:inline-block;padding:12px;color:white;text-decoration:underline;text-underline-offset:4px}
+      @keyframes showRecovery{from{visibility:hidden}to{visibility:visible}}
+    </style>
   </head>
   <body>
     <script>(() => {
@@ -45,7 +55,19 @@
     </div>
     <div role="status" id="status"></div>
     <button id="cancel-import" type="button" hidden>Cancel import</button>
-    <main></main>
+    <main>
+      <!-- The first desk render replaces this placeholder without waiting on a timer. -->
+      <div id="desk-launch">
+        <div role="status" aria-label="Opening KAI Vision">
+          <img src="vision-192.png" width="96" height="96" alt="">
+          <strong>KAI <em>Vision</em></strong>
+        </div>
+        <aside>Taking longer than usual?<br>
+          <a href="./desk.html">Retry</a>
+          <a href="./update.html">Check for updates</a>
+        </aside>
+      </div>
+    </main>
     <footer><span>Saved in this browser &nbsp; / &nbsp; PDF, TXT & images supported</span><div class="pwa-controls"><span id="pwa-status" role="status"></span><button id="install-app" type="button">Install app</button><button id="update-app" type="button" hidden>Update available</button></div></footer>
     <script type="module" src="./app.mjs?v=53"></script>
   </body>
