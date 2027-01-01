@@ -1335,7 +1335,7 @@ function renderFlashcards() {
     return;
   }
   const title=stats.due?`${stats.due} ${noun(stats.due)} ready`:"You're caught up";
-  const hint=stats.due?`${stats.returningDue} due for review · ${stats.newDue} new`:
+  const hint=stats.due?`${stats.returningDue} returning · ${stats.newDue} new`:
     "Next review · "+new Date(stats.nextReview).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
   main.innerHTML=`<div class="flash-home">
     <div class="practice-head"><h2>${esc(d.name)}</h2><button class="ref" id="browse-deck">Browse all cards</button></div>
@@ -1361,11 +1361,11 @@ function renderFlashcards() {
     const queue=reviewQueue(cards,d,mode,Number(count.value));
     if(queue.length)renderFlashSession({queue,position:0,counts:{Again:0,Hard:0,Good:0,Easy:0}});
   }
-  if(stats.due)button("Review due cards →",()=>start("due"),"primary",modes);
+  if(stats.due)button("Start review →",()=>start("due"),"primary",modes);
   if(stats.weak)button("Review weak terms",()=>start("weak"),stats.due?"":"primary",modes);
   count.onchange=()=>{
     const n=Math.min(stats.weak,Number(count.value));
-    $("#flash-hint").textContent=stats.weak?`Weak review includes ${n} ${noun(n)}. Rating early updates the schedule.`:"Browse without changing your review dates.";
+    $("#flash-hint").textContent=stats.weak?`Weak review includes ${n} ${noun(n)}. Rating early updates the schedule.`:"Ratings set your next review date. Browse all cards to practise without ratings.";
   };
   count.onchange();
 }

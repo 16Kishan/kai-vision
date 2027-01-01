@@ -840,7 +840,7 @@ function syntheticPdf() {
     await flashAction("Back to flashcards");
     assert.equal(await page.evaluate(()=>localStorage.kaiVisionV1),beforeBrowse);
     await page.locator("#flash-count").selectOption("5");
-    await page.getByRole("button",{name:"Review due cards →"}).click();
+    await page.getByRole("button",{name:"Start review →"}).click();
     await page.getByRole("button",{name:"Reveal answer"}).click();
     await page.getByRole("button",{name:/Good · 2 days/}).click();
     await page.getByRole("button",{name:"Reveal answer"}).click();
@@ -1098,7 +1098,7 @@ function syntheticPdf() {
     await page.locator(".option").first().click();
     await page.getByRole("button",{name:"Continue →"}).click();
     await page.getByRole("button",{name:"Flashcards",exact:true}).click();
-    await page.getByRole("button",{name:"Review due cards →"}).click();
+    await page.getByRole("button",{name:"Start review →"}).click();
     await page.getByRole("button",{name:"Reveal answer"}).click();
     await page.getByRole("button",{name:/Easy · 4 days/}).click();
     await page.getByRole("button",{name:"End session"}).click();
