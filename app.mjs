@@ -56,10 +56,32 @@ function save() {
     return false;
   }
 }
-function openDoc(doc, view = "Overview") {
+// Keep reading positions separate from the synced document and its annotations.
+const readingKey="kaiVisionReadingV1";
+function documentKey(doc){
+  return JSON.stringify([doc.name,doc.pages.length,doc.pages[0].length,doc.pages.at(-1).length]);
+}
+function readingHistory(){
+  try{
+    const list=JSON.parse(localStorage.getItem(readingKey));
+    if(Array.isArray(list))return list.filter(r=>typeof r?.key==="string"&&Number.isInteger(r.page)&&r.page>0);
+  }catch{}
+  return [];
+}
+function lastPage(doc){
+  return Math.min(doc.pages.length,readingHistory().find(r=>r.key===documentKey(doc))?.page||1);
+}
+function rememberReading(doc,page){
+  if(libraryLoad.recovery!==null)return;
+  const key=documentKey(doc);
+  const recent=readingHistory().filter(r=>r.key!==key);
+  try{localStorage.setItem(readingKey,JSON.stringify([{key,page},...recent].slice(0,12)))}catch{}
+}
+function openDoc(doc, view = "Home", remember=true) {
   if (!leaveExam()) return;
   flushNote();
   d = doc;
+  if(remember)rememberReading(doc,lastPage(doc));
   d.history ??= [];
   d.due ??= {};
   d.misses ??= {};
@@ -68,8 +90,7 @@ function openDoc(doc, view = "Overview") {
   show(view);
 }
 const icons = {
-  Overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
-  Dashboard:"M3 3v18h18 M8 16v-5 M13 16V5 M18 16V8",
+  Home:"M3 10L12 3L21 10V21H15V14H9V21H3Z",
   Library:"M4 4v16 M8 4v16 M12 5l4-1 4 15-4 1z",
   Notepad:"M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z M4 22h16",
   Notebook:"M5 3h13a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5z M3 7h4 M3 12h4 M3 17h4 M11 8h5",
@@ -89,7 +110,7 @@ function startScreen() {
     const screen = localStorage.getItem(startKey);
     if (startScreens.includes(screen)) return screen;
   } catch {}
-  return "Overview";
+  return "Home";
 }
 function addStartPicker() {
   const panel = document.createElement("div");
@@ -189,7 +210,7 @@ function show(name,requestedPage) {
     " PAGES</small><h2>" +
     esc(d.name) +
     "</h2>";
-  if (tab === "Dashboard") return renderStudentDashboard();
+
   if (tab === "Profile") {
     profile(main, docs, button, {save, recovery:libraryLoad.recovery!==null, isCurrent:()=>localStorage.getItem("kaiVisionV1")===persistedLibrary});
     return addStartPicker();
@@ -207,29 +228,31 @@ function show(name,requestedPage) {
   },requestedPage);
   if (tab === "Notebook") return renderNotebook();
   if (tab === "Study space") return focusDashboard(main,()=>tab==="Study space");
-  const due = cards.filter((c) => !(d.due[c.question]?.next > Date.now()));
-  if (tab === "Overview") {
+  if (tab === "Home") {
     const tries = d.history.reduce((a, h) => a + h.total, 0),
       hits = d.history.reduce((a, h) => a + h.score, 0);
-    main.innerHTML = `<div class="reading-head">
-      <div><small>${esc(d.subject)} &nbsp; · &nbsp; ${d.pages.length} ${d.pages.length===1?"page":"pages"}</small>
-      <h1>${esc(d.name)}</h1></div><div class="actions"></div></div>
-      <div class="reading-layout">
-        <section class="excerpts"><h2>Study summary</h2><div id="extracts"></div>
-          <details class="source-sheet"><summary>Source page</summary><aside></aside></details>
-        </section>
-        <section class="practice-panel"><h2>Practice</h2><div id="practice-links"></div>
-          <div id="progress"><h2>Revision history</h2>
-          ${tries?`<p>${Math.round(hits/tries*100)}% accuracy · ${d.history.length} completed</p>`:""}</div>
-        </section>
-      </div>`;
-    button("Read notes",()=>show("Notebook"),"",$(".actions"));
-    button("Start quiz  →", () => show("Quiz"), "primary", $(".actions"));
-    for(const [name,label] of [["Flashcards",due.length?due.length+" due":"Review"],["Exam","Timed exam"],["Planner","Schedule"]]){
-      const action=button("",()=>show(name),"practice-link",$("#practice-links"));
-      action.setAttribute("aria-label",name+" · "+label);
-      action.innerHTML=icon(name)+`<span>${name}</span><span>${label} ›</span>`;
+    renderStudentDashboard();
+    const page=lastPage(d);
+    const demo=d.subject===sample.subject && d.name===sample.name;
+    $("#home-note").innerHTML=`
+      <div class="home-copy"><small>${demo?"Sample notes":"Continue reading"}</small>
+      <h1>${esc(d.name)}</h1>
+      <p>${demo?"CSE":esc(d.subject)} · Page ${page} of ${d.pages.length}</p>
+      <div class="actions"></div></div>
+      <div class="paper-art" aria-hidden="true"><i></i><b></b></div>`;
+    const actions=$("#home-note .actions");
+    button(demo?"Read sample":page>1?"Continue reading":"Read notes",()=>{show("Notebook");reader(page)},"primary",actions);
+    button("Start quiz",()=>show("Quiz"),"",actions);
+    const recent=$("#recent-docs");
+    const others=readingHistory().map(r=>docs.find(doc=>documentKey(doc)===r.key))
+      .filter(doc=>doc&&doc!==d&&doc.subject!==sample.subject).slice(0,3);
+    recent.hidden=!others.length;
+    for(const doc of others){
+      const row=button("",()=>{const n=lastPage(doc);openDoc(doc,"Notebook");reader(n)},"recent-row",recent);
+      row.innerHTML=icon("Notebook")+`<span>${esc(doc.name)}</span><span>p. ${lastPage(doc)} →</span>`;
     }
+    $("#progress").innerHTML=`<h3>Revision history</h3>${tries?`<p>${Math.round(hits/tries*100)}% accuracy · ${d.history.length} completed</p>`:""}`;
+    button("Open Notepad",()=>show("Notepad"),"home-write",$("#home-date"));
     const top = summarize(rows, 5);
     top.forEach((r) => cite(r, $("#extracts")));
     if (!top.length) $("#extracts").append("Not enough text to summarize.");
@@ -399,7 +422,7 @@ function practice() {
       save();
     }
     button("New quiz",()=>show("Quiz"),"primary",el);
-    button("Back to overview",()=>show("Overview"),"",el);
+    button("Back to home",()=>show("Home"),"",el);
     return;
   }
   el.innerHTML = `<small>QUIZ • ${total-queue.length+1} / ${total}</small><progress max="${total}" value="${total-queue.length}"></progress><h2>${esc(r.prompt)}</h2><div></div>`;
@@ -498,7 +521,8 @@ $("#theme").onclick = () =>
     ? "dark"
     : "light");
 document.body.classList.toggle("dark", localStorage.theme === "dark");
-openDoc(docs[0]);
+const recentKey=readingHistory()[0]?.key;
+openDoc(docs.find(doc=>documentKey(doc)===recentKey)||docs[0],"Home",false);
 if(libraryLoad.recovery!==null){
   const recovery=document.createElement("section");
   recovery.className="recovery-notice";
@@ -521,6 +545,7 @@ function flushNote() {
   return stored;
 }
 function reader(page) {
+  rememberReading(d,page);
   flushNote();
   noteDraft=null;
   main.innerHTML=`<section class="notebook-head"><div><small>PAGE ${page} / ${d.pages.length}</small><h2>${esc(d.name)}</h2></div><button id="note-back">← Notebook</button></section>
@@ -963,7 +988,7 @@ function renderPlanner() {
       <div class="revision-metric"><strong>${item.ready}</strong><span> due / ${item.total} cards</span></div>
       <div class="revision-metric"><strong>${item.accuracy===null?"—":item.accuracy+"%"}</strong><span> accuracy</span></div>`;
     button(item.ready ? "Review now →" : item.weak ? "Review weak terms" : item.total ? "Practice quiz" : "Open notes",
-      () => openDoc(docs[item.id], item.ready || item.weak ? "Flashcards" : item.total ? "Quiz" : "Overview"),
+      () => openDoc(docs[item.id], item.ready || item.weak ? "Flashcards" : item.total ? "Quiz" : "Home"),
       item.ready ? "primary" : "", row);
     target.append(row);
   }
@@ -1254,7 +1279,7 @@ if (!location.hash) {
   else if (!location.search && libraryLoad.recovery === null) {
     const preferred = startScreen();
     if (preferred === "Resume writing") show("Notepad", "resume");
-    else if (preferred !== "Overview") show(preferred);
+    else if (preferred !== "Home") show(preferred);
   }
 }
 
@@ -1273,24 +1298,33 @@ function renderStudentDashboard(){
   const {days,subjects,upcoming,weak}=dashboard;
   const today=days.at(-1);
   const minutes=s=>Math.round(s/60);
-  main.innerHTML=`<div class="student">
-    <small>Today · ${esc(today.date.toLocaleDateString(undefined,{month:"long",day:"numeric"}))}</small>
-    <h2>${minutes(today.seconds)} min of focus</h2>
-    <p>${today.answered} questions answered · ${today.reviews} flashcard reviews</p>
+  main.innerHTML=`<div class="student home">
+    <div id="home-date"><span>${esc(today.date.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}))}</span></div>
     ${missing.length?`<p role="status">Unavailable on this device — ${missing.join(", ")}</p>`:""}
+    <div class="home-grid">
+    <div class="home-left">
+    <div id="home-note"></div>
     <section><div class="student-row"><h3>Today’s revision</h3>
     <select id="revision-budget" aria-label="Available revision time"><option value="15">15 min</option><option selected value="30">30 min</option><option value="60">60 min</option></select></div>
     <p id="revision-summary" aria-live="polite"></p><div id="revision-tasks"></div></section>
+    <section id="recent-docs"><h3>Recently opened</h3></section>
+    <section class="excerpts"><h2>Study summary</h2><div id="extracts"></div>
+      <details class="source-sheet"><summary>Source page</summary><aside></aside></details>
+      <div id="progress"></div>
+    </section></div>
+    <div class="home-right">
+    <section class="today-stats"><h3>Today</h3><div class="home-numbers">
+    <span><b>${minutes(today.seconds)}</b>Focus min</span><span><b>${today.answered}</b>Questions</span><span><b>${today.reviews}</b>Reviews</span></div></section>
     <section><div class="student-row"><h3>Last 7 days</h3>
     <select aria-label="Weekly metric" id="weekly-metric"><option value="seconds">Focus minutes</option><option value="answered">Questions answered</option><option value="reviews">Flashcard reviews</option></select></div>
     <div id="weekly-bars"></div><p id="weekly-total" aria-live="polite"></p></section>
-    <div class="student-grid"><section id="student-exams"><h3>Upcoming exams</h3></section>
-    <section id="student-weak"><h3>Weak topics</h3></section></div>
+    <section id="student-exams"><h3>Upcoming exams</h3></section>
+    <section id="student-weak"><h3>Weak topics</h3></section>
     <section><h3>Subject progress</h3><p>All saved quiz and exam results, including skips.</p>
     ${subjects.map(s=>`<div class="student-row"><strong>${esc(s.name)}</strong>
       <span>${s.total?s.correct+" / "+s.total+" correct · "+s.skipped+" skipped":"No attempts yet"}</span></div>
       ${s.total?`<progress aria-label="${esc(s.name).replaceAll('"',"&quot;")} score" value="${s.correct}" max="${s.total}"></progress>`:""}`).join("")||"Take a quiz to see your results."}</section>
-    </div>`;
+    </div></div></div>`;
   renderDailyRevision(dashboard);
   const metric=$("#weekly-metric");
   metric.onchange=()=>{
@@ -1327,7 +1361,7 @@ function renderDailyRevision(data){
     const tasks=dailyRevision(docs,data,Number(select.value));
     list.replaceChildren();
     $("#revision-summary").textContent=tasks.length?
-      "About "+tasks.reduce((sum,t)=>sum+t.minutes,0)+" min · Updates when you reopen Dashboard after practice.":
+      "About "+tasks.reduce((sum,t)=>sum+t.minutes,0)+" min planned":
       "Nothing due right now. Add a plan in Planner or import notes to get started.";
     for(const task of tasks){
       const row=document.createElement("div");
@@ -1336,7 +1370,7 @@ function renderDailyRevision(data){
         task.type==="pad"?"Notepad":task.queue.length+(task.queue.length===1?" card":" cards");
       row.innerHTML=`<div><small>${task.minutes} min · ${kind}</small><strong>${esc(task.title)}</strong><span>${esc(task.detail)}</span></div>`;
       button(task.type==="exam"?"View plan":task.type==="pad"?"Open page":"Start review",()=>{
-        if(dayKey()!==dayKey(data.days.at(-1).date))return show("Dashboard");
+        if(dayKey()!==dayKey(data.days.at(-1).date))return show("Home");
         if(task.type==="pad")return show("Notepad",task.id);
         if(task.type==="exam"){
           show("Planner");renderExamPlan(task.id);$("#exam-plan").scrollIntoView();return;

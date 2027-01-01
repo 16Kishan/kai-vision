@@ -117,6 +117,12 @@ function syntheticPdf() {
     await fresh.getByRole("heading",{name:"Study summary"}).waitFor();
     assert.equal(await fresh.evaluate(()=>localStorage.getItem("upgradeMarker")),"keep");
     assert.equal(await fresh.locator("#desk-launch").count(),0);
+    await fresh.getByRole("button",{name:"Read sample"}).click();
+    await fresh.getByRole("button",{name:"Next page →"}).click();
+    await fresh.reload();
+    await fresh.getByRole("button",{name:"Read sample"}).click();
+    await fresh.getByLabel("Personal notes for page 2").waitFor();
+    await fresh.getByRole("button",{name:"Home",exact:true}).click();
     await fresh.locator("#theme").click();
     assert.equal(await fresh.locator("#upload").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(245, 245, 245)");
     assert.equal(await fresh.locator("nav").evaluate(el=>el.scrollWidth<=el.clientWidth),true);
@@ -431,7 +437,7 @@ function syntheticPdf() {
     page.on("pageerror",err=>errors.push(err.message));
     await page.goto(base+"desk.html#library");
     await page.getByRole("heading",{name:"Your library"}).waitFor();
-    assert.equal(await page.locator("nav button svg").count(),12);
+    assert.equal(await page.locator("nav button svg").count(),11);
     await page.getByRole("button",{name:"Notepad",exact:true}).click();
     await page.locator("#subject").fill("Lecture test");
     await page.locator("#pad").click();
@@ -445,7 +451,7 @@ function syntheticPdf() {
     await page.locator("#answer").fill("Paging");
     await page.getByRole("button",{name:"Check",exact:true}).click();
     await page.locator("#forward").click();
-    await page.getByRole("button",{name:"Overview",exact:true}).click();
+    await page.getByRole("button",{name:"Home",exact:true}).click();
     await page.getByRole("button",{name:"Notepad",exact:true}).click();
     await page.locator("#notes").fill("Paging = Pages\nStack = Last in first out");
     await page.locator("#start").click();
@@ -641,7 +647,7 @@ function syntheticPdf() {
     assert.match(await page.locator(".doubt-check").innerText(),/Stack/);
     await page.getByRole("button",{name:"Open Notepad page →"}).click();
     assert.equal(await page.locator("#subject").inputValue(),"Lecture test");
-    await page.getByRole("button",{name:"Dashboard",exact:true}).click();
+    await page.getByRole("button",{name:"Home",exact:true}).click();
     assert.equal(await page.locator("#weekly-bars div").count(),7);
     await page.locator("#revision-budget").selectOption("15");
     assert.match(await page.locator("#revision-summary").innerText(),/About|Nothing due/);
@@ -649,7 +655,7 @@ function syntheticPdf() {
     assert.match(await page.locator("#weekly-total").innerText(),/questions answered/);
     assert.ok(await page.locator(".student").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.context().setOffline(false);
-    await page.getByRole("button",{name:"Overview",exact:true}).click();
+    await page.getByRole("button",{name:"Home",exact:true}).click();
     await page.locator("#extracts .ref").first().click();
     assert.ok(await page.locator(".source-sheet aside").isVisible());
     await page.getByRole("button",{name:"Library",exact:true}).click();
@@ -694,7 +700,7 @@ function syntheticPdf() {
     await page.locator("#library-reset").click();
     for (const width of [320,360,390,768,1024,1440]) {
       await page.setViewportSize({width,height:844});
-      for (const name of ["Overview","Ask notes","Quiz","Exam","Flashcards","Notebook","Study space","Planner","Library"]) {
+      for (const name of ["Home","Ask notes","Quiz","Exam","Flashcards","Notebook","Study space","Planner","Library"]) {
         await page.getByRole("button",{name,exact:true}).first().click();
         const size = await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth}));
         assert.ok(size.width<=size.viewport+1,name+" overflows at "+width+": "+JSON.stringify(size));
@@ -890,9 +896,9 @@ function syntheticPdf() {
       await quick.waitForFunction(name=>document.querySelector("#view-title")?.textContent===name,shortcut.name);
       await quick.close();
     }
-    await setStart("Overview");
+    await setStart("Home");
     await prefs.reload();
-    await prefs.waitForFunction(()=>document.querySelector("#view-title")?.textContent==="Overview");
+    await prefs.waitForFunction(()=>document.querySelector("#view-title")?.textContent==="Home");
     await prefs.close();
     await page.reload();
     await page.getByRole("heading",{name:"Java OOP"}).waitFor();
