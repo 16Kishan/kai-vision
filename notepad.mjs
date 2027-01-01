@@ -168,7 +168,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 </div>
 <div id=selection hidden><span id=selectedCount></span><button id=relocate>Move</button><button id=removeInk>Delete</button><button id=cancelInk>Cancel</button></div>
 <div id=viewport><canvas width=1600 height=960 aria-label="Writing surface" id=pad></canvas></div>
-<button hidden id=vision>Read handwriting</button> <button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
+<button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read handwriting</button> <button id=scan>Read ink</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section><h2>Key points</h2><small>Type one fact per line. Use “Term = definition” for quizzes. Read ink works best with printed English. Check the text before studying.</small>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></article>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
 <section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
@@ -219,7 +219,7 @@ let cleared=null,page,stack=[],active=null,mode='pen',cards,index,record
 function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();$('statusLine').textContent='Saved locally · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.';
   $('noticePad').textContent=$('statusLine').textContent;$('noticePad').hidden=false}}
 function menu(){$('pages').replaceChildren(...db.list.map((p,i)=>new Option(p.title||'Untitled',i)));$('pages').value=db.i}
-function openPage(i){finish();resetSelection();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];$('previousSheet').disabled=i===0;$('nextSheet').disabled=i===db.list.length-1;showFolder();cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
+function openPage(i){stopReading();lastRead=null;finish();resetSelection();$('dismissScan').click();$('scanStatus').textContent='';db.i=i;page=db.list[i];$('previousSheet').disabled=i===0;$('nextSheet').disabled=i===db.list.length-1;showFolder();cleared=null;stack=[];c.dataset.paper=$('paper').value=page.paper||'dots';viewport.scrollTo(0,0);menu();$('subject').value=page.title;$('notes').value=page.text;draw();update();save()}
 $('pages').onchange=e=>openPage(+e.target.value)
 $('add').onclick=()=>{const next=blank();if(page.folder)next.folder=page.folder.slice();db.list.push(next);openPage(db.list.length-1);$('subject').select()}
 $('subject').oninput=e=>{page.title=e.target.value;menu();save()}
@@ -559,8 +559,57 @@ $('publish').onclick=()=>{exitWide();publish(page.title,page.text)};
 const review=document.createElement('dialog');
 review.id='inkReview';
 review.setAttribute('aria-label','Handwriting review');
-review.innerHTML='<button id="sendInk" class="on" hidden>Send ink and read</button> <button id="hideReading">Back to writing</button>';
+review.innerHTML='<button id="sendInk" class="on" hidden>Send ink and read</button> <button id="stopReading" hidden>Stop reading</button> <button id="hideReading">Back to writing</button>';
 $('editor').append(review);
+
+// Keep only the latest accepted reading in memory. Never persist the raster.
+let job=null,lastRead=null,draftSource=null;
+const inkKey=()=>JSON.stringify(page.lines);
+function startReading(source){
+  $("resumeReading").hidden=false;
+  const controller=new AbortController();
+  job={controller,source,original:page,key:inkKey()};
+  $('scan').disabled=$('vision').disabled=true;
+  $('stopReading').hidden=false;
+  showReading();
+  return job;
+}
+function endReading(task){
+  if(task!==job)return;
+  $("resumeReading").hidden=true;
+  job=null;
+  $('scan').disabled=$('vision').disabled=false;
+  $('stopReading').hidden=true;
+}
+function stopReading(){
+  if(!job)return;
+  const task=job;
+  endReading(task);
+  task.controller.abort();
+  $('scanStatus').textContent='Reading stopped. Your ink is unchanged.';
+}
+$('stopReading').onclick=stopReading;
+$("resumeReading").onclick=showReading;
+function reuseReading(source){
+  if(!lastRead||lastRead.original!==page||lastRead.source!==source||lastRead.key!==inkKey())return false;
+  draftSource=lastRead;
+  $('draft').value=lastRead.text;
+  $('inkPhoto').src=lastRead.image;
+  $('preview').hidden=false;
+  $('readerHint').textContent='Your last reviewed text for this ink.';
+  $('scanStatus').textContent='Reused on this device. No new scan.';
+  showReading();
+  return true;
+}
+function currentReading(task){
+  if(task!==job||page!==task.original||!host.isConnected)return false;
+  if(task.key!==inkKey()){
+    $('scanStatus').textContent='Ink changed. Read again to include the latest strokes.';
+    return false;
+  }
+  draftSource={source:task.source,original:task.original,key:task.key};
+  return true;
+}
 
 function showReading(){
   if(review.open)return;
@@ -596,10 +645,15 @@ $('scribble').onclick=()=>{
   $('scanStatus').textContent='Write directly in Key points with Apple Pencil and Scribble enabled on iPad. Your canvas stays separate.';
 };
 $('useScan').onclick=()=>{
-  const next=[page.text,$('draft').value.trim()].filter(Boolean).join("\n");
+  const text=$('draft').value.trim();
+  if(!text){$('scanStatus').textContent='Enter a reading first.';return}
+  const next=page.text===text||page.text.endsWith("\n"+text)?page.text:[page.text,text].filter(Boolean).join("\n");
   if(next.length>60000){$('scanStatus').textContent='Page full. Start another page.';return}
   page.text=$('notes').value=next;
-  update();save();$('dismissScan').click();
+  update();save();
+  const accepted=draftSource?{...draftSource,text,image:$('inkPhoto').src}:null;
+  $('dismissScan').click();
+  lastRead=accepted;
 };
 let guess='';
 $('showGuess').onclick=()=>{
@@ -607,6 +661,7 @@ $('showGuess').onclick=()=>{
   $('draft').value=guess;$('showGuess').hidden=true;
 };
 $('dismissScan').onclick=()=>{
+  draftSource=lastRead=null;
   if(review.open)hideReading();
   guess='';$('inkPhoto').removeAttribute('src');$('showGuess').hidden=true;
   $('draft').value='';$('preview').hidden=true;$('scanStatus').textContent='';
@@ -617,6 +672,7 @@ $('vision').onclick=async()=>{
   if(!$('preview').hidden){showReading();return}
 
   finish();resetSelection();draw();
+  if(reuseReading('cloud'))return;
   const input=prepareInk(c);
   if(!input){status.textContent='Write on the pad first.';return}
   const image=input.render(0).toDataURL('image/png');
@@ -630,37 +686,35 @@ $('vision').onclick=async()=>{
   showReading();
 };
 async function readCloudInk(original,image,status){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
-  $('scan').disabled=$('vision').disabled=true;
+  const task=startReading('cloud'),{controller}=task;
+  const timer=setTimeout(()=>controller.abort(),45000);
   status.textContent='Reading handwriting…';
   try{
     const result=await cloudRequest('handwriting','POST',{image},undefined,undefined,controller.signal);
-    if(page!==original||!host.isConnected)return;
+    if(!currentReading(task))return;
     $('inkPhoto').src=image;
     $('draft').value=result.text;
     $('preview').hidden=false;
-    showReading();
     $('showGuess').hidden=true;
     $('readerHint').textContent='Check names, numbers and spelling against the image.';
     status.textContent=result.partial?'Partial draft. Check the last line.':'Review the AI draft before adding it.';
   }catch(err){
-    if(page===original)status.textContent=({
+    if(task===job&&page===original)status.textContent=({
       401:'Sign in from Profile for handwriting recognition.',
       413:'Image too large. Try a shorter page.',
       429:'Daily handwriting limit reached. Use local Read ink.'
     })[err.status]||'Handwriting service unavailable. Try local Read ink or Write as text.';
   }finally{
-    clearTimeout(timer);$('scan').disabled=$('vision').disabled=false;
+    clearTimeout(timer);endReading(task);
   }
 };
 $('scan').onclick=async()=>{
   if(selection.length){resetSelection();draw()}
   if(!page.lines.length){$('scanStatus').textContent='Write on the pad first.';return}
-  if(!$('preview').hidden&&$('draft').value.trim()&&!confirm('Replace this draft with a new scan?'))return;
-  const original=page;
-  const controller=new AbortController();
+  if(!$('preview').hidden){showReading();return}
+  if(reuseReading('local'))return;
+  const task=startReading('local'),{controller,original}=task;
   const timer=setTimeout(()=>controller.abort(),45000);
-  $('scan').disabled=$('vision').disabled=true;
   $('scanStatus').textContent='Preparing ink…';
   let worker;
   try{
@@ -668,10 +722,10 @@ $('scan').onclick=async()=>{
     if(!prepared){$('scanStatus').textContent='No readable strokes found.';return}
     $('scanStatus').textContent='Loading English reader…';
     worker=await createLocalOCR(()=>{},controller.signal);
-    if(!host.isConnected||page!==original)return;
+    if(task!==job||!host.isConnected||page!==original)return;
     $('scanStatus').textContent='Reading ink…';
     const {text,confidence}=await worker.readWriting(prepared);
-    if(!host.isConnected||page!==original)return;
+    if(!currentReading(task))return;
     const uncertain=!text||confidence<65;
     guess=text;
     $('inkPhoto').src=prepared.render(prepared.angle).toDataURL('image/png');
@@ -679,13 +733,12 @@ $('scan').onclick=async()=>{
     $('draft').value=text||'';
     $('showGuess').hidden=true;
     $('preview').hidden=false;
-    showReading();
     $('scanStatus').textContent=uncertain?'Some words were unclear. Review the image or use Write as text.':'Review the draft before adding it.';
   }catch{
-    if(page===original)$('scanStatus').textContent=controller.signal.aborted?'Reading timed out. Try a smaller page.':worker?'Reader stopped. Try again or use Scribble.':'Reader unavailable. Reopen the app online to load English files.';
+    if(task===job&&page===original)$('scanStatus').textContent=controller.signal.aborted?'Reading timed out. Try a smaller page.':worker?'Reader stopped. Try again or use Scribble.':'Reader unavailable. Reopen the app online to load English files.';
   }finally{
     clearTimeout(timer);
-    $('scan').disabled=$('vision').disabled=false;
+    endReading(task);
     await worker?.close();
   }
 };

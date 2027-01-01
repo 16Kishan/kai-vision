@@ -7,7 +7,7 @@ const {readFile}=require("node:fs/promises");
 const {resolve,extname}=require("node:path");
 const root=resolve(__dirname,"..","backend/public");
 const mime={".html":"text/html",".css":"text/css",".mjs":"text/javascript",".js":"text/javascript",".wasm":"application/wasm",".png":"image/png",".webmanifest":"application/manifest+json"};
-let pad=null;
+let pad=null,reads=0;
 let row=null, writes=0, serial=0, accounts={a:"fixture",b:"fixture"};
 const server=createServer(async(req,res)=>{
   const url=new URL(req.url,"http://localhost");
@@ -21,6 +21,8 @@ const server=createServer(async(req,res)=>{
     const input=JSON.parse(data);
     assert.deepEqual(Object.keys(input),["image"]);
     assert.ok(input.image.startsWith("data:image/png;base64,"));
+    reads++;
+    if(reads===2)await new Promise(resolve=>setTimeout(resolve,1200));
     return json({text:"Synthetic lecture"});
   }
   if(url.pathname==="/api/notepad"){
@@ -99,7 +101,22 @@ async function waitFor(predicate, label, seconds=30) {
     await a.locator("#preview").waitFor();
     assert.equal(await a.locator("#draft").inputValue(),"Synthetic lecture");
     assert.equal(await a.locator("#notes").inputValue(),"");
-    await a.locator("#inkReview #dismissScan").click({timeout:5000});
+    await a.locator("#draft").fill("Edited lecture");
+    await a.locator("#useScan").click();
+    await a.locator("#quickInk").click();
+    assert.equal(await a.locator("#draft").inputValue(),"Edited lecture");
+    assert.equal(reads,1);
+    await a.locator("#useScan").click();
+    assert.equal(await a.locator("#notes").inputValue(),"Edited lecture");
+    await a.locator("#pad").click({position:{x:65,y:190}});
+    await a.locator("#quickInk").click();
+    await a.locator("#sendInk").click();
+    await waitFor(()=>reads===2,"second reading");
+    await a.locator("#stopReading").click();
+    assert.match(await a.locator("#scanStatus").innerText(),/stopped/);
+    await a.locator("#hideReading").click();
+    await a.locator("#undo").click();
+    assert.equal(await a.locator("#notes").inputValue(),"Edited lecture");
     assert.ok(await a.locator("#wideView").isVisible());
     await a.locator("#leave").click();
     await a.locator("#notes").fill("Stack = Last in first out");
