@@ -444,6 +444,10 @@ function finish(){
 c.onlostpointercapture=c.onpointerup=c.onpointercancel=e=>{
   if(drag?.ink&&drag.id===e.pointerId){
     const d=drag;drag=null;
+    if(e.type==='pointerup'){
+      const [x,y]=position(e);
+      [d.dx,d.dy]=inkOffset(bounds,x-d.x,y-d.y);
+    }
     if(e.type==='pointerup'&&(d.dx||d.dy)){
       const moved=shiftInk(d.lines,d.dx,d.dy);
       replaceInk([...page.lines.filter(l=>!d.chosen.has(l)),...moved]);showGroup(moved);
