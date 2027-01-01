@@ -1,12 +1,12 @@
 // Bump this release identifier after changing ANY shell asset.
 // Only public, same-scope static assets are cached. No notes or API responses.
-const RELEASE = "2027-01-01-v1.32.0";
+const RELEASE = "2027-01-01-v1.33.0";
 const scope = new URL(self.registration.scope);
 const prefix = "kai-vision-shell:" + scope.pathname + ":";
 const cacheName = prefix + RELEASE;
 const assets = [
   "index.html", "desk.html", "welcome.css", "welcome.js", "desk.css",
-  "app.mjs", "notepad.mjs", "pad-data.mjs", "pad-export.mjs", "engine.mjs", "planner.mjs", "exam.mjs", "review.mjs", "notebook.mjs", "focus.mjs", "focus-ui.mjs", "integrity.mjs", "ocr.mjs", "sync.mjs", "sync-client.mjs", "profile.mjs", "backup.mjs",
+  "app.mjs", "notepad.mjs", "pad-data.mjs", "pad-export.mjs", "pdf-ink.mjs", "engine.mjs", "planner.mjs", "exam.mjs", "review.mjs", "notebook.mjs", "focus.mjs", "focus-ui.mjs", "integrity.mjs", "ocr.mjs", "sync.mjs", "sync-client.mjs", "profile.mjs", "backup.mjs",
   "cloud.mjs", "supabase.mjs", "pdf.min.mjs", "pdf.worker.min.mjs",
   "ocr-assets/tesseract.mjs", "ocr-assets/worker.min.js", "ocr-assets/tesseract-core-lstm.js",
   "ocr-assets/tesseract-core-lstm.wasm", "ocr-assets/eng.traineddata.gz",
@@ -14,7 +14,7 @@ const assets = [
 ];
 // Use the same versioned entry point for online and offline launches.
 const entry = new URL("app.mjs",scope).href;
-const entryURL = entry + "?v=43";
+const entryURL = entry + "?v=44";
 const allowed = new Set(assets.map(path => new URL(path, scope).href));
 
 self.addEventListener("install", event => {

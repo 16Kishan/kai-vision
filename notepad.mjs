@@ -1,3 +1,4 @@
+import {pdfInk} from "./pdf-ink.mjs";
 import {sheet,pagePDF,pdfWriter} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
@@ -136,7 +137,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 </dialog>
 <dialog id=wideView aria-label="Wide writing mode"></dialog>
 <div id=editor>
-<header><strong>Notepad</strong><button id=lectureMode>Lecture mode</button><button id=wide>Wide screen</button><button id=save class=on>Save</button><button id=pdf>Save PDF</button><button id=bookOpen>Export pages</button><button id=report>Progress report</button></header>
+<header><strong>Notepad</strong><button id=pdfAnnotate>Annotate PDF</button><button id=lectureMode>Lecture mode</button><button id=wide>Wide screen</button><button id=save class=on>Save</button><button id=pdf>Save PDF</button><button id=bookOpen>Export pages</button><button id=report>Progress report</button></header>
 <div class=actions><button id=browse>Find notes</button><button id=folderButton>Organise page</button><select id=pages aria-label="Notepad pages"></select><button id=add>＋ New page</button>
 <select id=more aria-label="Page actions"><option value="">Page options</option><option value=copy>Duplicate page</option><option value=png>Save ink as PNG</option><option value=clear>Clear ink</option><option value=remove>Delete page</option><option value=restore>Import notebook</option></select>
 <input type=file id=importFile accept=".json" hidden><small id=statusLine role=status></small></div>
@@ -884,6 +885,7 @@ $('save').onclick=()=>{
 host.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&wide.open){e.preventDefault();exitWide();return}
   if(!(e.ctrlKey||e.metaKey))return;
+  if($('pdfStudio')?.open)return;
   const k=e.key.toLowerCase();
   if(k==='s'){e.preventDefault();$('save').click()}
   if(k==='z'&&!['TEXTAREA','INPUT'].includes(e.composedPath()[0].tagName)){
@@ -988,5 +990,6 @@ $('importFile').onchange=async e=>{
     const i=db.list.length;db.list=db.list.concat(list);openPage(i);
   }catch{$('statusLine').textContent='Import failed. Choose a valid notebook JSON under 10 MB.'}
 };
+pdfInk(root,pencil,download);
 openPage(Number.isInteger(requestedPage)&&db.list[requestedPage]?requestedPage:db.i)
 }
