@@ -514,6 +514,15 @@ function syntheticPdf() {
     await tablet.locator("#previousSheet").click();
     assert.equal(await strokeCount(),1);
     await tablet.locator("#pen").click();
+    // Exercise the production reader choice without sending any ink.
+    await tablet.locator("#vision").evaluate(el=>el.hidden=false);
+    await tablet.locator("#vision").click();
+    assert.ok(await tablet.locator("#selectedPhoto").isVisible());
+    assert.ok(await tablet.locator("#sendInk").isVisible());
+    assert.ok(await tablet.locator("#readHere").isVisible());
+    await tablet.locator("#hideReading").click();
+    assert.equal(await tablet.locator("#selectedPhoto").getAttribute("src"),null);
+    await tablet.locator("#vision").evaluate(el=>el.hidden=true);
     await pad.evaluate(canvas=>{
       const g=canvas.getContext("2d");
       g.clearRect(0,0,canvas.width,canvas.height);
@@ -534,7 +543,12 @@ function syntheticPdf() {
     await tablet.waitForFunction(()=>!document.querySelector("main > div").shadowRoot.querySelector("#scan").disabled,null,{timeout:60000});
     assert.match(await tablet.locator("#draft").inputValue(),/memory/i,await tablet.locator("#scanStatus").innerText());
     assert.equal(await tablet.locator("#notes").inputValue(),"");
+    await tablet.locator("#draft").press("Control+Enter");
+    const reviewed=await tablet.locator("#notes").inputValue();
+    await tablet.locator("#quickInk").evaluate(el=>el.click());
+    assert.match(await tablet.locator("#scanStatus").innerText(),/No new scan/);
     await tablet.locator("#useScan").click();
+    assert.equal(await tablet.locator("#notes").inputValue(),reviewed);
     assert.match(await tablet.locator("#notes").inputValue(),/memory/i);
     await tablet.locator("#pencil").uncheck();
     await tablet.reload();

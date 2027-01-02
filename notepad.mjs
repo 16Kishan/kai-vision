@@ -1317,13 +1317,21 @@ $('readSelection').onclick=()=>{
   const source='selection:'+JSON.stringify(selectionPath);
   if(reuseReading(source))return;
   const image=input.render(0).toDataURL('image/png');
+  offerReading(input,image,source);
+};
+function offerReading(input,image,source){
+  const selected=source.startsWith('selection:');
   const cloud=!$('vision').hidden;
+  const status=$('scanStatus');
   status.textContent=cloud?'Read on this device, or send only the ink shown below to Cloudflare Workers AI.':'Read the selected ink on this device.';
+  $('selectedPhoto').alt=selected?'Selected ink for transcription':'Page ink for transcription';
   $('selectedPhoto').src=image;
   $('selectedPhoto').hidden=false;
   $('readHere').hidden=false;
   $('readHere').onclick=()=>{
-    clearChoice();readLocalInk(input,source);
+    clearChoice();
+    if(!selected&&reuseReading('local'))return;
+    readLocalInk(input,selected?source:'local');
   };
   if(cloud){
     $('sendInk').hidden=false;
@@ -1332,13 +1340,14 @@ $('readSelection').onclick=()=>{
     };
   }
   showReading();
-};
+}
 $('quickInk').onclick=()=>{
   panel(false);
   if(selection.length){$('readSelection').click();return}
   finish();
   if(!$('preview').hidden||$('scan').disabled){showReading();return}
   $('scanStatus').textContent='';
+  if(reuseReading('local'))return;
   const action=$('vision').hidden?$('scan'):$('vision');
   action.click();
   if($('scan').disabled||$('scanStatus').textContent)showReading();
@@ -1358,6 +1367,13 @@ function flagUnclear(){
   $('nextUnclear').textContent='Next unclear word ('+count+')';
 }
 $('draft').addEventListener('input',flagUnclear);
+$('useScan').setAttribute('aria-keyshortcuts','Control+Enter Meta+Enter');
+$('useScan').title='Add to key points (Ctrl or ⌘ + Enter)';
+$('draft').addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||!(e.ctrlKey||e.metaKey)||e.isComposing||e.repeat)return;
+  e.preventDefault();e.stopPropagation();
+  $('useScan').click();
+});
 $('nextUnclear').onclick=()=>{
   const field=$('draft'),text=field.value.toLowerCase();
   let i=text.indexOf('[unclear]',field.selectionEnd);
@@ -1397,14 +1413,7 @@ $('vision').onclick=async()=>{
   const input=prepareInk(fullSheet());
   if(!input){status.textContent='Write on the pad first.';return}
   const image=input.render(0).toDataURL('image/png');
-  status.textContent='Send this page’s visible ink to Cloudflare Workers AI for transcription? You can review the draft before adding it.';
-  $('sendInk').hidden=false;
-  $('sendInk').onclick=()=>{
-    $('sendInk').hidden=true;
-    $('sendInk').onclick=null;
-    readCloudInk(original,image,status);
-  };
-  showReading();
+  offerReading(input,image,'cloud');
 };
 async function readCloudInk(original,image,status,source='cloud'){
   const task=startReading(source),{controller}=task;
