@@ -4,7 +4,7 @@ import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
 import {inkWindow,rulerEnd,strokeHit,visibleRuns,shiftInk,validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge,rejectTouch,penSample} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
-import {createLocalOCR,prepareInk} from "./ocr.mjs";
+import {createLocalOCR,prepareInk,readingStrokes} from "./ocr.mjs";
 
 export function notepad(main,publish,requestedPage){
 const host=document.createElement("div");
@@ -466,12 +466,12 @@ function syncDetail(){
   markSelection();
 }
 // OCR and downloads always use the entire page, even when zoomed or panned.
-function fullSheet(){
-  if(ctx===paperContext)return c;
+function fullSheet(lines=page.lines){
+  if(ctx===paperContext&&lines===page.lines)return c;
   const image=document.createElement('canvas');
   image.width=1600;image.height=960;
   const brush=image.getContext('2d');
-  for(const l of page.lines)l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b,brush));
+  for(const l of lines)l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b,brush));
   return image;
 }
 
@@ -1290,8 +1290,8 @@ function selectionInput(){
   brush.beginPath();
   for(const [x,y] of selectionPath)brush.lineTo(x,y);
   brush.closePath();brush.clip('evenodd');
-  for(const l of page.lines){
-    if(!l.erase&&!chosen.has(l))continue;
+  const strokes=page.lines.filter(l=>l.erase||chosen.has(l));
+  for(const l of readingStrokes(strokes)){
     l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b,brush));
   }
   const prepared=prepareInk(mask);
@@ -1316,7 +1316,7 @@ $('readSelection').onclick=()=>{
   }
   const source='selection:'+JSON.stringify(selectionPath);
   if(reuseReading(source))return;
-  const image=input.render(0).toDataURL('image/png');
+  const image=input.render(input.previewAngle).toDataURL('image/png');
   offerReading(input,image,source);
 };
 function offerReading(input,image,source){
@@ -1410,9 +1410,9 @@ $('vision').onclick=async()=>{
 
   finish();resetSelection();draw();
   if(reuseReading('cloud'))return;
-  const input=prepareInk(fullSheet());
+  const input=prepareInk(fullSheet(readingStrokes(page.lines)));
   if(!input){status.textContent='Write on the pad first.';return}
-  const image=input.render(0).toDataURL('image/png');
+  const image=input.render(input.previewAngle).toDataURL('image/png');
   offerReading(input,image,'cloud');
 };
 async function readCloudInk(original,image,status,source='cloud'){
@@ -1451,7 +1451,7 @@ async function readLocalInk(input=null,source='local'){
   $('scanStatus').textContent='Preparing ink…';
   let worker;
   try{
-    const prepared=input??prepareInk(fullSheet());
+    const prepared=input??prepareInk(fullSheet(readingStrokes(page.lines)));
     if(!prepared){$('scanStatus').textContent='No readable strokes found.';return}
     $('scanStatus').textContent='Loading English reader…';
     worker=await createLocalOCR(()=>{},controller.signal);

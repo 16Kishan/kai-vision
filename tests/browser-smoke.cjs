@@ -520,7 +520,24 @@ function syntheticPdf() {
     assert.ok(await tablet.locator("#selectedPhoto").isVisible());
     assert.ok(await tablet.locator("#sendInk").isVisible());
     assert.ok(await tablet.locator("#readHere").isVisible());
+    const previewSize=()=>tablet.locator("#selectedPhoto").evaluate(async img=>{
+      await img.decode();return [img.naturalWidth,img.naturalHeight];
+    });
+    const cleanSize=await previewSize();
     await tablet.locator("#hideReading").click();
+    await tablet.locator("#marker").click();
+    await pad.scrollIntoViewIfNeeded();
+    const bounds=await pad.boundingBox();
+    for(const [type,x] of [["mousePressed",180],["mouseMoved",280],["mouseReleased",280]]){
+      await penSession.send("Input.dispatchMouseEvent",{type,pointerType:"pen",x:bounds.x+x,y:bounds.y+80,button:"left",buttons:type==="mouseReleased"?0:1,force:.6});
+    }
+    assert.equal(await strokeCount(),2);
+    await tablet.locator("#vision").click();
+    assert.deepEqual(await previewSize(),cleanSize);
+    await tablet.locator("#hideReading").click();
+    assert.equal(await strokeCount(),2);
+    await tablet.locator("#undo").click();
+    await tablet.locator("#pen").click();
     assert.equal(await tablet.locator("#selectedPhoto").getAttribute("src"),null);
     await tablet.locator("#vision").evaluate(el=>el.hidden=true);
     await pad.evaluate(canvas=>{

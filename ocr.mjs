@@ -136,6 +136,20 @@ export async function pdfCanvas(page) {
   return canvas;
 }
 
+// Keep erasers in time order so obscured words stay erased. A marker-only
+// selection may itself be lettering. Never mutate the notebook or its exports.
+export function readingStrokes(lines){
+  if(!lines.some(l=>l.marker)||!lines.some(l=>!l.marker&&!l.erase))return lines;
+  return lines.filter(l=>l.erase||!l.marker);
+}
+
+// A single cloud preview needs stronger evidence than the local multi-pass
+// reader. Avoid straightening diagrams and near-horizontal writing.
+export function previewAngle(angle,best,flat){
+  const degrees=Math.abs(angle)*180/Math.PI;
+  return degrees>=3&&degrees<=18&&flat>0&&best>flat*1.12?angle:0;
+}
+
 // Work on a private copy. Estimate baseline angle from horizontal ink density.
 export function prepareInk(source){
   const w=source.width,h=source.height;
@@ -158,7 +172,7 @@ export function prepareInk(source){
   }
   if(count<20)return null;
   ctx.putImageData(image,0,0);
-  let angle=0,best=0;
+  let angle=0,best=0,flat=0;
   const bins=new Uint32Array(w+h);
   const stride=Math.ceil(samples.length/25000);
   for(let deg=-45;deg<=45;deg++){
@@ -171,6 +185,7 @@ export function prepareInk(source){
       score+=bins[k]++;
     }
     score*=1-Math.abs(deg)*.003;
+    if(deg===0)flat=score;
     if(score>best){best=score;angle=a}
   }
   function render(a){
@@ -186,7 +201,7 @@ export function prepareInk(source){
     g.rotate(a);g.drawImage(canvas,-(left+right+1)/2,-(top+bottom+1)/2);
     return out;
   }
-  return {angle,render};
+  return {angle,render,previewAngle:previewAngle(angle,best,flat)};
 }
 
 // Find separate baselines on the deskewed page. Ignore short blank gaps
