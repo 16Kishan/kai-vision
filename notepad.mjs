@@ -1225,7 +1225,7 @@ function check(skip){
   $('result').textContent=(ok?'Correct! ':skip?'Skipped. ':'Answer · ')+term;
   const done=index+1===round.length;
   $('forward').hidden=false;
-  $('forward').textContent=done?'Finish':'Continue →';
+  $('forward').textContent=done?(returnHome&&!unsaved?'Back to revision':'Finish'):'Continue →';
   if(done){
     const skipped=roundMisses.filter(c=>c.skipped).length;
     $('roundReport').hidden=false;
@@ -1235,7 +1235,12 @@ function check(skip){
   }
 }
 $('retryRound').onclick=()=>begin(roundMisses.map(c=>c.card));
-$('form').onsubmit=e=>{e.preventDefault();check(false)};$('skip').onclick=()=>check(true);$('forward').onclick=()=>++index<round.length?ask():$('quiz').close()
+$('form').onsubmit=e=>{e.preventDefault();check(false)};$('skip').onclick=()=>check(true);$('forward').onclick=()=>{
+  if(++index<round.length)return ask();
+  const goBack=returnHome;
+  $('quiz').close();
+  if(goBack&&!unsaved)goBack();
+};
 $('backup').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='KAI-Notepad.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 $('closeQuiz').onclick=()=>$('quiz').close();
 $('publish').onclick=()=>{exitWide();publish(page.title,page.text)};
@@ -2082,13 +2087,18 @@ const resolutionObserver=new ResizeObserver(syncDetail);
 resolutionObserver.observe(viewport);
 resolutionObserver.observe(c);
 const practice=Array.isArray(requestedPage?.terms)?requestedPage:null;
+let returnHome=null;
+$('quiz').onclose=()=>{if(!$('quiz').open)returnHome=null};
 const destination=practice?practice.id:requestedPage;
 openPage(Number.isInteger(destination)&&db.list[destination]?destination:db.i);
 if(practice&&destination===db.i){
   const {concepts}=lectureReview(page.text,page.log,'page');
   const questions=new Map(concepts.filter(c=>c.retry).map(c=>[c.term,[null,c.term,c.prompt]]));
   const selected=practice.terms.map(term=>questions.get(term)).filter(Boolean);
-  if(selected.length)begin(selected);
+  if(selected.length){
+    returnHome=practice.returnHome;
+    begin(selected);
+  }
 }
 if(requestedPage==="resume"){
   restoreBrushSession();

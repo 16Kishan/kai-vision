@@ -132,7 +132,7 @@ test("revision reserves time for retries and excludes finished or future session
   const upcoming=[{...plan,id:0,done:["2026-12-24"]},{...plan,id:1},{...plan,id:2,start:"2026-12-26",date:"2026-12-30"}];
   const weak=[{pad:true,id:3,term:"CPU"},{pad:true,id:3,term:"RAM"}];
   const result=dailyRevision([doc("OS")],{weak,upcoming},15,new Date(now));
-  assert.deepEqual(result.map(t=>[t.type,t.id,t.minutes]),[["exam",1,10],["pad",3,5]]);
+  assert.deepEqual(result.map(t=>[t.type,t.id,t.minutes]),[["exam",1,10],["pad",3,2],["cards",0,2]]);
   assert.equal(result[0].partial,true);
   assert.match(result[1].detail,/CPU, RAM/);
 });
@@ -199,4 +199,23 @@ test("daily Notepad tasks fit at most five active terms per page",()=>{
   assert.equal(task.terms.length,5);
   assert.equal(task.minutes,5);
   assert.match(task.detail,/\+2$/);
+});
+
+test("Notepad recovery counts each term once per page and resets on a new miss or day",()=>{
+  const noon=new Date(2027,0,2,12);
+  const log=[{term:"RAM",time:+noon-86400000,ok:false,skip:true}];
+  const status=()=>studentDashboard([],[{text:"RAM = Memory",log}],[],[],noon).recoveredToday;
+  assert.equal(status(),0);
+  log.push({term:"ram",ok:true,time:+noon-1},{term:"RAM",ok:true,time:+noon});
+  assert.equal(status(),1);
+  assert.equal(studentDashboard([],[{log}],[],[],new Date(2027,0,3,1)).recoveredToday,0);
+  log.push({term:"RAM",ok:false,skip:false,time:+noon});
+  assert.equal(status(),0);
+});
+test("short remaining budgets only offer questions that fit",()=>{
+  const weak=["CPU","RAM","GPU"].map(term=>({pad:true,id:0,term}));
+  const [task]=dailyRevision([],{weak,upcoming:[]},2,new Date(now));
+  assert.equal(task.minutes,2);
+  assert.deepEqual(task.terms,["CPU","RAM"]);
+  assert.doesNotMatch(task.detail,/GPU/);
 });

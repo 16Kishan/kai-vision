@@ -680,6 +680,8 @@ function syntheticPdf() {
     assert.match(await page.locator("#count").innerText(),/1 \/ 1/);
     await page.locator("#closeQuiz").click();
     await page.getByRole("button",{name:"Home",exact:true}).click();
+    await page.locator("#revision-budget").selectOption("15");
+    assert.match(await page.locator("#pad-revision-progress").innerText(),/2 left to retry/);
     await page.locator("#revision-tasks").getByRole("button",{name:"Practice now"}).click();
     assert.match(await page.locator("#count").innerText(),/1 \/ 2/);
     for (const term of ["Paging","Stack"]) {
@@ -691,6 +693,9 @@ function syntheticPdf() {
       }
       await page.locator("#forward").click();
     }
+    assert.equal(await page.locator("#revision-budget").inputValue(),"15");
+    assert.match(await page.locator("#pad-revision-progress").innerText(),/2 resolved today · 0 left to retry/);
+    await page.getByRole("button",{name:"Notepad",exact:true}).click();
     assert.ok(await page.locator("#retry").isHidden());
     await page.locator("#fileToggle").click();
     await page.locator("#report").click();
