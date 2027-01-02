@@ -336,7 +336,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <div class=actions><small>Pages</small><select id=pages aria-label="Notepad pages"></select><button id=folderButton>Organise page</button>
 <select id=more aria-label="Page actions"><option value="">Page options</option><option value=copy>Duplicate page</option><option value=png>Save ink as PNG</option><option value=clear>Clear ink</option><option value=remove>Delete page</option><option value=restore>Import notebook</option></select>
 <input type=file id=importFile accept=".json" hidden></div>
-<div class=actions><small>Files</small><button id=pdfAnnotate>Annotate PDF</button><button id=save>Save</button><button id=pdf>Save PDF</button><button id=bookOpen>Export pages</button></div>
+<div class=actions><small>Files</small><button id=pdfAnnotate>PDF or photo</button><button id=save>Save</button><button id=pdf>Save PDF</button><button id=bookOpen>Export pages</button></div>
 <div class=actions><small>Study</small><button id=lectureMode>Lecture mode</button><button id=report>Progress report</button></div>
 </div>
 <main><article>

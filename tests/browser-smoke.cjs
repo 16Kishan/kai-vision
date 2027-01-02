@@ -1457,6 +1457,25 @@ function syntheticPdf(twoPages=false) {
     await page.getByText("Import cancelled. No notes added.",{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>localStorage.getItem("kaiVisionV1")),beforeCancel);
     console.log("PASS offline local OCR on image and raster-only PDF, and cancellation");
+    await page.getByRole("button",{name:"Notepad",exact:true}).click();
+    for(const file of [{name:"Scan.pdf",mimeType:"application/pdf",buffer:rasterPdf(jpeg)},{name:"Scan.png",mimeType:"image/png",buffer:png}]){
+      await page.locator("#pdfSource").setInputFiles(file);
+      await page.locator("#pFind:enabled").click();
+      await findText("memory management");
+      if(file.name.endsWith(".pdf")){
+        await page.locator("#pScan").click();
+      }
+      await page.locator("#pHits .current").first().waitFor({timeout:60000});
+      assert.equal(await page.locator("#pHits .current").count(),2);
+      assert.equal(await page.locator("#pMatches option").count(),1);
+      assert.ok(await page.locator("#pUndo").isDisabled());
+      await findText("compiler");
+      await page.locator("#pHits .current").first().waitFor({timeout:5000});
+      assert.equal(await page.locator("#pHits .current").count(),1);
+      assert.ok(await page.locator("#pScan").isHidden());
+      await page.locator("#pClose").click();
+    }
+    console.log("PASS offline PDF and photo search, page-local OCR highlights and repeat queries");
     const urlsAfter = await page.evaluate(async()=> (await Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>r.url)))).flat());
     assert.ok(!urlsAfter.some(url=>url.includes("/api/") || url.includes("Offline.txt") || url.includes("Offline.pdf") || url.includes("Scan.png") || url.includes("Scan.pdf")));
     await page.goto(base);

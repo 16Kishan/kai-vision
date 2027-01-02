@@ -75,3 +75,13 @@ test('word crops retain the matching OCR pass after a draft edit and reject inva
   assert.deepEqual(uncertainWords('cache',tsv,{width:159,height:50}),[[0,5]]);
   assert.deepEqual(moveWordRanges('cache','cash',ranges),[]);
 });
+
+import {scanLayout} from "./ocr.mjs";
+test("OCR search keeps valid word boxes in reading order with a bottom-left baseline",()=>{
+  const rows=["5\t1\t1\t1\t1\t1\t10\t5\t50\t15\t95\tVirtual","5\t1\t1\t1\t1\t2\t64\t5\t35\t15\t92\tmemory"];
+  const {content,viewport}=scanLayout([...rows,rows[0].replace("50","500")].join("\n"),100,80);
+  assert.equal(content.items.map(i=>i.str).join(" "),"Virtual memory");
+  assert.deepEqual(content.items[0].transform,[15,0,0,15,10,60]);
+  assert.equal(viewport.height-content.items[0].transform[5],20);
+  assert.equal(scanLayout("",100,80).content.items.length,0);
+});

@@ -56,13 +56,13 @@ export async function createLocalOCR(progress, signal) {
     loading.then(value => { if (signal?.aborted) void value.terminate(); }).catch(() => {});
     worker = await Promise.race([loading, failure]);
     return {
-      async recognize(canvas) {
+      async recognize(canvas,withBoxes=false) {
         signal?.throwIfAborted();
         async function scan(mode){
           signal?.throwIfAborted();
-          const {data}=await Promise.race([worker.recognize(canvas,{tessedit_pageseg_mode:mode}),failure]);
+          const {data}=await Promise.race([worker.recognize(canvas,{tessedit_pageseg_mode:mode},{text:true,tsv:withBoxes}),failure]);
           const text=data.text.split(/\n+/).map(cleanText).filter(Boolean).join("\n");
-          return {text,confidence:Number.isFinite(data.confidence)?data.confidence:0};
+          return {text,confidence:Number.isFinite(data.confidence)?data.confidence:0,...(withBoxes?{tsv:data.tsv}:{})};
         }
         const first=await scan("3");
         if(first.text && first.confidence>=70)return first;
@@ -291,4 +291,17 @@ export function wordPreview({input,x,y,w,h}){
   out.height=Math.max(1,Math.round(height*scale));
   out.getContext('2d').drawImage(input,left,top,width,height,0,0,out.width,out.height);
   return out;
+}
+
+// Use top-left raster coordinates, including the page rotation already applied by PDF.js.
+export function scanLayout(tsv,width,height){
+  const items=[];
+  for(const row of (tsv||"").split(/\r?\n/)){
+    const cols=row.split("\t"),str=cols[11]?.trim();
+    if(cols[0]!=="5"||!str)continue;
+    const [x,y,w,h]=cols.slice(6,10).map(Number);
+    if(![x,y,w,h].every(Number.isInteger)||x<0||y<0||w<=0||h<=0||x+w>width||y+h>height)continue;
+    items.push({str,hasEOL:true,width:w,fontName:"scan",transform:[h,0,0,h,x,height-y-h]});
+  }
+  return {content:{items,styles:{scan:{ascent:1}}},viewport:{width,height,scale:1,transform:[1,0,0,-1,0,height]}};
 }
