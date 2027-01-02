@@ -1673,7 +1673,7 @@ function renderDailyRevision(data,practicePage){
       "About "+tasks.reduce((sum,t)=>sum+t.minutes,0)+" min planned":
       "Nothing due right now. Add a plan in Planner or import notes to get started.";
     if(data.recoveredToday||pending){
-      const progress=document.createElement("small");
+      const progress=document.createElement("span");
       progress.id="pad-revision-progress";
       progress.textContent="Notepad · "+data.recoveredToday+" resolved today · "+pending+" left to retry";
       $("#revision-summary").append(document.createElement("br"),progress);
