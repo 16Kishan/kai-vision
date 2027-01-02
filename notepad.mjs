@@ -157,26 +157,12 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #wideView nav{max-width:calc(100% - 16px)}
 #wideView nav #sizeRail{border-inline:1px solid var(--hair)}
 #wideView #extras{max-height:calc(100dvh - 110px);overflow-y:auto}
-@media(max-width:700px){
- #wideView nav{flex-wrap:wrap;justify-content:center;gap:0;width:calc(100% - 16px)}
- #wideView nav button{width:7.1%;min-width:0;height:36px}
- #wideView nav svg{width:18px;height:18px}
- #wideView nav #sizeRail{order:1;flex-basis:100%;justify-content:center;border:none}
- #wideView nav #sizeRail input[type=range]{width:44%}
- #wideView #extras:not([hidden]){top:calc(max(12px,env(safe-area-inset-top)) + 96px);max-height:calc(100dvh - 134px)}
- #wideView.bottom #extras:not([hidden]){top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 96px)}
-}
+
 #favourites{display:flex;flex:none;align-items:center}
 #favourites button,#wideView nav #favourites button{display:grid;place-items:center;width:36px;height:38px;padding:0;border:none;background:transparent}
 #favourites i{display:block;width:22px;transform:rotate(-34deg);box-shadow:0 0 0 1px #8888}
 #favourites button:hover{outline:1px solid var(--hair)}
-@media(max-width:700px){
- #wideView nav #favourites{order:1;width:32%;justify-content:center}
- #wideView nav #favourites button{width:33%;height:36px}
- #wideView nav #favourites i{width:18px}
- #wideView nav #sizeRail{flex-basis:65%;gap:4px;padding:0;min-width:0}
- #wideView nav #sizeRail input[type=range]{min-width:0;flex:1}
-}
+
 #jumpNumber{width:5em;font-size:16px}
 #jumpForm{align-items:center;gap:8px}
 #pageResults button[aria-current]{box-shadow:inset 3px 0 var(--ink);padding-left:12px}
@@ -269,6 +255,40 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
  #groupBar{flex-wrap:wrap}
  #preferencesPanel #groupBar button,#extras #groupBar button{font-size:13px;padding:8px 5px}
 }
+/* Wide writing keeps the canvas stationary when the controls fold away. */
+:host > #editor nav #foldBar{display:none}
+#wideView nav{padding:5px;gap:2px;overflow:visible;border-radius:18px;box-shadow:0 4px 18px #00000017,0 1px 3px #0001}
+#wideView nav>button{width:44px;height:44px;background:transparent;color:var(--ink)}
+#wideView nav>button.on,#wideView nav #tools[aria-expanded=true]{background:var(--ink);color:var(--panel)}
+#wideView nav #sizeRail{margin:0 4px;padding:0 10px}
+#wideView nav #sizeRange{height:40px}
+#wideView nav #foldBar{border-radius:50%;background:var(--tint)}
+#wideView.folded nav{width:auto;left:12px;transform:none;padding:3px;border-radius:50%}
+#wideView.folded nav>:not(#foldBar){display:none}
+#wideView.folded nav #foldBar{width:44px;height:44px}
+#wideView.folded nav #foldBar svg{transform:rotate(180deg)}
+#wideView #extras{width:min(620px,calc(100% - 16px))}
+#wideView #extras:not([hidden]){top:calc(max(12px,env(safe-area-inset-top)) + 64px)}
+#wideView.bottom #extras:not([hidden]){top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 64px)}
+#quickTools{display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex-basis:100%;order:-2}
+#quickTools #favourites{margin-right:auto}
+#quickTools #favourites button{width:40px;height:44px}
+#quickTools>button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;border:0;font-size:14px;padding:7px 9px;background:var(--tint)}
+#quickTools>button:is(.on,:hover){background:var(--ink);color:var(--panel)}
+#extras #quickTools>button svg{display:block;width:18px;height:18px}
+#extras #groupBar{order:-1;flex-wrap:wrap;gap:2px;padding-bottom:6px}
+#extras #groupBar button{min-height:40px;padding:6px 8px}
+@media(max-width:700px){
+ #wideView nav{width:min(398px,calc(100% - 12px));gap:0;flex-wrap:wrap;justify-content:center}
+ #wideView nav>button{width:12.5%;min-width:0;height:44px}
+ #wideView nav svg{width:20px;height:20px}
+ #wideView nav #sizeRail{order:1;flex:1 1 100%;min-width:0;border:none;gap:7px;margin:0;padding:0 6px}
+ #wideView nav #sizeRail input[type=range]{min-width:0;flex:1}
+ #wideView #extras:not([hidden]){top:calc(max(12px,env(safe-area-inset-top)) + 102px);max-height:calc(100dvh - 138px)}
+ #wideView.bottom #extras:not([hidden]){top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 102px)}
+ #quickTools>button{flex:auto}
+ #quickTools #favourites{flex:1;justify-content:space-evenly}
+}
 </style>
 <dialog id=pdfBook aria-label="Export pages">
 <h2>Export pages</h2>
@@ -316,8 +336,8 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <button id=undo>↶ Undo</button><button id=redo>↷ Redo</button>
 <select id=paper aria-label="Paper style"><option value=dots>Dotted</option><option value=ruled>Ruled</option><option value=grid>Grid</option><option value=plain>Plain</option></select>
 <select id=zoom aria-label="Zoom"><option value=100>Fit width</option><option value=125>125%</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
-<label><input type=checkbox id=pencil> Pen only</label><button id=clearInk>Clear all ink</button><button id=appendPage>New page</button><button id=quickInk>Read handwriting</button><button id=preferences aria-expanded=false aria-controls=preferencesPanel>Settings</button><button id=tools>Writing settings</button><button id=leave>Exit full screen</button></nav>
-<div id=extras hidden><button id=widePages>Browse pages</button><button id=dock>Move toolbar</button><button id=pageStart>Back to top left</button></div><small role=status hidden id=noticePad></small>
+<label><input type=checkbox id=pencil> Pen only</label><button id=clearInk>Clear all ink</button><button id=appendPage>New page</button><button id=quickInk>Read handwriting</button><button id=preferences aria-expanded=false aria-controls=preferencesPanel>Settings</button><button id=tools aria-expanded=false aria-controls=extras>Writing settings</button><button id=foldBar aria-expanded=true>Hide writing tools</button><button id=leave>Exit full screen</button></nav>
+<div id=extras hidden><div id=quickTools role=group aria-label="Quick actions"></div><button id=widePages>Browse pages</button><button id=dock>Move toolbar</button><button id=pageStart>Back to top left</button></div><small role=status hidden id=noticePad></small>
 <div id=preferencesPanel hidden>
 <div class=padGroup id=editGroup></div>
 <div id=inkKit>
@@ -574,6 +594,9 @@ function restoreBrushSession(){
 }
 function refreshRail(remember=true){
   if(remember)saveBrushSession();
+  for(const id of ['pen','marker','erase','pan','lassoTool']){
+    $(id).setAttribute('aria-pressed',String(mode===(id==='lassoTool'?'lasso':id)));
+  }
   const erase=mode==='erase',mark=mode==='marker';
   $('sizeRail').hidden=mode==='pan'||mode==='lasso';
   const size=widthFor(mode);
@@ -759,7 +782,7 @@ function stepInk(back){
   draw();save();
 }
 $('undo').onclick=()=>stepInk(true);
-$('redo').onclick=()=>stepInk(false);
+$('redo').onclick=()=>{stepInk(false);panel(false)};
 $('clearInk').onclick=()=>{
   if(active!==null||drag||!page.lines.length)return;
   replaceInk([]);panel(false);
@@ -1296,6 +1319,7 @@ $('readSelection').onclick=()=>{
   showReading();
 };
 $('quickInk').onclick=()=>{
+  panel(false);
   if(selection.length){$('readSelection').click();return}
   finish();
   if(!$('preview').hidden||$('scan').disabled){showReading();return}
@@ -1535,11 +1559,13 @@ const paths={
   quickInk:'M3 8V4h4 M17 4h4v4 M21 16v4h-4 M7 20H3v-4 M7 9h10 M7 13h7 M7 16h4',
   preferences:'M3 7h5m4 0h9 M3 17h10m4 0h4 M8 5h4v4H8z M13 15h4v4h-4z',
   tools:'M3 7h5m4 0h9 M3 17h10m4 0h4 M8 5h4v4H8z M13 15h4v4h-4z',
+  foldBar:'M5 15l7-7 7 7',
   leave:'M9 3v6H3 M15 3v6h6 M9 21v-6H3 M15 21v-6h6'
 };
 for(const [id,path] of Object.entries(paths)){
   const el=$(id);
   el.title=el.textContent;
+  if(id==='redo'||id==='undo')el.textContent=el.title=el.title.slice(2);
   el.setAttribute('aria-label',el.title);
   el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>');
 }
@@ -1596,6 +1622,21 @@ const slots=['groupBar','editGroup','zoom','inkKit','advanced','pencil','scribbl
   const slot=document.createComment(id);element.before(slot);
   return {element,slot};
 });
+// Reparent controls instead of copying them so all layouts share ink and history.
+const quickSlots=['favourites','lassoTool','redo','appendPage','quickInk'].map(id=>{
+  const element=$(id),slot=document.createComment('quick '+id);
+  element.before(slot);
+  return {element,slot};
+});
+function foldToolbar(folded){
+  panel(false);
+  wide.classList.toggle('folded',folded);
+  const fold=$('foldBar');
+  fold.title=folded?'Show writing tools':'Hide writing tools';
+  fold.setAttribute('aria-label',fold.title);
+  fold.setAttribute('aria-expanded',String(!folded));
+}
+$('foldBar').onclick=()=>foldToolbar(!wide.classList.contains('folded'));
 function panel(open){
   extras.hidden=!open;
   if(open)selectCategory(defaultCategory());
@@ -1647,7 +1688,8 @@ function exitWide(){
   if(!wide.open)return;
   rememberLayout();
   fingers.clear();pinch=null;tentative=null;
-  finish();panel(false);wide.close();
+  finish();foldToolbar(false);wide.close();
+  for(const {element,slot} of quickSlots)slot.after(element);
   if(root.fullscreenElement===editor)document.exitFullscreen().catch(()=>{});
   for(const {element,slot} of slots)slot.after(element);
   wide.after(editor);
@@ -1664,6 +1706,7 @@ function enterWide(native = true){
   finish();
   for(const {element} of slots)extras.insertBefore(element,$('dock'));
   extras.prepend(groupBar);
+  for(const {element} of quickSlots)$('quickTools').append(element);
   wide.dataset.native='no';wide.append(editor);
   for(const id of fingers.keys())if(c.isConnected){try{c.setPointerCapture(id)}catch{}}
   wide.showModal();
@@ -1788,7 +1831,13 @@ host.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!wide.open){
     togglePanel('preferences',false);togglePanel('file',false);
   }
-  if(e.key==='Escape'&&wide.open){e.preventDefault();exitWide();return}
+  if(e.key==='Escape'&&wide.open){
+    e.preventDefault();
+    if(!extras.hidden)panel(false);
+    else if(wide.classList.contains('folded'))foldToolbar(false);
+    else exitWide();
+    return;
+  }
   if(!(e.ctrlKey||e.metaKey))return;
   if($('pdfStudio')?.open)return;
   const k=e.key.toLowerCase();

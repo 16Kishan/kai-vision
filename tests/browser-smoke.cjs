@@ -352,7 +352,12 @@ function syntheticPdf() {
     assert.deepEqual(await layer.evaluate(el=>[el.width,el.height]),[2048,1536]);
     const slider=tablet.locator("#sizeRange");
     await slider.press("End");
+    await tablet.locator("#foldBar").click();
+    assert.ok(await tablet.locator("#pen").isHidden());
+    assert.ok(await tablet.locator("#sizeRange").isHidden());
     await writeStroke([[560,480],[840,480]]);
+    await tablet.getByRole("button",{name:"Show writing tools"}).click();
+    assert.equal(await slider.inputValue(),"12");
     assert.equal((await latestInk()).width,12);
     await tablet.locator("#tools").click();
     await tablet.locator("#categoryLayout").click();
@@ -405,6 +410,7 @@ function syntheticPdf() {
     assert.equal(await strokeCount(),0);
     await tablet.locator("#undo").click();
     assert.equal(await strokeCount(),2);
+    await tablet.locator("#tools").click();
     await tablet.locator("#redo").click();
     assert.equal(await strokeCount(),0);
     await tablet.locator("#undo").click();
@@ -560,15 +566,27 @@ function syntheticPdf() {
     await page.waitForFunction(()=>!document.fullscreenElement);
     await page.evaluate(()=>Object.defineProperty(document,"fullscreenEnabled",{value:false,configurable:true}));
     await page.locator("#zoom").selectOption("125");
-    for(const width of [1440,1024,390]){
+    for(const width of [1440,1024,768,701,390,320]){
       await page.setViewportSize({width,height:844});
       const box=await page.locator("#viewport").boundingBox();
       assert.ok(box.width>width*.9 && box.width<=width);
       assert.ok(box.height>=840);
+      const dock=page.locator("#wideView nav");
+      assert.equal(await dock.locator("button:visible").count(),8);
+      assert.ok(await dock.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Toolbar overflow at "+width);
+      await page.locator("#foldBar").click();
+      assert.equal(await dock.locator("button:visible").count(),1);
+      assert.ok((await dock.boundingBox()).width<60);
+      assert.deepEqual(await page.locator("#viewport").boundingBox(),box);
+      await page.locator("#foldBar").click();
       assert.ok(await page.locator("#subject").isHidden());
       assert.ok(await page.locator("#notes").isHidden());
     }
+    await page.setViewportSize({width:390,height:844});
     await page.locator("#tools").click();
+    for(const tool of ["lassoTool","appendPage","quickInk","redo","favourites"]){
+      assert.ok(await page.locator("#quickTools #"+tool).isVisible(),tool);
+    }
     await page.locator("#categoryPages").click();
     await page.locator("#paper").selectOption("ruled");
     await page.locator("#categoryBrushes").click();
@@ -1002,6 +1020,7 @@ function syntheticPdf() {
     await prefs.locator("#leave").waitFor();
     assert.equal(await prefs.locator("#toolColour").inputValue(),"#2457ad");
     assert.equal(await prefs.locator("#sizeRange").inputValue(),"7");
+    await prefs.locator("#tools").click();
     await prefs.locator("#favourites button").first().click();
     await prefs.locator("#marker").click();
     await prefs.locator("#sizeRange").press("End");
@@ -1023,6 +1042,7 @@ function syntheticPdf() {
     await prefs.locator("#pen").click();
     assert.equal(await prefs.locator("#penStyle").inputValue(),"mono");
     assert.equal(await prefs.locator("#sizeRange").inputValue(),"3");
+    await prefs.locator("#tools").click();
     await prefs.locator("#favourites button").nth(2).click();
     assert.equal(await prefs.locator("#toolColour").inputValue(),"#2457ad");
     assert.equal(await prefs.locator("#sizeRange").inputValue(),"7");
