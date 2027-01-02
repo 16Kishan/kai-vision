@@ -367,7 +367,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <div class=padFoot><small id=statusLine role=status></small><button id=studyJump>Study this page ↓</button></div>
 <div id=studyArea><div id=studyNotes><div class=studyHead><h2 id=studyHeading tabindex="-1">Key points</h2>
 <button id=backToInk>Back to writing ↑</button></div><div id=readingActions>
-<button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read with AI</button> <button id=scan>Read locally</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><img hidden id=wordPhoto alt="Enlarged handwriting for the selected word"><button hidden id=fullInk>Show full scan</button><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button hidden id=nextUnclear>Next unclear word</button><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section></div><small>Use one line per fact. Write “Term = definition” to make quiz questions.</small>
+<button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read with AI</button> <button id=scan>Read locally</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><img hidden id=wordPhoto alt="Enlarged handwriting for the selected word"><button hidden id=fullInk>Show full scan</button><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button hidden id=keepWord>Keep word</button> <button hidden id=nextUnclear>Next unclear word</button> <button hidden id=undoKeep>Undo keep</button><br hidden id=reviewBreak><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section></div><small>Use one line per fact. Write “Term = definition” to make quiz questions.</small>
 <div id=textTools><button id=allText>Select all text</button><button id=copyText>Copy text</button><button id=textUp>↑ Line</button><button id=textDown>↓ Line</button><button id=textGrip>Drag lines</button><small id=textResult role=status></small></div>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></div>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
@@ -1363,7 +1363,7 @@ $('scribble').onclick=()=>{
   $('notes').scrollIntoView({block:'center'});
   $('scanStatus').textContent='Write directly in Key points with Apple Pencil and Scribble enabled on iPad. Your canvas stays separate.';
 };
-let previousDraft='',wordRanges=[],reviewQueue=[];
+let previousDraft='',wordRanges=[],reviewQueue=[],checking=null,kept=[];
 function showWord(source){
   const photo=$('wordPhoto');
   $('preview').classList.toggle('wordFocus',!!source);
@@ -1373,12 +1373,22 @@ function showWord(source){
 }
 $('fullInk').onclick=()=>showWord(null);
 function flagUnclear(ranges=[],editing=false){
+  kept=[];
   if(!editing)showWord(null);
+  const reviewing=reviewQueue.length||!$('undoKeep').hidden;
+  refreshReview(ranges);
+  if(editing&&reviewing)$('scanStatus').textContent=reviewQueue.length?'Review the remaining words.':'Check your edits before adding the draft.';
+}
+function refreshReview(ranges){
+  checking=null;
+  $('keepWord').hidden=true;
+  $('undoKeep').hidden=!kept.length;
   const text=$('draft').value;
   previousDraft=text;
   wordRanges=ranges;
   const gaps=Array.from(text.matchAll(/\[unclear\]/gi),m=>[m.index,m.index+9]);
   reviewQueue=[...gaps,...ranges].sort((a,b)=>a[0]-b[0]).filter(([a],i,list)=>!i||a>=list[i-1][1]);
+  $('reviewBreak').hidden=!reviewQueue.length&&!kept.length;
   $('nextUnclear').hidden=!reviewQueue.length;
   $('nextUnclear').textContent='Next word to check ('+reviewQueue.length+')';
 }
@@ -1390,12 +1400,41 @@ $('draft').addEventListener('keydown',e=>{
   e.preventDefault();e.stopPropagation();
   $('useScan').click();
 });
-$('nextUnclear').onclick=()=>{
-  if(!reviewQueue.length)return;
-  const field=$('draft');
-  const [a,b,source]=reviewQueue.find(([start])=>start>=field.selectionEnd)||reviewQueue[0];
+function checkRange(range){
+  const field=$('draft'),[a,b,source]=range;
+  // Literal [unclear] gaps have no recognized word to approve.
+  checking=wordRanges.includes(range)?range:null;
+  $('keepWord').hidden=!checking;
   showWord(source);
   field.focus();field.setSelectionRange(a,b);
+}
+function nextCheck(offset){
+  if(reviewQueue.length)checkRange(reviewQueue.find(([a])=>a>=offset)||reviewQueue[0]);
+}
+$('nextUnclear').onclick=()=>nextCheck($('draft').selectionEnd);
+$('keepWord').onclick=()=>{
+  const field=$('draft');
+  if(!checking)return;
+  const [a,b]=checking;
+  if(field.selectionStart!==a||field.selectionEnd!==b){
+    checkRange(checking);
+    return;
+  }
+  kept.push(checking);
+  refreshReview(wordRanges.filter(range=>range!==checking));
+  if(reviewQueue.length)nextCheck(b);
+  else{
+    showWord(null);
+    field.setSelectionRange(b,b);
+    $('scanStatus').textContent='Review complete. Add the draft when ready.';
+  }
+};
+$('undoKeep').onclick=()=>{
+  const range=kept.pop();
+  if(!range)return;
+  refreshReview([...wordRanges,range]);
+  $('scanStatus').textContent='Word restored for review.';
+  checkRange(range);
 };
 $('useScan').onclick=()=>{
   const text=$('draft').value.trim();
