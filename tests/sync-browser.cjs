@@ -98,6 +98,7 @@ async function waitFor(predicate, label, seconds=30) {
     await a.locator("#weight").selectOption("9");
     await a.locator("#pad").click();
     await a.locator("#wide").click();
+    await a.locator("#tools").click();
     await a.locator("#quickInk").click();
     await a.locator("#sendInk").click();
     await a.locator("#preview").waitFor();
@@ -108,12 +109,14 @@ async function waitFor(predicate, label, seconds=30) {
     await a.locator("#draft").fill("Edited lecture");
     assert.ok(await a.locator("#nextUnclear").isHidden());
     await a.locator("#useScan").click();
+    await a.locator("#tools").click();
     await a.locator("#quickInk").click();
     assert.equal(await a.locator("#draft").inputValue(),"Edited lecture");
     assert.equal(reads,1);
     await a.locator("#useScan").click();
     assert.equal(await a.locator("#notes").inputValue(),"Edited lecture");
     await a.locator("#pad").click({position:{x:65,y:190}});
+    await a.locator("#tools").click();
     await a.locator("#quickInk").click();
     await a.locator("#sendInk").click();
     await waitFor(()=>reads===2,"second reading");
