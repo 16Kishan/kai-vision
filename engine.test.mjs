@@ -166,3 +166,33 @@ test("same page alternatives take priority",()=>{
   const cards=deck(index(["Alpha = first letter. Beta = second letter. Gamma = third letter. Delta = fourth letter.","Epsilon = fifth letter."]));
   assert.deepEqual(quizQuestions(cards,{},"mixed",1,()=>1)[0].options.sort(),["Alpha","Beta","Delta","Gamma"]);
 });
+
+test("comparisons cite both documents in question order even when one topic dominates",()=>{
+  const a={name:"Algorithms",pages:["Stack = LIFO\nStack supports push. Stack supports pop. Stack has a top. Stack is useful."]};
+  const b={name:"Algorithms",pages:["Intro","Queue = FIFO"]};
+  for(const q of ["Stack vs Queue","Compare Stack and Queue","What is the difference between Stack and Queue?"]){
+    const turn=noteTurn([a,b],q);
+    assert.deepEqual(turn.results.map(r=>r.text),["Stack = LIFO","Queue = FIFO"]);
+    assert.equal(turn.results[1].doc,b);
+    assert.equal(turn.results[1].page,2);
+  }
+  assert.deepEqual(noteTurn([a],"Stack vs priority queue").missing,["priority queue"]);
+});
+test("short technical terms, literal languages and Hinglish stay searchable",()=>{
+  const doc={name:"Tech",pages:["C# = managed language\nC++ = compiled language\nOS = platform\nCPU = [unclear]\nQueue = FIFO"]};
+  assert.deepEqual(noteTurn([doc],"C++ kya hai?").results.map(r=>r.text),["C++ = compiled language"]);
+  assert.equal(noteTurn([doc],"Queue क्या है?").results[0].text,"Queue = FIFO");
+  assert.equal(noteTurn([doc],"CPU").results.length,0);
+});
+test("context uses only adjacent language from the same page and removes repeats",()=>{
+  const doc={name:"OS",pages:["Paging is a memory technique. It reduces fragmentation. Paging is a memory technique.","It is unrelated to virtual memory."]};
+  const turn=noteTurn([doc],"Paging");
+  assert.deepEqual(turn.results.map(r=>r.text),["Paging is a memory technique.","It reduces fragmentation."]);
+  assert.equal(turn.results[1].continuation,true);
+});
+test("notepad citation uses original page and recall masks entire phrases",()=>{
+  const docs=lectureSources([{}, {},{text:"Round robin assigns time slices to processes."}]);
+  const turn=noteTurn(docs,"Round robin");
+  assert.match(notePrompt(turn),/"page":3/);
+  assert.equal(recallCheck(turn).answer,"Round robin");
+});

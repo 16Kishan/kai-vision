@@ -3,7 +3,7 @@ import {notepad} from "./notepad.mjs";
 import {EXAM_PLAN_KEY,examPlans} from "./backup.mjs";
 import {readFocus,dayKey,folderSyllabi,sessionBreakdown,examWeek,examClashes,freeExamTime,studyCalendar} from "./focus.mjs";
 import { profile } from "./profile.mjs";
-import { index, lectureSources, recallCheck, noteTurn, notePrompt, deck, summarize, quizCard, quizQuestions, packPractice, readPractice, libraryView } from "./engine.mjs";
+import { index, lectureSources, citationPage, recallCheck, noteTurn, notePrompt, deck, summarize, quizCard, quizQuestions, packPractice, readPractice, libraryView } from "./engine.mjs";
 import { studyPlan, performanceDashboard, studentDashboard, dailyRevision } from "./planner.mjs";
 import { dailyGoal, remainingSeconds, examScore, studyActivity } from "./exam.mjs";
 import { ratings, scheduleReview, reviewQueue, reviewStats, recordReviewDay } from "./review.mjs";
@@ -140,9 +140,18 @@ function button(label, fn, cls = "", parent = main) {
   parent.append(el);
   return el;
 }
-function source(n, doc = d, showDocument = false) {
+function showEvidence(container,text,excerpt){
+  const start=excerpt?text.indexOf(excerpt):-1;
+  if(start<0)return;
+  const mark=document.createElement("mark");
+  mark.textContent=excerpt;
+  container.replaceChildren(text.slice(0,start),mark,text.slice(start+excerpt.length));
+  const scroller=container.closest("aside")||container;
+  scroller.scrollTop+=mark.getBoundingClientRect().top-scroller.getBoundingClientRect().top-scroller.clientHeight/4;
+}
+function source(n, doc = d, showDocument = false, excerpt="") {
   $("aside").innerHTML =
-    "<small>SOURCE • PAGE " + n + "</small>" + (showDocument ? "<h3>" + esc(doc.name) + "</h3>" : "") + "<p>" + esc(doc.pages[n - 1]) + "</p>";
+    "<small>SOURCE • PAGE " + citationPage(doc,n) + "</small>" + (showDocument ? "<h3>" + esc(doc.name) + "</h3>" : "") + "<p>" + esc(doc.pages[n - 1]) + "</p>";
   if(showDocument&&Number.isInteger(doc.padIndex)){
     button("Open Notepad page →",()=>{
       let current;
@@ -150,17 +159,18 @@ function source(n, doc = d, showDocument = false) {
       if(current?.text!==doc.pages[0]){status.textContent="Notes changed. Reopen Ask notes to refresh sources.";return}
       show("Notepad",doc.padIndex);
     },"",$("aside"));
-  }else if (showDocument) button("Open source page →", () => { openDoc(doc, "Notebook"); reader(n); }, "", $("aside"));
+  }else if (showDocument) button("Open source page →", () => { openDoc(doc, "Notebook"); reader(n); showEvidence($(".note-source"),doc.pages[n-1],excerpt); }, "", $("aside"));
   $("aside").scrollTop = 0;
+  if(excerpt)showEvidence($("aside p"),doc.pages[n-1],excerpt);
 }
 function cite(r, parent, showDocument = false) {
   const p = document.createElement("p");
   p.textContent = r.text;
   parent.append(p);
   button(
-    (showDocument ? r.doc.name + " · " : "") + "p. " + r.page,
+    (showDocument ? r.doc.name + " · " : "") + "p. " + citationPage(r.doc,r.page),
     () => {
-      source(r.page, r.doc || d, showDocument);
+      source(r.page, r.doc || d, showDocument,r.text);
       const panel=$("aside").closest("details");
       if(panel) panel.open=true;
       $("aside").scrollIntoView({ block: "nearest" });
@@ -297,7 +307,7 @@ function show(name,requestedPage) {
       <label><input type="checkbox" id="local-draft"> Local AI</label></div>
       <form><input required placeholder="What is deadlock?" maxlength="1000" aria-label="Question"><button class="primary">Ask ↑</button></form>
       <label id="follow-label" hidden><input type="checkbox" id="follow"> Use previous answer’s sources</label>
-      <p class="muted" id="ask-hint">Questions stay on this device. Search works offline. Answer styles use optional on-device AI, which may require a model download.</p>
+      <p class="muted" id="ask-hint">Try “Stack vs Queue” to compare two topics. Search stays on this device. Answer styles use optional local AI and may require a model download.</p>
       <div id="answers" aria-live="polite"></div></article><aside></aside></div>`;
     const answers=$("#answers"),field=$("#conversation form input"),scope=$("#search-scope");
     const reset=$("#clear-chat"),follow=$("#follow"),ai=$("#local-draft");
@@ -329,8 +339,14 @@ function show(name,requestedPage) {
       answers.prepend(box);
       while(answers.children.length>10)answers.lastElementChild.remove();
       box.innerHTML="<h3>"+esc(q)+"</h3>";
+      if(turn.missing?.length){
+        const gap=document.createElement("p");
+        gap.className="muted";
+        gap.textContent="No matching passage in this search scope for "+turn.missing.join(" or ")+".";
+        box.append(gap);
+      }
       if(!results.length){
-        box.append(scope.value==="lectures"&&!lectures.length?"No text in Notepad yet. Add typed key points or review a local Read ink draft and add it to key points.":"No matching passage in this search scope. Try another keyword or search Library + Notepad.");
+        if(!turn.missing)box.append(scope.value==="lectures"&&!lectures.length?"No text in Notepad yet. Add typed key points or review a local Read ink draft and add it to key points.":"No matching passage in this search scope. Try another keyword or search Library + Notepad.");
         $("aside").textContent="No matching source for this question.";
         previous=null;
         $("#follow-label").hidden=true;
@@ -344,19 +360,29 @@ function show(name,requestedPage) {
         hint.textContent="Following up on “"+context.at(-1).slice(0,100)+"”";
         box.append(hint);
       }
-      source(results[0].page,results[0].doc,true);
+      source(results[0].page,results[0].doc,true,results[0].text);
       const draft=document.createElement("div");
       draft.className="note-draft";
       box.append(draft);
       const sources=document.createElement("div");
       sources.className="best-answer";
       box.append(sources);
+      const related=document.createElement("details");
+      const extra=results.slice(1).filter(r=>!r.continuation).length;
+      if(!turn.missing&&extra){
+        const summary=document.createElement("summary");
+        summary.textContent="Related passages ("+extra+")";
+        related.append(summary);
+      }
       for(const [i,r] of results.entries()){
         const heading=document.createElement("small");
-        heading.textContent="["+(i+1)+"] "+(i?"Related passage":"From your notes");
-        sources.append(heading);
-        cite(r,sources,true);
+        heading.textContent="["+(i+1)+"] "+(r.topic||(r.continuation?"In context":i?"Related passage":"From your notes"));
+        const parent=i&&!turn.missing&&!r.continuation?related:sources;
+        parent.append(heading);
+        cite(r,parent,true);
       }
+      if(related.childElementCount)sources.append(related);
+      if(turn.missing?.length)return;
       const check=recallCheck(turn);
       if(check){
         const details=document.createElement("details");
@@ -391,6 +417,13 @@ function show(name,requestedPage) {
           const body=document.createElement("p");
           body.textContent=reply;
           draft.append(tag,body);
+          for(const ref of new Set(refs)){
+            const hit=results[ref-1];
+            button("["+ref+"] "+hit.doc.name+" · p. "+citationPage(hit.doc,hit.page),()=>{
+              source(hit.page,hit.doc,true,hit.text);
+              $("aside").scrollIntoView({block:"nearest"});
+            },"ref",draft);
+          }
           explain.remove();
         }catch{
           explain.replaceWith("Local AI unavailable. Read the cited passages above.");
