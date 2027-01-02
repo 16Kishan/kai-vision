@@ -1730,7 +1730,10 @@ function togglePanel(id,open){
   $(id==='file'?'fileToggle':'preferences').setAttribute('aria-expanded',String(open));
 }
 $('fileToggle').onclick=()=>{togglePanel('preferences',false);togglePanel('file',$('filePanel').hidden)};
-$('preferences').onclick=()=>{togglePanel('file',false);togglePanel('preferences',$('preferencesPanel').hidden)};
+$('preferences').onclick=()=>{
+  if($('splitNotes').hidden)togglePanel('file',false);
+  togglePanel('preferences',$('preferencesPanel').hidden);
+};
 $('backToInk').onclick=()=>$('subject').scrollIntoView({block:'center'});
 $('studyJump').onclick=()=>{
   $('studyHeading').focus({preventScroll:true});
