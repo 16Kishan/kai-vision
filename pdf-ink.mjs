@@ -27,12 +27,27 @@ export function pdfInk(root,pencil,download,splitNotes){
   #pdfStudio.split #pdfMessage,#splitStatus{display:block;font-size:12px;padding:5px 10px;overflow-wrap:anywhere}
   #splitNotes{overflow:auto;min-width:0;min-height:0;overscroll-behavior:contain}
   #splitHead>*{flex:none}
-  #splitHead #subject{width:145px;margin:0;font:18px Georgia,serif}
-  #splitHead #pages{max-width:135px}
+  #splitHead #subject{flex:1;min-width:0;margin:0;font:18px Georgia,serif}
+  #splitHead #pages{max-width:min(32%,135px)}
+  #splitNotes{container-type:inline-size}
+  @container(max-width:420px){#splitHead>b{display:none}}
+  #pdfStudio.split #splitBar{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;padding:4px;max-height:none}
+  #splitBar>button{display:grid;place-items:center;min-width:0;min-height:44px;font-size:0;padding:0;border:0}
+  #splitBar>button svg{display:block;width:20px;height:20px}
+  #splitBar #preferences[aria-expanded=true]{background:var(--ink);color:var(--panel)}
+  #splitBar #sizeRail{grid-column:span 5;min-width:0;gap:4px}
+  #splitBar #sizeRange{min-width:0;flex:1}
+  #splitBar #zoom{grid-column:span 3;min-width:0;width:100%}
+  #splitBar #sizeRail[hidden]+#zoom{grid-column:1/-1}
+  #splitNotes #splitQuick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-basis:100%}
+  #splitNotes #preferencesPanel{margin:0;padding:8px}
+  #splitNotes #groupBar{flex-wrap:wrap}
+  #splitNotes #groupBar button{padding:8px 5px}
+  #splitNotes #favourites button{padding:0}
+  #splitNotes #swatches button{padding:0}
+  @container(max-width:410px){#splitBar #sizeDot{display:none}}
   #splitNotes #viewport{max-height:64dvh;border-radius:0;margin:0}
   #splitNotes #pad{width:calc(100% * var(--scale,1));max-width:none}
-  #splitNotes #advanced{padding:6px;flex-wrap:nowrap;overflow:auto;white-space:nowrap}
-  #splitNotes #advanced>*{flex:none}
   #splitNotes #notes{margin:6px 3%;width:94%;height:20dvh;user-select:text;-webkit-user-select:text}
   #splitNotes #selection{padding:6px}
   #splitNotes #selection[hidden]{display:none}
