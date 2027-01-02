@@ -869,19 +869,28 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 .home-write{padding:9px 14px}
 .home-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(278px,1fr);gap:clamp(24px,4vw,64px)}
 .home-left,.home-right,.home-copy{min-width:0}
-#home-note{display:flex;align-items:center;justify-content:space-between;position:relative;isolation:isolate;overflow:hidden;padding:clamp(20px,2.4vw,36px);border:1px solid var(--line-home);border-radius:17px;background:var(--paper);min-height:230px}
-.home-copy{flex:1}
-#home-note h1{font-size:clamp(34px,3.25vw,52px);line-height:1.06;margin:12px 0 8px}
-#home-note small{color:var(--accent-home);letter-spacing:.12em}
-#home-note p{font-size:14px;margin:0 0 24px}
+#home-note{padding:clamp(16px,2.1vw,28px);border-radius:12px;background:var(--paper)}
+#home-note h1{max-width:100%;font-size:clamp(28px,3vw,44px);line-height:1.1;margin:7px 0;text-shadow:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#home-note small{color:var(--accent-home);letter-spacing:.09em}
+#home-note p{font-size:14px;margin:0 0 16px}
 #home-note .actions{display:flex;gap:8px;flex-wrap:wrap}
-#home-note button{padding:11px 15px}
+#home-note button{padding:10px 14px;min-height:44px}
 #home-note button:not(.primary){background:transparent;border-color:var(--line-home);color:var(--ink)}
 #home-note button:not(.primary):hover{background:var(--panel)}
-.paper-art{position:relative;flex:0 0 24%;aspect-ratio: .78;transform:rotate(12deg);margin:0 1% 0 6%;background:#47668c;box-shadow:inset 4px 0 #354f73,0 10px 20px #13254420;border-radius:4px 10px 10px 4px}
-.paper-art i{position:absolute;inset:2% 8% 2% -5%;transform:rotate(-19deg);border:1px solid #c7d2e1;border-radius:4px 9px 9px 4px;background:linear-gradient(90deg,transparent 17%,#d4abb1 17% 18%,transparent 18%),repeating-linear-gradient(#fbfcff 0 8%,#cad7e5 8% 8.7%);box-shadow:2px 3px #dae3ef,1px 8px 16px #1c314829}
-.paper-art b{position:absolute;height:82%;width:8%;right:15%;top:25%;background:linear-gradient(90deg,#14243a,#465d7b 45%,#142139);border-radius:3px;transform:rotate(18deg);box-shadow:3px 3px 4px #23385436}
-.paper-art b:after{content:"";position:absolute;top:98%;width:100%;height:14%;background:linear-gradient(#d1dae3 65%,#213650 65%);clip-path:polygon(0 0,100% 0,50% 100%)}
+.home-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;min-height:44px;font-size:14px;font-weight:550;color:var(--ink);list-style:none}
+.home-fold>summary::-webkit-details-marker{display:none}
+.home-fold>summary:after{content:"+";font:20px system-ui;color:var(--sub)}
+.home-fold[open]>summary:after{content:"−"}
+.home #progress{padding-top:0}
+.home #progress[hidden]{display:none}
+.home #revision-summary{margin-bottom:4px;font-variant-numeric:tabular-nums}
+.home #pad-revision-progress{color:var(--accent-home)}
+.home .home-fold .student-row{margin:16px 0 4px}
+.home #revision-tasks .home-fold{border-top:1px solid var(--hair)}
+.home #revision-tasks button{min-height:44px}
+.home .student-link{margin:0;line-height:1.45}
+.home .student-link:last-child{border-bottom:0}
+.home .home-numbers span{min-width:0;font-variant-numeric:tabular-nums}
 .home .today-stats{margin:0;padding:0;border:0}
 .home-numbers{display:flex;justify-content:space-between;gap:6px;color:var(--sub);font-size:13px;margin-top:14px}
 .home-numbers b{display:block;font:32px var(--serif);color:var(--ink);margin-bottom:4px}
@@ -900,18 +909,25 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
 .recent-row span:first-of-type{flex:1;min-width:0}
 .recent-row span:last-child{color:var(--sub);font-size:13px}
 .recent-row:hover{background:var(--tint)}
-@media(max-width:1080px){.paper-art{display:none}}
 @media(max-width:790px){
  .home-grid{display:flex;flex-direction:column}
  .home-left,.home-right{display:contents}
  .home-grid{gap:0}
- .home .today-stats{order:1;margin-top:24px}
+ .home .today-stats{order:1;margin-top:18px;border-top:1px solid var(--hair);padding-top:14px}
+ .home #recent-docs{order:2}
+ .home #student-weak,.home #student-exams{order:1}
+ .home #home-revision{margin-top:16px;padding-top:14px}
+ .home #home-revision h3{font-size:21px}
+ .home #revision-budget{padding:8px;min-height:40px}
+ .home .revision-task{gap:8px}
+ .home .revision-task div{flex-basis:145px}
+ .home .revision-task button{padding:9px;font-size:13px}
+ .home #home-date{margin-bottom:12px;gap:8px}
  .home-right section{order:2}
  .home-left .excerpts{order:3}
  #home-note{min-height:0}
  #home-note button{padding:10px 12px}
 }
-@media(min-width:510px) and (max-width:790px){.paper-art{display:block;max-width:118px}}
 
 /* Home shortcuts and quiz setup */
 .home-write{display:inline-flex;align-items:center;gap:9px;min-width:0;max-width:min(100%,320px)}
