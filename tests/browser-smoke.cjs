@@ -49,7 +49,7 @@ function rasterPdf(jpeg) {
   pdf+="trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
   return Buffer.from(pdf,"ascii");
 }
-function syntheticPdf() {
+function syntheticPdf(twoPages=false) {
   const stream = "BT /F1 14 Tf 72 700 Td (Paging is a memory management technique.) Tj ET";
   const bodies = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -58,6 +58,11 @@ function syntheticPdf() {
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     "<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream"
   ];
+  if(twoPages){
+    bodies[1]="<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>";
+    const next="BT /F1 14 Tf 72 600 Td (Virtual memory and memory allocation.) Tj ET";
+    bodies.push(bodies[2].replace("5 0 R","7 0 R"),"<< /Length "+next.length+" >>\nstream\n"+next+"\nendstream");
+  }
   let pdf = "%PDF-1.4\n";
   const offsets = [0];
   for (let i=0;i<bodies.length;i++) {
@@ -65,9 +70,9 @@ function syntheticPdf() {
     pdf += (i+1)+" 0 obj\n"+bodies[i]+"\nendobj\n";
   }
   const xref = pdf.length;
-  pdf += "xref\n0 6\n0000000000 65535 f \n";
+  pdf += "xref\n0 "+(bodies.length+1)+"\n0000000000 65535 f \n";
   for (const offset of offsets.slice(1)) pdf += String(offset).padStart(10,"0")+" 00000 n \n";
-  pdf += "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
+  pdf += "trailer\n<< /Size "+(bodies.length+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
   return Buffer.from(pdf,"ascii");
 }
 
@@ -814,6 +819,14 @@ function syntheticPdf() {
     };
     await openPdfInk();
     const surface=page.locator("#pSurface");
+    const findText=async term=>{
+      await page.locator("#pQuery").fill(term);
+      await page.locator("#pQuery").press("Enter");
+    };
+    await page.locator("#pFind").click();
+    await findText("memory");
+    await page.locator("#pFindStatus").filter({hasText:"No searchable text"}).waitFor({timeout:7000});
+    await page.locator("#pEndFind").click();
     const note=page.locator("#pNoteText");
     await page.locator("#pNote").click();
     await note.fill("First page insight");
@@ -918,6 +931,36 @@ function syntheticPdf() {
     await page.locator("#pExport").click();
     const annotated=await readFile(await (await inkDownload).path());
     assert.equal(await pdfPages(annotated),2);
+    await page.locator("#pClose").click();
+    await page.locator("#pdfSource").setInputFiles({...source,buffer:syntheticPdf(true)});
+    await page.locator("#pFind:enabled").click();
+    await findText("MEMORY");
+    const match=page.locator("#pHits .current").first();
+    await match.waitFor({timeout:7000});
+    assert.equal(await page.locator("#pMatches option").count(),3);
+    await page.locator("#pNextHit").click();
+    await page.locator("#pFind:enabled").waitFor();
+    assert.equal(await page.locator("#pJump").inputValue(),"2");
+    const firstRect=await match.boundingBox();
+    assert.ok(firstRect.width>5&&firstRect.height>3);
+    await page.locator("#pNextHit").click();
+    assert.ok((await match.boundingBox()).x>firstRect.x);
+    await page.locator("#pZoom").selectOption("200");
+    assert.ok(Math.abs((await match.boundingBox()).width-2*firstRect.width)<2);
+    await page.locator("#pMatches").selectOption("0");
+    await page.locator("#pFind:enabled").waitFor();
+    assert.equal(await page.locator("#pJump").inputValue(),"1");
+    await page.locator("#pPrevHit").click();
+    await page.locator("#pFind:enabled").waitFor();
+    assert.equal(await page.locator("#pMatches").inputValue(),"2");
+    await findText("memory   management");
+    await page.locator("#pFindStatus").filter({hasText:"1 match"}).waitFor();
+    await page.locator("#pFind:enabled").waitFor();
+    assert.equal(await page.locator("#pJump").inputValue(),"1");
+    assert.ok(await page.locator("#pUndo").isDisabled());
+    await findText(".*");
+    await page.locator("#pFindStatus").filter({hasText:"No matches"}).waitFor();
+    assert.equal(await page.locator("#pHits i").count(),0);
     await page.locator("#pClose").click();
     await page.locator("#wide").click();
     for(const n of [1,2]){
