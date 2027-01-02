@@ -3,7 +3,7 @@ import {sheet,pagePDF,pdfWriter} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
 import {inkWindow,rulerEnd,strokeHit,visibleRuns,shiftInk,validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge,rejectTouch,penSample} from "./pad-data.mjs";
-import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
+import {lectureReview} from "./engine.mjs";
 import {createLocalOCR,prepareInk,readingStrokes,moveWordRanges,wordPreview} from "./ocr.mjs";
 
 export function notepad(main,publish,requestedPage){
@@ -33,7 +33,9 @@ textarea{display:block;width:100%;font-size:16px;line-height:1.75;margin:10px 0;
 p,h2{overflow-wrap:anywhere}
 dialog{width:min(92%,480px);border:1px solid var(--hair);border-radius:14px;background:var(--panel);padding:24px;color:inherit}
 dialog::backdrop{background:#0008}
-#total{white-space:pre-line} #lectures button{display:block;width:100%;text-align:left;margin:12px 0;white-space:pre-line;overflow-wrap:anywhere} #stats{white-space:pre-line}
+#total{white-space:pre-line} #lectures button{display:block;width:100%;text-align:left;margin:12px 0;white-space:pre-line;overflow-wrap:anywhere} #stats,#roundStats{white-space:pre-line}
+#roundReport{border-top:1px solid var(--hair);margin:16px 0}
+#practiceHint{display:block;margin-top:8px}
 @media(max-width:980px){main{display:block}article{margin-bottom:18px}}
 #pages{max-width:min(100%,240px)}
 #viewport{overflow:auto;margin:12px 0;max-height:75dvh;border:1px solid var(--hair);border-radius:8px;background:white}
@@ -371,7 +373,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <div id=textTools><button id=allText>Select all text</button><button id=copyText>Copy text</button><button id=textUp>↑ Line</button><button id=textDown>↓ Line</button><button id=textGrip>Drag lines</button><small id=textResult role=status></small></div>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></div>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
-<section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><br><small>Review terms you missed or skipped on your latest attempt.</small></section>
+<section><h2>Page progress</h2><p id=stats></p><button id=retry hidden>Practice missed terms</button><small id=practiceHint></small></section>
 </aside></div></article></main>
 <details id=storage><summary>Sync &amp; backup</summary><div class=storageGrid>
 <section hidden id=cloudPanel><h2>Notebook sync</h2><small>Sign in from Profile on each device. Includes all pages, ink and scores up to 1.5 MB.</small><p role=status id=cloudStatus></p><button id=toggleCloud></button> <button hidden id=now>Sync now</button></section>
@@ -399,7 +401,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <h2>Lecture progress</h2><p id=total></p>
 <small>Accuracy excludes skips. Select a lecture to review its notes.</small>
 <div id=lectures></div><form method=dialog><button>Close report</button></form></dialog>
-<dialog aria-label="Notepad quiz" id=quiz><small id=count></small><h2 id=promptText></h2><form id=form><input required aria-label="Your answer" id=answer placeholder="Enter the term"><p><button class=on>Check</button> <button type=button id=skip>Skip</button></p></form><p id=result></p><button id=forward>Continue →</button> <button type=button id=closeQuiz>Close</button></dialog>
+<dialog aria-label="Notepad quiz" id=quiz><small id=count></small><h2 id=promptText></h2><form id=form><input required aria-label="Your answer" id=answer placeholder="Enter the term"><p><button class=on>Check</button> <button type=button id=skip>Skip</button></p></form><p id=result role=status></p><div hidden id=roundReport><h2>Round summary</h2><p id=roundStats></p><button class=on id=retryRound>Retry missed</button></div><button id=forward>Continue →</button> <button type=button id=closeQuiz>Close</button></dialog>
 `;
 
 const $=id=>root.getElementById(id), blank=()=>({title:'Untitled',text:'',lines:[],log:[]})
@@ -421,7 +423,7 @@ try{
   host.textContent="Notepad storage unavailable. Existing data has been left unchanged.";
   return;
 }
-let page,active=null,mode='pen',cards,index,record
+let page,active=null,mode='pen',index,record
 const savedTime=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 function save(){try{if(localStorage.getItem(key)!==raw)throw Error();const value=JSON.stringify(db);localStorage.setItem(key,value);raw=value;unsaved=false;schedule();const message='Saved locally · '+savedTime.format(Date.now());if($('statusLine').textContent!==message)$('statusLine').textContent=message}catch{unsaved=true;$('statusLine').textContent='Unsaved · export before leaving. Storage full or another tab changed.';
   $('noticePad').textContent=$('statusLine').textContent;$('noticePad').hidden=false}}
@@ -977,19 +979,22 @@ $('textGrip').onpointerup=e=>{
 $('textGrip').onpointercancel=$('textGrip').onlostpointercapture=()=>{textDrag=null};
 function update(){
 $('publish').disabled=!page.text.trim();
-let lines=page.text.split('\n').map(x=>x.trim()).filter(x=>x&&!/\[unclear\]|�/i.test(x))
-const rows=buildIndex([lines.join('\n')]);
-const summary=summarize(rows,4).map(r=>r.text);
-cards=lines.map(x=>x.match(/^(.+?)\s*=\s*(.+)$/)).filter(Boolean)
-if(!cards.length)cards=deck(rows).slice(0,15).map(r=>[null,r.term,r.question]);
-$('summary').replaceChildren(...(summary.length?summary:lines.length?lines.slice(0,3):['Add key points below the writing pad.']).map(x=>{let p=document.createElement('p');p.textContent=x;return p}))
+const {summary,concepts}=lectureReview(page.text,page.log,'page');
+const cards=concepts.map(item=>[null,item.term,item.prompt]);
+$('summary').replaceChildren(...(summary.length?summary:['Add key points below the writing pad.']).map(x=>{let p=document.createElement('p');p.textContent=x;return p}))
 $('start').disabled=!cards.length;$('start').textContent=cards.length?'Start quiz · '+cards.length+' →':'Add a term to begin'
-const last=new Map(page.log.map(x=>[x.term,x.ok]));
-const missed=cards.filter(x=>last.get(x[1])===false);
-$('stats').textContent=score(page.log)+'\n\nReview · '+(missed.map(x=>x[1]).join(', ')||'—');
+const missed=cards.filter((_,i)=>concepts[i].retry);
+$('stats').textContent=score(page.log)+reviewList(concepts.filter(c=>c.retry));
 $('retry').hidden=!missed.length;
+$('retry').textContent='Practice missed · '+missed.length;
+$('practiceHint').textContent=missed.length?'Based on your latest answer for each term.':page.log.length?'No missed terms left in this set.':'Take a quiz to see which terms need practice.';
 $('retry').onclick=()=>begin(missed);
 $('start').onclick=()=>begin(cards);
+}
+function reviewList(items){
+  const group=skip=>items.filter(c=>c.skipped===skip).map(c=>c.term);
+  const wrong=group(false),skipped=group(true);
+  return (wrong.length?'\n\nIncorrect · '+wrong.join(', '):'')+(skipped.length?'\n\nSkipped · '+skipped.join(', '):'');
 }
 function score(log){
   const skipped=log.filter(x=>x.skip).length;
@@ -1141,7 +1146,7 @@ $('report').onclick=()=>{
   }));
   $('progress').showModal();
 };
-let round;
+let round,roundMisses;
 function editLecture(){
   $('lectureResult').hidden=true;
   $('lectureEdit').hidden=false;
@@ -1202,11 +1207,34 @@ $('lectureFinish').onclick=()=>{
 };
 function begin(selection){
   round=selection.slice();
+  roundMisses=[];
+  $('roundReport').hidden=true;
   index=0;record=0;
-  $('quiz').showModal();ask();
+  if(!$('quiz').open)$('quiz').showModal();
+  ask();
 }
 function ask(){$('count').textContent='RECALL　'+(index+1)+' / '+round.length;$('promptText').textContent=round[index][2];$('form').hidden=false;$('answer').value='';$('answer').focus();$('forward').hidden=true;$('result').textContent=''}
-function check(skip){if($('form').hidden)return;let term=round[index][1],ok=!skip&&term.toLowerCase()===$('answer').value.trim().toLowerCase();record+=+ok;page.log.push({term,ok,skip,time:Date.now()});save();update();$('form').hidden=true;$('result').textContent=(ok?'Correct! ':skip?'Skipped. ':'Answer · ')+term;$('forward').hidden=false;$('forward').textContent=index+1===round.length?'Finish · '+record+'/'+round.length:'Continue →'}
+function check(skip){
+  if($('form').hidden)return;
+  const term=round[index][1],ok=!skip&&term.toLowerCase()===$('answer').value.trim().toLowerCase();
+  if(ok)record++;
+  else roundMisses.push({term,skipped:skip,card:round[index]});
+  page.log.push({term,ok,skip,time:Date.now()});
+  save();update();
+  $('form').hidden=true;
+  $('result').textContent=(ok?'Correct! ':skip?'Skipped. ':'Answer · ')+term;
+  const done=index+1===round.length;
+  $('forward').hidden=false;
+  $('forward').textContent=done?'Finish':'Continue →';
+  if(done){
+    const skipped=roundMisses.filter(c=>c.skipped).length;
+    $('roundReport').hidden=false;
+    $('roundStats').textContent=record+' / '+round.length+' correct · '+(roundMisses.length-skipped)+' incorrect · '+skipped+' skipped'+reviewList(roundMisses);
+    $('retryRound').hidden=!roundMisses.length;
+    $('retryRound').textContent='Retry missed · '+roundMisses.length;
+  }
+}
+$('retryRound').onclick=()=>begin(roundMisses.map(c=>c.card));
 $('form').onsubmit=e=>{e.preventDefault();check(false)};$('skip').onclick=()=>check(true);$('forward').onclick=()=>++index<round.length?ask():$('quiz').close()
 $('backup').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='KAI-Notepad.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 $('closeQuiz').onclick=()=>$('quiz').close();

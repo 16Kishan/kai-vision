@@ -304,27 +304,39 @@ export function recallCheck(turn){
 }
 
 // Extract a short review from confirmed text only. Prefer explicit definitions.
-export function lectureReview(text,log=[]){
-  const rows=index([text],1);
+export function lectureReview(text,log=[],mode='lecture'){
+  const lines=text.split(/\n+/).map(s=>s.trim()).filter(s=>s&&!/\[unclear\]|�/i.test(s));
+  const rows=index(lines,1);
   const summary=summarize(rows,4).map(r=>r.text);
   const seen=new Set(), concepts=[];
-  const latest=new Map(log.map(x=>[x.term.toLowerCase(),x.ok]));
+  const latest=new Map(log.map(x=>[x.term.trim().toLowerCase(),x]));
   function add(term,prompt,source){
     const key=term.toLowerCase();
-    if(seen.has(key)||!prompt.trim()||!/[\p{L}\d]/u.test(prompt)||prompt.toLowerCase().includes(key))return;
+    if(seen.has(key)||!/[\p{L}\d]/u.test(prompt))return;
     seen.add(key);
-    concepts.push({term,prompt,source,retry:latest.get(key)===false});
+    const attempt=latest.get(key);
+    concepts.push({term,prompt,source,retry:attempt?.ok===false,skipped:!!attempt?.skip});
   }
-  for(const row of rows){
-    const match=row.text.match(/^([^=]{1,80}?)\s*=\s*([^=].*)$/);
-    if(match && match[1].trim())add(match[1].trim(),match[2].trim(),row.text);
+  for(const line of lines){
+    const match=line.match(/^([^=]{1,160}?)\s*=\s*([^=].*)$/);
+    if(!match)continue;
+    const term=match[1].trim(),definition=match[2].trim();
+    if(term&&definition)add(term,maskTerm(definition,term),line);
   }
-  for(const row of rows){
-    if(row.text.includes("=")||!row.term||row.tokens.length<2)continue;
-    add(row.term,row.text.replaceAll(row.term,"_____"),row.text);
+
+  for(const row of index(lines.filter(line=>!line.includes('=')),1)){
+    if(!row.term||row.term.length>160||row.tokens.length<2)continue;
+    add(row.term,maskTerm(row.text,row.term),row.text);
   }
-  concepts.sort((a,b)=>Number(b.retry)-Number(a.retry));
-  return {summary:summary.length?summary:rows.slice(0,4).map(r=>r.text),concepts:concepts.slice(0,8)};
+  // A clue shared by different answers cannot be graded fairly.
+  const counts=new Map();
+  const key=c=>c.prompt.toLowerCase().replace(/\s+/g,' ').trim();
+  for(const c of concepts)counts.set(key(c),(counts.get(key(c))||0)+1);
+  const usable=concepts.filter(c=>counts.get(key(c))===1);
+  usable.sort((a,b)=>Number(b.retry)-Number(a.retry));
+  let prose=0;
+  const selected=mode==='page'?usable.filter(c=>c.source.includes('=')||++prose<=15):usable.slice(0,8);
+  return {summary:summary.length?summary:lines.slice(0,4),concepts:selected};
 }
 
 // Store terms instead of copying whole passages into every report.

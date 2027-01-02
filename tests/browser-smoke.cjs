@@ -664,11 +664,22 @@ function syntheticPdf() {
     await page.locator("#forward").click();
     await page.locator("#answer").fill("Queue");
     await page.locator("#form button").first().click();
-    await page.locator("#forward").click();
+    assert.match(await page.locator("#roundStats").innerText(),/0 \/ 2 correct · 1 incorrect · 1 skipped/);
+    assert.match(await page.locator("#roundStats").innerText(),/Incorrect · Stack/);
+    assert.match(await page.locator("#roundStats").innerText(),/Skipped · Paging/);
+    await page.locator("#retryRound").click();
+    assert.ok(await page.locator("#roundReport").isHidden());
+    assert.equal(await page.locator("#promptText").innerText(),"Pages");
+    await page.locator("#closeQuiz").click();
+    assert.match(await page.locator("#stats").innerText(),/Skipped · Paging/);
     await page.locator("#retry").click();
     for (const term of ["Paging","Stack"]) {
       await page.locator("#answer").fill(term);
       await page.locator("#form button").first().click();
+      if(term==="Stack"){
+        assert.ok(await page.locator("#retryRound").isHidden());
+        assert.match(await page.locator("#roundStats").innerText(),/2 \/ 2 correct/);
+      }
       await page.locator("#forward").click();
     }
     assert.ok(await page.locator("#retry").isHidden());

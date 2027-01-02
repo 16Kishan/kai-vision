@@ -196,3 +196,23 @@ test("notepad citation uses original page and recall masks entire phrases",()=>{
   assert.match(notePrompt(turn),/"page":3/);
   assert.equal(recallCheck(turn).answer,"Round robin");
 });
+
+test("page practice mixes explicit definitions with prose and tracks the latest result",()=>{
+  const text="RAM = Random access memory\nPaging is a memory management technique.\nCache = [unclear] storage";
+  const log=[{term:"Ram",ok:false,skip:true},{term:"ram",ok:true},{term:"PAGING",ok:false,skip:true}];
+  const {concepts,summary}=lectureReview(text,log,"page");
+  assert.deepEqual(concepts.map(c=>[c.term,c.retry,c.skipped]),[["Paging",true,true],["RAM",false,false]]);
+  assert.ok(summary.length&&!summary.some(s=>s.includes("[unclear]")));
+  assert.equal(concepts[0].prompt,"_____ is a memory management technique.");
+});
+test("page questions mask repeated terms and exclude ambiguous clues",()=>{
+  const text="OS = An OS can run BIOS tools.\nCPU = Component\nGPU = component\nQueue = First in first out\nqueue = Duplicate";
+  const {concepts}=lectureReview(text,[],"page");
+  assert.deepEqual(concepts.map(c=>c.term),["OS","Queue"]);
+  assert.equal(concepts[0].prompt,"An _____ can run BIOS tools.");
+});
+test("large pages preserve explicit definitions and cap prose practice",()=>{
+  const text=Array.from({length:20},(_,i)=>'Term'+i+' = Definition '+i+'\nTopic'+i+' is example number '+i+'.').join('\n');
+  assert.equal(lectureReview(text,[],"page").concepts.length,35);
+  assert.equal(lectureReview(text).concepts.length,8);
+});
