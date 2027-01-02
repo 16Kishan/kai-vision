@@ -2,7 +2,7 @@ import {isImage,imageCanvas,pdfCanvas,createLocalOCR,scanLayout,MAX_SCAN_PAGES} 
 import {captureInk,pencilBridge} from "./pad-data.mjs";
 import {pdfWriter} from "./pad-export.mjs";
 
-export function pdfInk(root,pencil,download,splitNotes){
+export function pdfInk(root,pencil,download,splitNotes,appendExcerpt){
   const $=id=>root.getElementById(id);
   const view=document.createElement("dialog");
   view.id="pdfStudio";
@@ -17,6 +17,12 @@ export function pdfInk(root,pencil,download,splitNotes){
   #pJumpForm{display:flex;gap:5px;align-items:center;font-size:14px}
   #pJump{width:66px;padding:7px}
   #pLinks{max-width:138px}
+  #pExcerpt{width:min(94%,610px);padding:18px;max-height:88dvh;overflow:auto}
+  #pExcerpt h2{margin:0 0 8px}
+  #pExcerpt p{font-size:14px;margin:8px 0}
+  #pExcerptText{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;height:32dvh;line-height:1.55}
+  #pExcerpt footer{display:flex;gap:8px;flex-wrap:wrap}
+  #pExcerpt button{min-height:42px}
   #pNoteBox{padding:6px 10px;border-bottom:1px solid var(--hair);max-height:32dvh;overflow:auto}
   #pNoteBox textarea{margin:4px 0;min-height:48px;height:10dvh;user-select:text;-webkit-user-select:text;resize:vertical}
   #pNoteBox footer{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
@@ -74,7 +80,7 @@ export function pdfInk(root,pencil,download,splitNotes){
   }
   </style>
   <div id=pdfPane><nav aria-label="PDF tools">
-  <button id=pSplit aria-pressed=false>Split screen</button><button id=pClose>Close</button><button id=pFind aria-expanded=false aria-controls=pFindBox>Find</button>
+  <button id=pSplit aria-pressed=false>Split screen</button><button id=pClose>Close</button><button id=pFind aria-expanded=false aria-controls=pFindBox>Find</button><button id=pSelect>Select text</button>
   <button id=pBack aria-label="Previous PDF page">←</button><form id=pJumpForm><input type=number required min=1 step=1 inputmode=numeric aria-label="PDF page number" id=pJump><span id=pNumber></span><button>Go</button></form><button id=pNext aria-label="Next PDF page">→</button>
   <button id=pNote aria-controls=pNoteBox aria-expanded=false>Quick note</button><button id=pPin>Bookmark</button><select id=pLinks aria-label="PDF quick links"></select>
   <select id=pMode aria-label="PDF drawing tool"><option>Pen</option><option>Highlight</option><option value="Straight">Straight highlight</option><option>Eraser</option><option>Pan</option></select>
@@ -103,7 +109,14 @@ export function pdfInk(root,pencil,download,splitNotes){
   <div id=splitNotes role=region aria-label="Study notes" hidden>
     <div id=splitHead><b>Notepad</b></div>
     <nav id=splitBar aria-label="Notepad tools"></nav><div id=splitStatus></div>
-  </div>`;
+  </div>
+  <dialog id=pExcerpt aria-labelledby=pExcerptTitle>
+    <h2 id=pExcerptTitle>Select text</h2>
+    <p id=pSourceLine></p>
+    <textarea id=pExcerptText aria-label="Page text" readonly></textarea>
+    <p id=pExcerptStatus role=status></p>
+    <footer><button id=pSend class=on>Add to Notepad</button><button id=pSelectAll>Select all</button><button id=pCancel>Close</button></footer>
+  </dialog>`;
   const input=document.createElement("input");
   input.type="file";input.accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp";input.hidden=true;input.id="pdfSource";
   root.append(input,view);
@@ -120,6 +133,47 @@ export function pdfInk(root,pencil,download,splitNotes){
   const g=surface.getContext("2d"),brush=ink.getContext("2d");
   let doc,file,key,raw,marks,redo,number,busy=false,active=null,dirty=false,ready=false;
   const search=pdfSearch($,()=>({doc,busy,number,ready,active,photo:file&&isImage(file)}),show);
+  const excerpt=$("pExcerpt"),pageText=$("pExcerptText"),hint=$("pExcerptStatus");
+  let reading=null;
+  function closeExcerpt(){
+    reading?.abort();reading=null;
+    excerpt.close();pageText.value="";$("pSourceLine").textContent="";
+  }
+  excerpt.oncancel=e=>{e.preventDefault();e.stopPropagation();closeExcerpt()};
+  $("pCancel").onclick=closeExcerpt;
+  $("pSelectAll").onclick=()=>{pageText.focus();pageText.select()};
+  $("pSelect").onclick=async()=>{
+    if(!ready||busy||active)return;
+    const n=number,source=file.name.replace(/[\r\n]+/g," ")+" · p. "+n;
+    const controller=new AbortController(),{signal}=controller;
+    reading=controller;
+    $("pSourceLine").textContent=source+" → "+($("subject").value||"Untitled");
+    $("pSelectAll").disabled=$("pSend").disabled=true;
+    hint.textContent="Reading page…";
+    excerpt.showModal();
+    try{
+      const {text,ocr}=await search.pageText(n,signal,()=>{hint.textContent="Reading English on this device…"});
+      if(signal.aborted)return;
+      if(!text){hint.textContent="No readable text on this page.";return}
+      pageText.value=text;
+      pageText.setSelectionRange(0,0);pageText.scrollTop=0;
+      hint.textContent=(ocr?"Check the scan for errors. ":"")+"Select a passage or choose Select all.";
+      $("pSelectAll").disabled=$("pSend").disabled=false;
+      $("pSend").onclick=()=>{
+        const selection=textFromField();
+        if(!selection){hint.textContent="Select some text first.";return}
+        const error=appendExcerpt(selection,source);
+        if(error){hint.textContent=error;return}
+        closeExcerpt();
+        message("Added to Notepad · "+($("subject").value||"Untitled")+(dirty?" · PDF ink still unsaved.":""));
+      };
+    }catch{
+      if(!signal.aborted)hint.textContent="Could not read this page. Try again after offline files are ready.";
+    }
+  };
+  function textFromField(){
+    return pageText.value.slice(pageText.selectionStart,pageText.selectionEnd).trim();
+  }
   const message=text=>$("pdfMessage").textContent=text;
   const strokes=()=>marks[number]??=[];
   let bookmarks=new Set();
@@ -226,6 +280,7 @@ export function pdfInk(root,pencil,download,splitNotes){
     $("pUndo").disabled=busy||!marks?.[number]?.length;
     $("pRedo").disabled=busy||!redo?.[number]?.length;
     $("pExport").disabled=busy||!ready;
+    $("pSelect").disabled=busy||!ready;
     search.refresh();
     $("pNote").disabled=field.disabled=busy||!ready||!notesAvailable;
     refreshPages();
@@ -513,14 +568,8 @@ function pdfSearch($,state,show){
                 reader??=await createLocalOCR(undefined,signal);
               }catch(err){failed=true;throw err}
               if(signal.aborted)return;
-              const canvas=await pdfCanvas(page);
-              try{
-                if(signal.aborted)return;
-                const {tsv}=await reader.recognize(canvas,true);
-                if(signal.aborted)return;
-                layout=scanLayout(tsv,canvas.width,canvas.height);
-                scans.set(n,layout);scanned++;
-              }finally{canvas.width=canvas.height=0}
+              layout=await scanPage(page,n,reader,signal);
+              scanned++;
             }
           }
           if(layout.content.items.length)hasText=true;
@@ -544,7 +593,38 @@ function pdfSearch($,state,show){
     refresh();
     if(hits.length)await jump(0);
   };
-  return {refresh,close(){if(!box.hidden)toggle(false);scans.clear()}};
+  async function scanPage(page,n,reader,signal){
+    signal.throwIfAborted();
+    const canvas=await pdfCanvas(page);
+    try{
+      signal.throwIfAborted();
+      const {tsv}=await reader.recognize(canvas,true);
+      signal.throwIfAborted();
+      const layout=scanLayout(tsv,canvas.width,canvas.height);
+      scans.set(n,layout);
+      return layout;
+    }finally{canvas.width=canvas.height=0}
+  }
+  async function pageText(n,signal,onScan){
+    // Stop a pending search so its first result cannot change the source page.
+    if(running)reset();
+    let layout=scans.get(n);
+    if(!layout){
+      const page=await state().doc.getPage(n);
+      signal.throwIfAborted();
+      const {items}=await page.getTextContent();
+      signal.throwIfAborted();
+      const text=items.map(item=>(item.str||"")+(item.hasEOL?"\n":"")).join("").trim();
+      if(text)return {text,ocr:false};
+      onScan();
+      const reader=await createLocalOCR(undefined,signal);
+      try{
+        layout=await scanPage(page,n,reader,signal);
+      }finally{if(!signal.aborted)await reader.close().catch(()=>{})}
+    }
+    return {text:layout.content.items.map(item=>item.str).join(" "),ocr:true};
+  }
+  return {refresh,pageText,close(){if(!box.hidden)toggle(false);scans.clear()}};
 }
 
 function pageMatches({items,styles},viewport,page,term,limit){

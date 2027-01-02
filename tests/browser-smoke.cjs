@@ -941,6 +941,28 @@ function syntheticPdf(twoPages=false) {
     await page.locator("#pNextHit").click();
     await page.locator("#pFind:enabled").waitFor();
     assert.equal(await page.locator("#pJump").inputValue(),"2");
+    const readPad=()=>page.evaluate(()=>{
+      const db=JSON.parse(localStorage.kaiVisionNotepad1);
+      return db.list[db.i].text;
+    });
+    const beforeClip=await readPad();
+    const clip=page.locator("#pExcerptText");
+    await page.locator("#pSelect").click();
+    await page.locator("#pSend:enabled").waitFor();
+    assert.match(await clip.inputValue(),/^Virtual memory/);
+    await page.locator("#pSend").click();
+    assert.match(await page.locator("#pExcerptStatus").innerText(),/Select some text/);
+    await clip.evaluate(el=>el.setSelectionRange(0,14));
+    await page.locator("#pSend").click();
+    const savedClip=await readPad();
+    assert.equal(savedClip,[beforeClip,"Virtual memory\n[Source · Lecture.pdf · p. 2]"].filter(Boolean).join("\n\n"));
+    await page.locator("#pSelect").click();
+    await page.locator("#pSend:enabled").waitFor();
+    await clip.evaluate(el=>el.setSelectionRange(0,14));
+    await page.locator("#pSend").click();
+    assert.match(await page.locator("#pExcerptStatus").innerText(),/Already/);
+    await page.locator("#pCancel").click();
+    assert.equal(await readPad(),savedClip);
     const firstRect=await match.boundingBox();
     assert.ok(firstRect.width>5&&firstRect.height>3);
     await page.locator("#pNextHit").click();
@@ -1473,6 +1495,11 @@ function syntheticPdf(twoPages=false) {
       await page.locator("#pHits .current").first().waitFor({timeout:5000});
       assert.equal(await page.locator("#pHits .current").count(),1);
       assert.ok(await page.locator("#pScan").isHidden());
+      await page.locator("#pSelect").click();
+      await page.locator("#pSelectAll:enabled").click();
+      assert.match(await clip.inputValue(),/compiler translates/i);
+      await page.locator("#pSend").click();
+      assert.ok((await readPad()).endsWith("[Source · "+file.name+" · p. 1]"));
       await page.locator("#pClose").click();
     }
     console.log("PASS offline PDF and photo search, page-local OCR highlights and repeat queries");

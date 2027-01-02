@@ -305,7 +305,7 @@ export function recallCheck(turn){
 
 // Extract a short review from confirmed text only. Prefer explicit definitions.
 export function lectureReview(text,log=[],mode='lecture'){
-  const lines=text.split(/\n+/).map(s=>s.trim()).filter(s=>s&&!/\[unclear\]|�/i.test(s));
+  const lines=text.split(/\n+/).map(s=>s.trim()).filter(s=>s&&!/\[unclear\]|�/i.test(s)&&!/^\[Source · .* · p\. \d+\]$/.test(s));
   const rows=index(lines,1);
   const summary=summarize(rows,4).map(r=>r.text);
   const seen=new Set(), concepts=[];
