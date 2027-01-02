@@ -21,6 +21,15 @@ export function pdfInk(root,pencil,download,splitNotes){
   #pNoteBox footer{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
   #pNoteBox small{font-size:12px}
   #pNote[aria-expanded=true]{background:var(--ink);color:var(--panel)}
+  #pSheet{position:relative;width:100%}
+  #pHits{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+  #pHits i{position:absolute;transform-origin:0 0;background:#65c6fa60;border-radius:2px}
+  #pHits .current{background:#35bf9e66;outline:1px solid #167862}
+  #pFindBox:not([hidden]){display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 10px;border-bottom:1px solid var(--hair)}
+  #pFindBox input{flex:1 1 110px;min-width:0;font-size:16px}
+  #pFindBox select{max-width:145px}
+  #pFindBox small{overflow-wrap:anywhere}
+  #pFind[aria-expanded=true]{background:var(--ink);color:var(--panel)}
   #pdfStage{flex:1;overflow:auto;background:var(--rail);overscroll-behavior:contain}
   #pdfStage canvas{background:white;border:none;margin:auto;max-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   #pdfMessage{padding:6px 12px;overflow-wrap:anywhere}
@@ -64,7 +73,7 @@ export function pdfInk(root,pencil,download,splitNotes){
   }
   </style>
   <div id=pdfPane><nav aria-label="PDF tools">
-  <button id=pSplit aria-pressed=false>Split screen</button><button id=pClose>Close</button>
+  <button id=pSplit aria-pressed=false>Split screen</button><button id=pClose>Close</button><button id=pFind aria-expanded=false aria-controls=pFindBox>Find</button>
   <button id=pBack aria-label="Previous PDF page">←</button><form id=pJumpForm><input type=number required min=1 step=1 inputmode=numeric aria-label="PDF page number" id=pJump><span id=pNumber></span><button>Go</button></form><button id=pNext aria-label="Next PDF page">→</button>
   <button id=pNote aria-controls=pNoteBox aria-expanded=false>Quick note</button><button id=pPin>Bookmark</button><select id=pLinks aria-label="PDF quick links"></select>
   <select id=pMode aria-label="PDF drawing tool"><option>Pen</option><option>Highlight</option><option value="Straight">Straight highlight</option><option>Eraser</option><option>Pan</option></select>
@@ -74,13 +83,20 @@ export function pdfInk(root,pencil,download,splitNotes){
   <select id=pZoom aria-label="PDF zoom"><option value=100>Fit width</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
   <label><input type=checkbox id=pOnly> Pen only</label>
   <button id=pExport class=on>Download annotated PDF</button></nav>
+  <form id=pFindBox hidden role=search aria-label="Find in PDF">
+    <input type=search id=pQuery maxlength=160 aria-label="Search PDF text" placeholder="Word or phrase" autocomplete=off>
+    <button id=pSearch>Search</button><button type=button id=pEndFind aria-label="Close search">×</button>
+    <select hidden id=pMatches aria-label="PDF search results"></select>
+    <button type=button id=pPrevHit aria-label="Previous match">↑</button><button type=button id=pNextHit aria-label="Next match">↓</button>
+    <small role=status id=pFindStatus></small>
+  </form>
   <div id=pNoteBox hidden>
     <label for=pNoteText id=pNoteLabel></label>
     <textarea id=pNoteText maxlength=4000 placeholder="Write a thought or question about this page"></textarea>
     <footer><small role=status id=pNoteStatus></small><button id=pNotesDownload>Download notes</button></footer>
   </div>
   <small id=pdfMessage role=status></small>
-  <div id=pdfStage><canvas id=pSurface aria-label="PDF writing surface"></canvas></div></div>
+  <div id=pdfStage><div id=pSheet><canvas id=pSurface aria-label="PDF writing surface"></canvas><div aria-hidden=true id=pHits></div></div></div></div>
   <div id=splitNotes role=region aria-label="Study notes" hidden>
     <div id=splitHead><b>Notepad</b></div>
     <nav id=splitBar aria-label="Notepad tools"></nav><div id=splitStatus></div>
@@ -100,6 +116,7 @@ export function pdfInk(root,pencil,download,splitNotes){
   const base=document.createElement("canvas"),ink=document.createElement("canvas");
   const g=surface.getContext("2d"),brush=ink.getContext("2d");
   let doc,file,key,raw,marks,redo,number,busy=false,active=null,dirty=false,ready=false;
+  const search=pdfSearch($,()=>({doc,busy,number,ready,active}),show);
   const message=text=>$("pdfMessage").textContent=text;
   const strokes=()=>marks[number]??=[];
   let bookmarks=new Set();
@@ -206,6 +223,7 @@ export function pdfInk(root,pencil,download,splitNotes){
     $("pUndo").disabled=busy||!marks?.[number]?.length;
     $("pRedo").disabled=busy||!redo?.[number]?.length;
     $("pExport").disabled=busy||!ready;
+    search.refresh();
     $("pNote").disabled=field.disabled=busy||!ready||!notesAvailable;
     refreshPages();
   }
@@ -313,7 +331,7 @@ export function pdfInk(root,pencil,download,splitNotes){
     if(colors[currentTool()])$("pColor").value=colors[currentTool()];
   };
   $("pColor").oninput=e=>colors[currentTool()]=e.target.value;
-  $("pZoom").onchange=e=>surface.style.width=$("pZoom").value+"%";
+  $("pZoom").onchange=e=>$("pSheet").style.width=$("pZoom").value+"%";
   $("pBack").onclick=()=>show(number-1);
   $("pNext").onclick=()=>show(number+1);
   $("pUndo").onclick=()=>{(redo[number]??=[]).push(strokes().pop());redraw();save()};
@@ -387,8 +405,137 @@ export function pdfInk(root,pencil,download,splitNotes){
     if(busy||active)return;
     if((dirty||noteDirty)&&!confirm("Close without saving the latest "+(dirty&&noteDirty?"ink and notes":dirty?"ink":"notes")+"?"))return;
     if(!setSplit(false))return;
-    view.close();doc?.destroy();doc=null;
+    search.close();view.close();doc?.destroy();doc=null;
     for(const c of [surface,base,ink])c.width=c.height=0;
     marks=redo=raw=file=null;notes={};field.value="";$("pNoteLabel").textContent="";input.value="";
   };
+}
+
+// Keep search separate from the persistent pen layer and exported PDF.
+function pdfSearch($,state,show){
+  const box=$("pFindBox"),query=$("pQuery"),list=$("pMatches"),layer=$("pHits");
+  const status=text=>$("pFindStatus").textContent=text;
+  let hits=[],current=-1,job=0,running=false;
+  function refresh(){
+    const {busy,number,ready}=state();
+    $("pSearch").disabled=busy||running;
+    list.hidden=!hits.length;
+    list.disabled=busy;
+    for(const id of ["pPrevHit","pNextHit"])$(id).disabled=busy||!hits.length;
+    layer.replaceChildren();
+    if(!ready||busy)return;
+    for(const [i,hit] of hits.entries()){
+      if(hit.page!==number)continue;
+      for(const rect of hit.rects){
+        const el=document.createElement("i");
+        if(i===current)el.className="current";
+        Object.assign(el.style,rect);
+        layer.append(el);
+      }
+    }
+  }
+  function reset(){
+    job++;running=false;hits=[];current=-1;
+    list.replaceChildren();status("");refresh();
+  }
+  function toggle(open){
+    box.hidden=!open;
+    $("pFind").setAttribute("aria-expanded",String(open));
+    if(open){query.focus();query.select()}
+    else{reset();query.value="";$("pFind").focus()}
+  }
+  async function jump(i){
+    if(!hits.length||state().busy||state().active)return;
+    current=(i+hits.length)%hits.length;
+    const hit=hits[current],token=job;
+    list.selectedIndex=current;
+    if(hit.page!==state().number||!state().ready)await show(hit.page);
+    if(token!==job)return;
+    refresh();
+    const target=layer.querySelector(".current");
+    if(target){
+      const stage=$("pdfStage"),a=target.getBoundingClientRect(),b=stage.getBoundingClientRect();
+      stage.scrollBy(a.left-b.left+(a.width-stage.clientWidth)/2,a.top-b.top+(a.height-stage.clientHeight)/2);
+    }
+  }
+  $("pFind").onclick=()=>toggle(box.hidden);
+  $("pEndFind").onclick=()=>toggle(false);
+  query.oninput=reset;
+  $("pPrevHit").onclick=()=>jump(current-1);
+  $("pNextHit").onclick=()=>jump(current+1);
+  list.onchange=()=>jump(list.selectedIndex);
+  box.onsubmit=async e=>{
+    e.preventDefault();
+    const {doc,busy,active}=state();
+    if(!doc||busy||active||running)return;
+    if(hits.length)return jump(current+1);
+    const term=query.value.trim().replace(/\s+/g," ");
+    if(!term){status("Enter a word or phrase.");return}
+    const token=++job,results=[];
+    let hasText=false,errors=0;
+    running=true;refresh();
+    for(let n=1;n<=doc.numPages;n++){
+      status("Searching page "+n+" of "+doc.numPages);
+      try{
+        const page=await doc.getPage(n);
+        if(token!==job)return;
+        const content=await page.getTextContent();
+        if(token!==job)return;
+        if(content.items.some(item=>item.str?.trim()))hasText=true;
+        const viewport=page.getViewport({scale:1});
+        results.push(...pageMatches(content,viewport,n,term,500-results.length));
+        if(results.length>=500)break;
+      }catch{if(token!==job)return;errors++}
+    }
+    running=false;hits=results;
+    for(const [i,hit] of hits.entries())list.append(new Option((i+1)+" · Page "+hit.page,String(i)));
+    const summary=hits.length===500?"First 500 matches":hits.length?hits.length+(hits.length===1?" match":" matches"):
+      hasText?"No matches.":"No searchable text. Scanned pages need OCR.";
+    status(summary+(errors?" · "+errors+" pages unavailable":""));
+    refresh();
+    if(hits.length)await jump(0);
+  };
+  return {refresh,close(){if(!box.hidden)toggle(false)}};
+}
+
+function pageMatches({items,styles},viewport,page,term,limit){
+  const spans=[],out=[];
+  let text="";
+  for(const item of items){
+    if(typeof item.str!=="string")continue;
+    const start=text.length;
+    text+=item.str.replace(/\s/g," ");
+    if(item.str)spans.push({item,start,end:text.length});
+    if(item.hasEOL)text+=" ";
+  }
+  const pattern=term.split(" ").map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join(" +");
+  const measure=document.createElement("canvas").getContext("2d");
+  let cursor=0;
+  for(const match of text.matchAll(new RegExp(pattern,"giu"))){
+    const from=match.index,to=from+match[0].length,rects=[];
+    while(cursor<spans.length&&spans[cursor].end<=from)cursor++;
+    for(let k=cursor;k<spans.length&&spans[k].start<to;k++){
+      const {item,start,end}=spans[k];
+      if(!item.str.trim())continue;
+      const style=styles[item.fontName]||{};
+      const [a,b,c,d,x,y]=viewport.transform;
+      const [u,v,r,s,px,py]=item.transform;
+      const theta=Math.atan2(b*u+d*v,a*u+c*v)+(style.vertical?Math.PI/2:0);
+      const height=Math.hypot(a*r+c*s,b*r+d*s);
+      measure.font="100px "+(style.fontFamily||"sans-serif");
+      const total=measure.measureText(item.str).width||1;
+      const frac=i=>measure.measureText(item.str.slice(0,i)).width/total;
+      let left=frac(Math.max(0,from-start)),right=frac(Math.min(end,to)-start);
+      if(item.dir==="rtl")[left,right]=[1-right,1-left];
+      const width=(style.vertical?item.height:item.width)*viewport.scale;
+      const ascent=height*(style.ascent||.85);
+      const X=a*px+c*py+x+Math.cos(theta)*width*left+Math.sin(theta)*ascent;
+      const Y=b*px+d*py+y+Math.sin(theta)*width*left-Math.cos(theta)*ascent;
+      rects.push({left:100*X/viewport.width+"%",top:100*Y/viewport.height+"%",
+        width:100*width*(right-left)/viewport.width+"%",height:110*height/viewport.height+"%",transform:"rotate("+theta+"rad)"});
+    }
+    if(rects.length)out.push({page,rects});
+    if(out.length>=limit)break;
+  }
+  return out;
 }
