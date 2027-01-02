@@ -814,6 +814,11 @@ function syntheticPdf() {
     };
     await openPdfInk();
     const surface=page.locator("#pSurface");
+    const note=page.locator("#pNoteText");
+    await page.locator("#pNote").click();
+    await note.fill("First page insight");
+    assert.match(await page.locator("#pNoteStatus").innerText(),/Saved on this device/);
+    await page.locator("#pNote").click();
     await page.locator("#pSize").selectOption("8");
     await surface.click({position:{x:100,y:80}});
     const pixel=()=>surface.evaluate(c=>c.getContext("2d").getImageData(0,0,c.width,c.height).data.reduce((sum,x)=>sum+x,0));
@@ -848,6 +853,14 @@ function syntheticPdf() {
     assert.equal(await noteLines(),beforeSplit+1);
     await page.locator("#pNext").click();
     await page.locator("#pPin").click();
+    await page.locator("#pNote").click();
+    assert.equal(await note.inputValue(),"");
+    await note.fill("Second page question");
+    const notesDownload=page.waitForEvent("download");
+    await page.locator("#pNotesDownload").click();
+    const notesText=await readFile(await (await notesDownload).path(),"utf8");
+    assert.equal(notesText,"Lecture.pdf\n\nPage 1\nFirst page insight\n\nPage 2\nSecond page question");
+    await page.locator("#pNote").click();
     await page.locator("#pMode").selectOption("Highlight");
     await surface.click({position:{x:120,y:95}});
     await page.locator("#pUndo").click();
@@ -862,6 +875,30 @@ function syntheticPdf() {
     await page.setViewportSize({width:390,height:844});
     await page.locator("#pClose").click();
     await openPdfInk();
+    assert.equal(await page.locator("#pJump").inputValue(),"2");
+    await page.locator("#pNote").click();
+    assert.equal(await note.inputValue(),"Second page question");
+    await page.locator("#pLinks").selectOption("Notes:1");
+    await page.locator("#pPin:enabled").waitFor();
+    assert.equal(await note.inputValue(),"First page insight");
+    await page.locator("#pNote").click();
+    await page.locator("#pMode").selectOption("Straight");
+    await surface.evaluate(canvas=>{
+      const r=canvas.getBoundingClientRect();
+      for(const [type,x,y] of [["pointerdown",10,25],["pointermove",60,42],["pointerup",90,65]]){
+        canvas.dispatchEvent(new PointerEvent(type,{pointerId:123,pointerType:"pen",clientX:r.left+x,clientY:r.top+y}));
+      }
+    });
+    const straight=await page.evaluate(()=>{
+      const key=Object.keys(localStorage).find(k=>/^kaiVisionPdfInk1:[0-9-]+$/.test(k));
+      return JSON.parse(localStorage[key])[1].at(-1);
+    });
+    assert.equal(straight.tool,"Highlight");
+    assert.equal(straight.points[0][1],straight.points[1][1]);
+    assert.notEqual(straight.points[0][0],straight.points[1][0]);
+    assert.equal(await page.locator("#pLinks option[value='Highlights:1']").count(),1);
+    await page.locator("#pUndo").click();
+    assert.equal(await page.locator("#pLinks option[value='Highlights:1']").count(),0);
     await page.locator("#pLinks").selectOption("Bookmarks:2");
     await page.locator("#pPin:enabled").waitFor();
     assert.equal(await page.locator("#pJump").inputValue(),"2");
