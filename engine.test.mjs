@@ -216,3 +216,12 @@ test("large pages preserve explicit definitions and cap prose practice",()=>{
   assert.equal(lectureReview(text,[],"page").concepts.length,35);
   assert.equal(lectureReview(text).concepts.length,8);
 });
+
+test("PDF clip citations stay out of Notepad questions and recaps",()=>{
+  const text="Paging = Memory management technique\n[Source · Memory = Lecture.pdf · p. 2]";
+  for(const mode of ["lecture","page"]){
+    const {summary,concepts}=lectureReview(text,[],mode);
+    assert.deepEqual(concepts.map(c=>c.term),["Paging"]);
+    assert.deepEqual(summary,["Paging = Memory management technique"]);
+  }
+});

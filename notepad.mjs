@@ -2099,7 +2099,24 @@ function splitNotes(on){
   viewport.scrollTo(0,0);
   return true;
 }
-pdfInk(root,pencil,download,splitNotes);
+function appendExcerpt(text,source){
+  if(active!==null||drag||pinch)return "Finish writing before adding a passage.";
+  const block=text+"\n[Source · "+source+"]";
+  if(("\n"+page.text+"\n").includes("\n"+block+"\n"))return "Already on this Notepad page.";
+  const next=[page.text,block].filter(Boolean).join("\n\n");
+  if(next.length>60000)return "Page full. Select less text or start another Notepad page.";
+  const before=page.text,previouslyUnsaved=unsaved;
+  page.text=next;
+  save();
+  if(unsaved){
+    page.text=before;unsaved=previouslyUnsaved;
+    return "Not added. Check device storage or changes in another tab.";
+  }
+  $('notes').value=next;
+  update();
+  return "";
+}
+pdfInk(root,pencil,download,splitNotes,appendExcerpt);
 const splitQuick=document.createElement('div');
 splitQuick.id='splitQuick';
 $('preferencesPanel').prepend(splitQuick);
