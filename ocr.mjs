@@ -72,9 +72,9 @@ export async function createLocalOCR(progress, signal) {
       async readWriting(prepared) {
         async function read(input,mode){
           signal?.throwIfAborted();
-          const {data}=await Promise.race([worker.recognize(input,{tessedit_pageseg_mode:mode}),failure]);
+          const {data}=await Promise.race([worker.recognize(input,{tessedit_pageseg_mode:mode},{text:true,tsv:true}),failure]);
           const text=data.text.split(/\n+/).map(cleanText).filter(Boolean).join("\n");
-          return {text,confidence:/[a-z0-9]/i.test(text)?data.confidence:-1};
+          return {text,ranges:uncertainWords(text,data.tsv),confidence:/[a-z0-9]/i.test(text)?data.confidence:-1};
         }
         const input=prepared.render(prepared.angle);
         let best=await read(input,"6");
@@ -90,10 +90,17 @@ export async function createLocalOCR(progress, signal) {
             }
             parts.push(result);
           }
-          const text=parts.map(p=>p.confidence<0?'[unclear]':p.text).join("\n");
+          const ranges=[];
+          let text='';
+          for(const part of parts){
+            if(text)text+='\n';
+            if(part.confidence<0){text+='[unclear]';continue}
+            for(const [a,b] of part.ranges)ranges.push([text.length+a,text.length+b]);
+            text+=part.text;
+          }
           const score=parts.reduce((sum,p)=>sum+p.confidence,0)/parts.length;
           if(score>=best.confidence&&score>0&&text.length>=best.text.length*.65)
-            best={text,confidence:Math.min(...parts.map(p=>p.confidence))};
+            best={text,ranges,confidence:Math.min(...parts.map(p=>p.confidence))};
         }
         if(best.confidence<65){
           const alt=await read(prepared.angle?prepared.render(0):input,"11");
@@ -236,4 +243,31 @@ export function inkRows(input){
     g.drawImage(input,left,top,width,height,24,20,width*scale,height*scale);
     return out;
   });
+}
+
+// Match word-level TSV to the actual draft. Never substitute the engine's
+// spelling or attach a confidence to the wrong occurrence of a repeated word.
+export function uncertainWords(text,tsv){
+  const tokens=text.matchAll(/\S+/g),ranges=[];
+  for(const row of (tsv||'').split(/\r?\n/)){
+    const cols=row.split('\t');
+    if(cols[0]!=='5'||!cols[11]?.trim())continue;
+    const token=tokens.next().value;
+    if(!token||token[0]!==cols[11].trim())break;
+    const confidence=Number(cols[10]);
+    if(cols[10]?.trim()&&confidence>=0&&confidence<65)
+      ranges.push([token.index,token.index+token[0].length]);
+  }
+  return ranges;
+}
+
+// Keep unchanged words on either side of an edit. Corrected words leave
+// the review queue, including when a paste replaces several words at once.
+export function moveWordRanges(before,after,ranges){
+  if(before===after||!ranges.length)return ranges;
+  let start=0,end=before.length;
+  const delta=after.length-before.length;
+  while(start<Math.min(before.length,after.length)&&before[start]===after[start])start++;
+  while(end>start&&end+delta>start&&before[end-1]===after[end+delta-1])end--;
+  return ranges.flatMap(([a,b])=>b<=start?[[a,b]]:a>=end?[[a+delta,b+delta]]:[]);
 }
