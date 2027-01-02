@@ -74,7 +74,7 @@ export async function createLocalOCR(progress, signal) {
           signal?.throwIfAborted();
           const {data}=await Promise.race([worker.recognize(input,{tessedit_pageseg_mode:mode},{text:true,tsv:true}),failure]);
           const text=data.text.split(/\n+/).map(cleanText).filter(Boolean).join("\n");
-          return {text,ranges:uncertainWords(text,data.tsv),confidence:/[a-z0-9]/i.test(text)?data.confidence:-1};
+          return {text,ranges:uncertainWords(text,data.tsv,input),confidence:/[a-z0-9]/i.test(text)?data.confidence:-1};
         }
         const input=prepared.render(prepared.angle);
         let best=await read(input,"6");
@@ -95,7 +95,7 @@ export async function createLocalOCR(progress, signal) {
           for(const part of parts){
             if(text)text+='\n';
             if(part.confidence<0){text+='[unclear]';continue}
-            for(const [a,b] of part.ranges)ranges.push([text.length+a,text.length+b]);
+            for(const [a,b,...source] of part.ranges)ranges.push([text.length+a,text.length+b,...source]);
             text+=part.text;
           }
           const score=parts.reduce((sum,p)=>sum+p.confidence,0)/parts.length;
@@ -247,7 +247,7 @@ export function inkRows(input){
 
 // Match word-level TSV to the actual draft. Never substitute the engine's
 // spelling or attach a confidence to the wrong occurrence of a repeated word.
-export function uncertainWords(text,tsv){
+export function uncertainWords(text,tsv,input){
   const tokens=text.matchAll(/\S+/g),ranges=[];
   for(const row of (tsv||'').split(/\r?\n/)){
     const cols=row.split('\t');
@@ -255,8 +255,14 @@ export function uncertainWords(text,tsv){
     const token=tokens.next().value;
     if(!token||token[0]!==cols[11].trim())break;
     const confidence=Number(cols[10]);
-    if(cols[10]?.trim()&&confidence>=0&&confidence<65)
-      ranges.push([token.index,token.index+token[0].length]);
+    if(cols[10]?.trim()&&confidence>=0&&confidence<65){
+      const range=[token.index,token.index+token[0].length];
+      // Retain the actual winning pass, including its rotation or row scaling.
+      const [x,y,w,h]=cols.slice(6,10).map(Number);
+      if(input&&[x,y,w,h].every(Number.isInteger)&&x>=0&&y>=0&&w>0&&h>0&&
+         x+w<=input.width&&y+h<=input.height)range.push({input,x,y,w,h});
+      ranges.push(range);
+    }
   }
   return ranges;
 }
@@ -269,5 +275,20 @@ export function moveWordRanges(before,after,ranges){
   const delta=after.length-before.length;
   while(start<Math.min(before.length,after.length)&&before[start]===after[start])start++;
   while(end>start&&end+delta>start&&before[end-1]===after[end+delta-1])end--;
-  return ranges.flatMap(([a,b])=>b<=start?[[a,b]]:a>=end?[[a+delta,b+delta]]:[]);
+  return ranges.flatMap(([a,b,...source])=>b<=start?[[a,b,...source]]:a>=end?[[a+delta,b+delta,...source]]:[]);
+}
+
+
+// Only render the requested word, with a little context for connected strokes.
+export function wordPreview({input,x,y,w,h}){
+  const pad=Math.max(4,Math.ceil(h*.23));
+  const left=Math.max(0,x-pad),top=Math.max(0,y-pad);
+  const width=Math.min(input.width,x+w+pad)-left;
+  const height=Math.min(input.height,y+h+pad)-top;
+  const scale=Math.min(3,200/height,960/width);
+  const out=document.createElement('canvas');
+  out.width=Math.max(1,Math.round(width*scale));
+  out.height=Math.max(1,Math.round(height*scale));
+  out.getContext('2d').drawImage(input,left,top,width,height,0,0,out.width,out.height);
+  return out;
 }

@@ -4,7 +4,7 @@ import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
 import {inkWindow,rulerEnd,strokeHit,visibleRuns,shiftInk,validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge,rejectTouch,penSample} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
-import {createLocalOCR,prepareInk,readingStrokes,moveWordRanges} from "./ocr.mjs";
+import {createLocalOCR,prepareInk,readingStrokes,moveWordRanges,wordPreview} from "./ocr.mjs";
 
 export function notepad(main,publish,requestedPage){
 const host=document.createElement("div");
@@ -77,6 +77,8 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
   -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;
 }
 #inkPhoto{display:block;max-width:100%;max-height:36vh;margin:12px auto;object-fit:contain}
+#preview.wordFocus :is(#inkPhoto,#readerHint){display:none}
+#preview #wordPhoto:not([hidden]){display:block;margin:6px auto;width:100%;height:min(12dvh,96px);object-fit:contain;background:white;border-radius:6px}
 #readerHint{font-size:14px;margin:10px 0}
 #savedPages{width:min(94vw,680px);padding:clamp(12px,3vw,24px)}
 #savedPages h2{margin:0 auto 0 0}
@@ -365,7 +367,7 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 <div class=padFoot><small id=statusLine role=status></small><button id=studyJump>Study this page ↓</button></div>
 <div id=studyArea><div id=studyNotes><div class=studyHead><h2 id=studyHeading tabindex="-1">Key points</h2>
 <button id=backToInk>Back to writing ↑</button></div><div id=readingActions>
-<button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read with AI</button> <button id=scan>Read locally</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button hidden id=nextUnclear>Next unclear word</button><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section></div><small>Use one line per fact. Write “Term = definition” to make quiz questions.</small>
+<button hidden id=resumeReading>Reading… · View or stop</button><button hidden id=vision>Read with AI</button> <button id=scan>Read locally</button> <button id=scribble>Write as text</button> <small role=status id=scanStatus></small><section hidden id=preview><img id=inkPhoto alt="Clean copy of your writing"><p id=readerHint></p><img hidden id=wordPhoto alt="Enlarged handwriting for the selected word"><button hidden id=fullInk>Show full scan</button><button hidden id=showGuess>Show uncertain reading</button><label>Ink draft<textarea spellcheck=true id=draft rows=4 maxlength=60000></textarea></label><button hidden id=nextUnclear>Next unclear word</button><button id=useScan>Add to key points</button> <button id=dismissScan>Discard draft</button></section></div><small>Use one line per fact. Write “Term = definition” to make quiz questions.</small>
 <div id=textTools><button id=allText>Select all text</button><button id=copyText>Copy text</button><button id=textUp>↑ Line</button><button id=textDown>↓ Line</button><button id=textGrip>Drag lines</button><small id=textResult role=status></small></div>
 <textarea maxlength=60000 rows=6 id=notes aria-label="Key points"></textarea><button id=publish>Add text to Library</button></div>
 <aside><section id=review><h2>Quick recap</h2><div id=summary></div><button class=on id=start>Start quiz →</button></section>
@@ -1362,7 +1364,16 @@ $('scribble').onclick=()=>{
   $('scanStatus').textContent='Write directly in Key points with Apple Pencil and Scribble enabled on iPad. Your canvas stays separate.';
 };
 let previousDraft='',wordRanges=[],reviewQueue=[];
-function flagUnclear(ranges=[]){
+function showWord(source){
+  const photo=$('wordPhoto');
+  $('preview').classList.toggle('wordFocus',!!source);
+  photo.hidden=$('fullInk').hidden=!source;
+  if(source)photo.src=wordPreview(source).toDataURL('image/png');
+  else photo.removeAttribute('src');
+}
+$('fullInk').onclick=()=>showWord(null);
+function flagUnclear(ranges=[],editing=false){
+  if(!editing)showWord(null);
   const text=$('draft').value;
   previousDraft=text;
   wordRanges=ranges;
@@ -1371,7 +1382,7 @@ function flagUnclear(ranges=[]){
   $('nextUnclear').hidden=!reviewQueue.length;
   $('nextUnclear').textContent='Next word to check ('+reviewQueue.length+')';
 }
-$('draft').addEventListener('input',()=>flagUnclear(moveWordRanges(previousDraft,$('draft').value,wordRanges)));
+$('draft').addEventListener('input',()=>flagUnclear(moveWordRanges(previousDraft,$('draft').value,wordRanges),true));
 $('useScan').setAttribute('aria-keyshortcuts','Control+Enter Meta+Enter');
 $('useScan').title='Add to key points (Ctrl or ⌘ + Enter)';
 $('draft').addEventListener('keydown',e=>{
@@ -1382,7 +1393,8 @@ $('draft').addEventListener('keydown',e=>{
 $('nextUnclear').onclick=()=>{
   if(!reviewQueue.length)return;
   const field=$('draft');
-  const [a,b]=reviewQueue.find(([start])=>start>=field.selectionEnd)||reviewQueue[0];
+  const [a,b,source]=reviewQueue.find(([start])=>start>=field.selectionEnd)||reviewQueue[0];
+  showWord(source);
   field.focus();field.setSelectionRange(a,b);
 };
 $('useScan').onclick=()=>{

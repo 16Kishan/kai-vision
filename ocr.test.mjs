@@ -63,3 +63,15 @@ test('draft edits retire corrected words and move later review targets',()=>{
   assert.deepEqual(moveWordRanges('one too','too',ranges),[[0,3]]);
   assert.deepEqual(moveWordRanges('one too','',ranges),[]);
 });
+
+test('word crops retain the matching OCR pass after a draft edit and reject invalid boxes',()=>{
+  const input={width:160,height:50};
+  const tsv='5\t1\t1\t1\t1\t1\t120\t10\t40\t29\t41.3\tcache';
+  const ranges=uncertainWords('cache',tsv,input);
+  const [[a,b,source]]=moveWordRanges('cache','CPU cache',ranges);
+  assert.deepEqual([a,b],[4,9]);
+  assert.equal(source.input,input);
+  assert.deepEqual([source.x,source.y,source.w,source.h],[120,10,40,29]);
+  assert.deepEqual(uncertainWords('cache',tsv,{width:159,height:50}),[[0,5]]);
+  assert.deepEqual(moveWordRanges('cache','cash',ranges),[]);
+});
