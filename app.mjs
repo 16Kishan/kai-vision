@@ -236,7 +236,7 @@ function show(name,requestedPage) {
   if (tab === "Notebook") return renderNotebook();
   if (tab === "Study space") return focusDashboard(main,()=>tab==="Study space");
   if (tab === "Home") {
-    const tries = d.history.reduce((a, h) => a + h.total, 0),
+    const tries = d.history.reduce((a, h) => a + (h.answered??h.total), 0),
       hits = d.history.reduce((a, h) => a + h.score, 0);
     const lastPad=renderStudentDashboard();
     const page=lastPage(d);
@@ -245,8 +245,7 @@ function show(name,requestedPage) {
       <div class="home-copy"><small>${demo?"Sample notes":"Continue reading"}</small>
       <h1>${esc(d.name)}</h1>
       <p>${demo?"CSE":esc(d.subject)} · Page ${page} of ${d.pages.length}</p>
-      <div class="actions"></div></div>
-      <div class="paper-art" aria-hidden="true"><i></i><b></b></div>`;
+      <div class="actions"></div></div>`;
     const actions=$("#home-note .actions");
     button(demo?"Read sample":page>1?"Continue reading":"Read notes",()=>{show("Notebook");reader(page)},"primary",actions);
     if(cards.length>=2)button("Start quiz",()=>show("Quiz"),"",actions);
@@ -258,7 +257,9 @@ function show(name,requestedPage) {
       const row=button("",()=>{const n=lastPage(doc);openDoc(doc,"Notebook");reader(n)},"recent-row",recent);
       row.innerHTML=icon("Notebook")+`<span>${esc(doc.name)}</span><span>p. ${lastPage(doc)} →</span>`;
     }
-    $("#progress").innerHTML=`<h3>Revision history</h3>${tries?`<p>${Math.round(hits/tries*100)}% accuracy · ${d.history.length} completed</p>`:""}`;
+    $("#progress").hidden=!d.history.length;
+    $("#progress").innerHTML=`<summary>Revision history · ${d.history.length}</summary>
+      <p>${tries?Math.round(hits/tries*100)+"% accuracy on answered questions":"No questions answered"}</p>`;
     const write=button("",()=>show("Notepad"),"home-write",$("#home-date"));
     write.innerHTML=icon("Notepad")+"<span>"+(lastPad?"Resume · "+esc(lastPad.title||"Untitled"):"Open Notepad")+"</span>";
     const top = summarize(rows, 5);
@@ -275,14 +276,6 @@ function show(name,requestedPage) {
       } catch { status.textContent = "Clipboard unavailable. Select and copy the excerpts."; }
     }, "", $("#extracts"));
     source(top[0]?.page || 1);
-    const pending=activeTopics(d);
-    if(!d.history.length && !Object.keys(pending).length) $("#progress").hidden=true;
-    const weak = Object.entries(pending)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5);
-    $("#progress").innerHTML += weak.length
-      ? "To revisit · " + esc(weak.map(([term]) => topicLabel(cards,term)).join(", "))
-      : "No quiz terms waiting for review.";
     for (const h of d.history.slice(-5).reverse())
       $("#progress").innerHTML +=
         "<p>" +
@@ -291,7 +284,7 @@ function show(name,requestedPage) {
         h.score +
         " / " +
         h.total +
-        '</p><progress max="' +
+        '</p><progress aria-label="Revision score" max="' +
         h.total +
         '" value="' +
         h.score +
@@ -1583,26 +1576,26 @@ function renderStudentDashboard(){
     <div class="home-grid">
     <div class="home-left">
     <div id="home-note"></div>
-    <section><div class="student-row"><h3>Today’s revision</h3>
+    <section id="home-revision"><div class="student-row"><h3>Today’s revision</h3>
     <select id="revision-budget" aria-label="Available revision time"><option value="15">15 min</option><option selected value="30">30 min</option><option value="60">60 min</option></select></div>
     <p id="revision-summary" aria-live="polite"></p><div id="revision-tasks"></div></section>
     <section id="recent-docs"><h3>Recently opened</h3></section>
     <section class="excerpts"><h2>Study summary</h2><div id="extracts"></div>
       <details class="source-sheet"><summary>Source page</summary><aside></aside></details>
-      <div id="progress"></div>
+      <details id="progress" class="home-fold"></details>
     </section></div>
     <div class="home-right">
     <section class="today-stats"><h3>Today</h3><div class="home-numbers">
     <span><b>${minutes(today.seconds)}</b>Focus min</span><span><b>${today.answered}</b>Questions</span><span><b>${today.reviews}</b>Reviews</span></div></section>
+    <section id="student-exams"><h3>Upcoming exams</h3></section>
+    <section id="student-weak"><h3>Weak topics</h3></section>
     <section><div class="student-row"><h3>Last 7 days</h3>
     <select aria-label="Weekly metric" id="weekly-metric"><option value="seconds">Focus minutes</option><option value="answered">Questions answered</option><option value="reviews">Flashcard reviews</option></select></div>
     <div id="weekly-bars"></div><p id="weekly-total" aria-live="polite"></p></section>
-    <section id="student-exams"><h3>Upcoming exams</h3></section>
-    <section id="student-weak"><h3>Weak topics</h3></section>
-    <section ${subjects.some(s=>s.total)?"":"hidden"}><h3>Subject progress</h3><p>All saved quiz and exam results, including skips.</p>
+    <section ${subjects.some(s=>s.total)?"":"hidden"}><details class="home-fold" id="subject-progress"><summary>Subject progress</summary><p>Quiz and exam results, including skips.</p>
     ${subjects.filter(s=>s.total).map(s=>`<div class="student-row"><strong>${esc(s.name)}</strong>
       <span>${s.total?s.correct+" / "+s.total+" correct · "+s.skipped+" skipped":"No attempts yet"}</span></div>
-      ${s.total?`<progress aria-label="${esc(s.name).replaceAll('"',"&quot;")} score" value="${s.correct}" max="${s.total}"></progress>`:""}`).join("")||"Take a quiz to see your results."}</section>
+      ${s.total?`<progress aria-label="${esc(s.name).replaceAll('"',"&quot;")} score" value="${s.correct}" max="${s.total}"></progress>`:""}`).join("")||"Take a quiz to see your results."}</details></section>
     </div></div></div>`;
   function practicePage(id,terms){
     // Another tab may have deleted, reordered or edited the original page.
@@ -1636,6 +1629,7 @@ function renderStudentDashboard(){
       show("Planner");$('.plan-switch [aria-controls="exam-plan"]').click();renderExamPlan(exam.id);$("#exam-plan").scrollIntoView();
     },"student-link",plans);
   }
+  foldAfter(plans,".student-link","exam");
   button("Open planner →",()=>show("Planner"),"",plans);
   topics.hidden=!weak.length;
   const decks=new Map([[d,cards]]);
@@ -1656,6 +1650,18 @@ function renderStudentDashboard(){
     },"student-link",topics);
   }
   return lastPad;
+}
+
+// Leave the first actions in normal tab order and group the rest natively.
+function foldAfter(parent,selector,label){
+  const extra=[...parent.querySelectorAll(selector)].slice(2);
+  if(!extra.length)return;
+  const more=document.createElement("details");
+  more.className="home-fold";
+  const summary=document.createElement("summary");
+  summary.textContent=extra.length+" more "+label+(extra.length===1?"":"s");
+  more.append(summary,...extra);
+  parent.append(more);
 }
 
 function renderDailyRevision(data,practicePage){
@@ -1699,6 +1705,7 @@ function renderDailyRevision(data,practicePage){
       },"",row);
       list.append(row);
     }
+    foldAfter(list,".revision-task","task");
   }
   select.onchange=()=>{
     if(dayKey()!==dayKey(data.days.at(-1).date))return show("Home");

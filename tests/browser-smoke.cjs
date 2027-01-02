@@ -147,6 +147,12 @@ function syntheticPdf() {
     await reportPage.getByText("QUIZ • 1 / 5").waitFor();
     assert.equal(await reportPage.evaluate(()=>JSON.parse(localStorage.kaiVisionV1)[0].history.length),1);
     await pressQuiz("Home");
+    const historyPanel=reportPage.locator("#progress");
+    assert.ok(await historyPanel.locator("progress").first().isHidden());
+    await historyPanel.locator("summary").click();
+    assert.match(await historyPanel.innerText(),/No questions answered/);
+    await reportPage.locator("#subject-progress summary").click();
+    assert.ok(await reportPage.locator("#subject-progress progress").first().isVisible());
     const topics=reportPage.locator("#student-weak button");
     assert.equal(await topics.count(),5);
     await pressQuiz("Retry quiz");
@@ -161,6 +167,22 @@ function syntheticPdf() {
     await pressQuiz("Home");
     assert.equal(await topics.count(),4);
     assert.equal(await topics.filter({hasText:firstTopic+" · "}).count(),0);
+    await reportPage.evaluate(()=>localStorage.setItem("kaiVisionNotepad1",JSON.stringify({i:0,list:[1,2,3].map(i=>({
+      title:"Lecture "+i,text:"Cache = Fast storage",lines:[],log:[{term:"Cache",time:Date.now(),skip:false,ok:false}]
+    }))})));
+    await reportPage.getByRole("button",{name:"Home",exact:true}).click();
+    const tasks=reportPage.locator("#revision-tasks");
+    assert.equal(await tasks.locator(".revision-task:visible").count(),2);
+    await tasks.locator("summary").click();
+    assert.ok(await tasks.locator(".revision-task:visible").count()>=3);
+    await tasks.locator("summary").click();
+    for(const width of [320,390,768,1280]){
+      await reportPage.setViewportSize({width,height:844});
+      await reportPage.evaluate(()=>window.scrollTo(0,0));
+      assert.ok(await reportPage.locator(".home").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Home overflow at "+width);
+      const box=await tasks.locator("button").first().boundingBox();
+      assert.ok(box.y+box.height<=844,"First revision action below viewport at "+width);
+    }
     await reportPage.close();
     await fresh.getByRole("button",{name:"Mixed practice"}).click();
     assert.equal(await fresh.locator(".practice-panel progress").getAttribute("max"),expected);
