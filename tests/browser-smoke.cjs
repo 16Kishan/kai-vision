@@ -1085,6 +1085,18 @@ function syntheticPdf() {
     await page.locator("#file").setInputFiles({name:"Offline.txt",mimeType:"text/plain",buffer:Buffer.from("Offline study is available without networking. Revision is the practice of recalling learned information.")});
     await page.getByRole("heading",{name:"Offline.txt",exact:true}).waitFor();
     await page.getByRole("button",{name:"Ask notes",exact:true}).first().click();
+    const askOffline=async question=>{
+      await page.getByRole("textbox",{name:"Question"}).fill(question);
+      await page.getByRole("button",{name:"Ask ↑"}).click();
+    };
+    await askOffline("Revision vs offline study");
+    const pair=page.locator("#answers section").first();
+    assert.equal(await pair.locator(".best-answer button").count(),2);
+    await pair.locator(".best-answer button").last().click();
+    assert.match(await page.locator("aside mark").innerText(),/^Offline study/);
+    await askOffline("Revision vs thermodynamics");
+    await page.getByText(/scope for thermodynamics/).waitFor();
+    await page.getByRole("button",{name:"New chat"}).click();
     await page.getByRole("textbox",{name:"Question"}).fill("What is revision?");
     await page.getByRole("button",{name:"Ask ↑"}).click();
     await page.getByText(/Revision is the practice of recalling learned information/).first().waitFor();
@@ -1098,6 +1110,8 @@ function syntheticPdf() {
     await page.getByRole("textbox",{name:"Question"}).fill("Explain it simply");
     await page.getByRole("button",{name:"Ask ↑"}).click();
     await page.getByText("Fixture answer [1]").waitFor();
+    await page.locator(".note-draft button").first().click();
+    assert.match(await page.locator("aside mark").innerText(),/^Revision is/);
     await page.getByText(/Following up on/).waitFor();
     await page.getByRole("button",{name:"New chat"}).click();
     assert.equal(await page.locator("#answers section").count(),0);
@@ -1111,7 +1125,7 @@ function syntheticPdf() {
     await page.getByRole("button",{name:"Typed offline note · p. 1",exact:true}).first().click();
     await page.locator("aside").getByRole("heading",{name:"Typed offline note",exact:true}).waitFor();
     await page.getByRole("button",{name:"Open source page →",exact:true}).click();
-    await page.locator(".note-source").filter({hasText:"A compiler translates source code."}).waitFor();
+    await page.locator(".note-source mark").filter({hasText:"A compiler translates source code."}).waitFor();
     await page.getByRole("button",{name:"← Notebook",exact:true}).click();
     await page.getByRole("button",{name:"Library",exact:true}).click();
     await page.locator(".library-card").filter({hasText:"Offline.txt"}).getByRole("button",{name:"Open notes →"}).click();

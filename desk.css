@@ -1012,3 +1012,10 @@ body.dark > #update-app:not([hidden]){background:#fff;color:#18181b}
   .find-results {justify-content:flex-start}
   .notebook-layout .saved-passage {flex-wrap:wrap}
 }
+
+#conversation + aside mark {background:var(--ink);color:var(--bg);border-radius:3px}
+#conversation + aside {overflow-wrap:anywhere}
+#answers .best-answer details {padding:10px 0;border-top:1px solid var(--hair)}
+#answers .best-answer summary {cursor:pointer;font-size:14px;margin-bottom:10px}
+#answers .best-answer small {display:block;margin-top:12px}
+#answers .note-draft button {margin:0 6px 6px 0}
