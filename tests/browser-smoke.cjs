@@ -556,12 +556,43 @@ function syntheticPdf() {
       ctx.fillText("Lecture notes",20,70);ctx.fillText("Second line",30,180);
       return inkRows(image).length;
     }),2);
+    // Keep real OCR text and boxes, forcing low word confidence only so
+    // the same tablet interaction runs even on very clean printed samples.
+    await tablet.evaluate(async()=>{
+      const {default:ocr}=await import("./ocr-assets/tesseract.mjs");
+      const create=ocr.createWorker;
+      ocr.createWorker=async(...args)=>{
+        ocr.createWorker=create;
+        const worker=await create(...args),recognize=worker.recognize;
+        worker.recognize=async(...params)=>{
+          const result=await recognize(...params);
+          result.data.tsv=result.data.tsv.split("\n").map(row=>{
+            const cols=row.split("\t");
+            if(cols[0]==="5")cols[10]="40";
+            return cols.join("\t");
+          }).join("\n");
+          return result;
+        };
+        return worker;
+      };
+    });
     await tablet.locator("#scan").click();
     await tablet.waitForFunction(()=>!document.querySelector("main > div").shadowRoot.querySelector("#scan").disabled,null,{timeout:60000});
     assert.match(await tablet.locator("#draft").inputValue(),/memory/i,await tablet.locator("#scanStatus").innerText());
     assert.equal(await tablet.locator("#notes").inputValue(),"");
     const inkDraft=tablet.locator("#draft");
     const scanned=await inkDraft.inputValue();
+    await tablet.locator("#nextUnclear").click();
+    const zoom=tablet.locator("#wordPhoto");
+    assert.ok(await zoom.isVisible());
+    assert.ok(await zoom.evaluate(async img=>{
+      await img.decode();
+      return img.naturalWidth>10&&img.naturalWidth<=960&&img.naturalHeight<=200;
+    }));
+    assert.ok(await tablet.locator("#inkPhoto").isHidden());
+    await tablet.locator("#fullInk").click();
+    assert.ok(await tablet.locator("#inkPhoto").isVisible());
+    assert.equal(await zoom.getAttribute("src"),null);
     await inkDraft.fill("[unclear] paging and [unclear]");
     const checkWord=tablet.locator("#nextUnclear");
     await checkWord.click();
