@@ -1562,8 +1562,9 @@ function renderStudentDashboard(){
       return raw===null?[]:parse(raw);
     }catch{missing.push(label);return []}
   }
-  let lastPad;
+  let lastPad,padSnapshot;
   const pages=local("Notepad","kaiVisionNotepad1",raw=>{
+    padSnapshot=raw;
     const pad=JSON.parse(raw);
     const {list}=validatePad(pad);
     const active=list[pad.i];
@@ -1603,7 +1604,14 @@ function renderStudentDashboard(){
       <span>${s.total?s.correct+" / "+s.total+" correct · "+s.skipped+" skipped":"No attempts yet"}</span></div>
       ${s.total?`<progress aria-label="${esc(s.name).replaceAll('"',"&quot;")} score" value="${s.correct}" max="${s.total}"></progress>`:""}`).join("")||"Take a quiz to see your results."}</section>
     </div></div></div>`;
-  renderDailyRevision(dashboard);
+  function practicePage(id,terms){
+    // Another tab may have deleted, reordered or edited the original page.
+    try{
+      if(localStorage.getItem("kaiVisionNotepad1")!==padSnapshot)return show("Home");
+    }catch{return show("Home")}
+    show("Notepad",{id,terms});
+  }
+  renderDailyRevision(dashboard,practicePage);
   const metric=$("#weekly-metric");
   metric.onchange=()=>{
     const focus=metric.value==="seconds";
@@ -1632,9 +1640,9 @@ function renderStudentDashboard(){
     const doc=docs[w.id];
     if(!w.pad&&!decks.has(doc))decks.set(doc,deck(index(doc.pages)));
     const label=w.pad?w.term:topicLabel(decks.get(doc),w.term);
-    const reason=w.skip?"Skipped":w.pad||w.count===1?"Last try incorrect":w.count+" misses";
+    const reason=w.skip?"Skipped":w.count===1?"Last try incorrect":w.count+" misses";
     button(label+" · "+w.source+" — "+reason,()=>{
-      if(w.pad)return show("Notepad",w.id);
+      if(w.pad)return practicePage(w.id,[w.term]);
       openDoc(docs[w.id],"Quiz");
       const [question]=quizQuestions(cards,{[w.term]:1},"weak",1);
       if(question?.term===w.term)practice($(".practice-panel"),[question]);
@@ -1647,7 +1655,7 @@ function renderStudentDashboard(){
   return lastPad;
 }
 
-function renderDailyRevision(data){
+function renderDailyRevision(data,practicePage){
   const select=$("#revision-budget"),list=$("#revision-tasks");
   function refresh(){
     const tasks=dailyRevision(docs,data,Number(select.value));
@@ -1661,9 +1669,9 @@ function renderDailyRevision(data){
       const kind=task.type==="exam"?(task.partial?"Exam prep · partial session":"Exam prep"):
         task.type==="pad"?"Notepad":task.type==="quiz"?task.queue.length+(task.queue.length===1?" question":" questions"):task.queue.length+(task.queue.length===1?" card":" cards");
       row.innerHTML=`<div><small>${task.minutes} min · ${kind}</small><strong>${esc(task.title)}</strong><span>${esc(task.detail)}</span></div>`;
-      button(task.type==="exam"?"View plan":task.type==="pad"?"Open page":task.type==="quiz"?"Retry quiz":"Start review",()=>{
+      button(task.type==="exam"?"View plan":task.type==="pad"?"Practice now":task.type==="quiz"?"Retry quiz":"Start review",()=>{
         if(dayKey()!==dayKey(data.days.at(-1).date))return show("Home");
-        if(task.type==="pad")return show("Notepad",task.id);
+        if(task.type==="pad")return practicePage(task.id,task.terms);
         if(task.type==="exam"){
           show("Planner");$('.plan-switch [aria-controls="exam-plan"]').click();renderExamPlan(task.id);$("#exam-plan").scrollIntoView();return;
         }

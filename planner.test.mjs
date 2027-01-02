@@ -179,3 +179,24 @@ test("special term names are safe in topic progress",()=>{
   assert.deepEqual(activeTopics(a),{});
   assert.equal(Object.getPrototypeOf(a.topicProgress),Object.prototype);
 });
+
+test("daily Notepad practice ranks active miss streaks, resets after success and omits deleted terms",()=>{
+  const log=["Old","Ram","ram","RAM","CPU","cpu","RAM","Disk"].map((term,i)=>({term,ok:i===3,skip:i===7,time:now}));
+  const page={title:"OS",text:"RAM = Fast memory\nCPU = Processor\nDisk = Persistent storage",log};
+  const dashboard=()=>studentDashboard([], [page],[],[],new Date(now));
+  assert.deepEqual(dashboard().weak.map(w=>[w.term,w.count,w.skip]),[["CPU",2,false],["RAM",1,false],["Disk",1,true]]);
+  const tasks=()=>dailyRevision([],dashboard(),15,new Date(now));
+  assert.deepEqual(tasks()[0].terms,["CPU","RAM","Disk"]);
+  log.push({term:"CPU",ok:true,skip:false,time:now});
+  assert.deepEqual(tasks()[0].terms,["RAM","Disk"]);
+  page.text="CPU = Processor";
+  assert.deepEqual(tasks(),[]);
+  assert.equal(dashboard().subjects[0].total,9);
+});
+test("daily Notepad tasks fit at most five active terms per page",()=>{
+  const weak=Array.from({length:9},(_,i)=>({id:1,pad:true,term:"topic "+i}));
+  const [task]=dailyRevision([],{weak,upcoming:[]},15,new Date(now));
+  assert.equal(task.terms.length,5);
+  assert.equal(task.minutes,5);
+  assert.match(task.detail,/\+2$/);
+});
