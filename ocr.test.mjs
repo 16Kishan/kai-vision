@@ -47,3 +47,19 @@ test("preview straightens convincing mild slopes in either direction",()=>{
   }
   for(const angle of [0,.02,.65])assert.equal(previewAngle(angle,160,100),0);
 });
+
+import {uncertainWords,moveWordRanges} from './ocr.mjs';
+test('review targets the right occurrence across lines without changing OCR text',()=>{
+  const row=(token,score)=>['5',1,1,1,1,1,0,0,10,10,score,token].join('\t');
+  const tsv=[row('CPU',97),row('CPU',30.1),row('time',65),row('slice',12)].join('\n');
+  assert.deepEqual(uncertainWords('CPU CPU\ntime slice',tsv),[[4,7],[13,18]]);
+  assert.deepEqual(uncertainWords('GPU CPU\ntime slice',tsv),[]);
+  assert.deepEqual(uncertainWords('No metadata'),[]);
+});
+test('draft edits retire corrected words and move later review targets',()=>{
+  const ranges=[[0,3],[4,7]];
+  assert.deepEqual(moveWordRanges('one too','zero too',ranges),[[5,8]]);
+  assert.deepEqual(moveWordRanges('one too','a one too',ranges),[[2,5],[6,9]]);
+  assert.deepEqual(moveWordRanges('one too','too',ranges),[[0,3]]);
+  assert.deepEqual(moveWordRanges('one too','',ranges),[]);
+});

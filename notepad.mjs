@@ -4,7 +4,7 @@ import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
 import {inkWindow,rulerEnd,strokeHit,visibleRuns,shiftInk,validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge,rejectTouch,penSample} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
-import {createLocalOCR,prepareInk,readingStrokes} from "./ocr.mjs";
+import {createLocalOCR,prepareInk,readingStrokes,moveWordRanges} from "./ocr.mjs";
 
 export function notepad(main,publish,requestedPage){
 const host=document.createElement("div");
@@ -1361,12 +1361,17 @@ $('scribble').onclick=()=>{
   $('notes').scrollIntoView({block:'center'});
   $('scanStatus').textContent='Write directly in Key points with Apple Pencil and Scribble enabled on iPad. Your canvas stays separate.';
 };
-function flagUnclear(){
-  const count=$('draft').value.match(/\[unclear\]/gi)?.length||0;
-  $('nextUnclear').hidden=!count;
-  $('nextUnclear').textContent='Next unclear word ('+count+')';
+let previousDraft='',wordRanges=[],reviewQueue=[];
+function flagUnclear(ranges=[]){
+  const text=$('draft').value;
+  previousDraft=text;
+  wordRanges=ranges;
+  const gaps=Array.from(text.matchAll(/\[unclear\]/gi),m=>[m.index,m.index+9]);
+  reviewQueue=[...gaps,...ranges].sort((a,b)=>a[0]-b[0]).filter(([a],i,list)=>!i||a>=list[i-1][1]);
+  $('nextUnclear').hidden=!reviewQueue.length;
+  $('nextUnclear').textContent='Next word to check ('+reviewQueue.length+')';
 }
-$('draft').addEventListener('input',flagUnclear);
+$('draft').addEventListener('input',()=>flagUnclear(moveWordRanges(previousDraft,$('draft').value,wordRanges)));
 $('useScan').setAttribute('aria-keyshortcuts','Control+Enter Meta+Enter');
 $('useScan').title='Add to key points (Ctrl or ⌘ + Enter)';
 $('draft').addEventListener('keydown',e=>{
@@ -1375,10 +1380,10 @@ $('draft').addEventListener('keydown',e=>{
   $('useScan').click();
 });
 $('nextUnclear').onclick=()=>{
-  const field=$('draft'),text=field.value.toLowerCase();
-  let i=text.indexOf('[unclear]',field.selectionEnd);
-  if(i<0)i=text.indexOf('[unclear]');
-  if(i>=0){field.focus();field.setSelectionRange(i,i+9)}
+  if(!reviewQueue.length)return;
+  const field=$('draft');
+  const [a,b]=reviewQueue.find(([start])=>start>=field.selectionEnd)||reviewQueue[0];
+  field.focus();field.setSelectionRange(a,b);
 };
 $('useScan').onclick=()=>{
   const text=$('draft').value.trim();
@@ -1400,7 +1405,7 @@ $('dismissScan').onclick=()=>{
   draftSource=lastRead=null;
   if(review.open)hideReading();
   guess='';$('inkPhoto').removeAttribute('src');$('showGuess').hidden=true;
-  $('draft').value='';$('preview').hidden=true;$('scanStatus').textContent='';
+  $('draft').value='';flagUnclear();$('preview').hidden=true;$('scanStatus').textContent='';
 };
 $('vision').hidden=!document.documentElement.dataset.padCloud;
 $('vision').onclick=async()=>{
@@ -1457,16 +1462,16 @@ async function readLocalInk(input=null,source='local'){
     worker=await createLocalOCR(()=>{},controller.signal);
     if(task!==job||!host.isConnected||page!==original)return;
     $('scanStatus').textContent='Reading ink…';
-    const {text,confidence}=await worker.readWriting(prepared);
+    const {text,confidence,ranges}=await worker.readWriting(prepared);
     if(!currentReading(task))return;
-    const uncertain=!text||confidence<65;
+    const uncertain=!text||confidence<65||ranges.length>0;
     guess=text;
     $('inkPhoto').src=prepared.render(prepared.angle).toDataURL('image/png');
     $('readerHint').textContent=ipad?'If Live Text is available, hold a word in the image above, copy it and paste into the draft.':'Compare the text with the original ink above.';
-    $('draft').value=text||'';flagUnclear();
+    $('draft').value=text||'';flagUnclear(ranges);
     $('showGuess').hidden=true;
     $('preview').hidden=false;
-    $('scanStatus').textContent=uncertain?'Some words were unclear. Review the image or use Write as text.':'Review the draft before adding it.';
+    $('scanStatus').textContent=reviewQueue.length?'Use Next word to check to edit uncertain words.':uncertain?'Some words were unclear. Review the image or use Write as text.':'Review the draft before adding it.';
   }catch{
     if(task===job&&page===original)$('scanStatus').textContent=controller.signal.aborted?'Reading timed out. Try a smaller page.':worker?'Reader stopped. Try again or use Scribble.':'Reader unavailable. Reopen the app online to load English files.';
   }finally{
