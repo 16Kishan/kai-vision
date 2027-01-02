@@ -159,6 +159,7 @@ export function studentDashboard(docs, pages, sessions, exams, now=new Date()) {
   const key=name=>name.normalize("NFKC").toLocaleLowerCase();
   const groups=new Map(report.subjects.map(s=>[key(s.name),s]));
   const weak=[];
+  let recoveredToday=0;
   docs.forEach((doc,id)=>{
     for(const [term,count] of Object.entries(activeTopics(doc))){
       if(count>0) weak.push({term,count,id,source:doc.name,pad:false,skip:doc.topicProgress?.[term]?.skipped===true});
@@ -179,10 +180,15 @@ export function studentDashboard(docs, pages, sessions, exams, now=new Date()) {
         if(day && entry.time<=+now)day.answered++;
       }
       const term=entry.term.trim().toLowerCase();
-      const count=entry.ok?0:(latest.get(term)?.count??0)+1;
-      latest.set(term,{count,skip:entry.skip});
+      const previous=latest.get(term);
+      const count=entry.ok?0:(previous?.count??0)+1;
+      // A second correct answer is not another recovery. A new miss reopens it.
+      const recovered=entry.ok&&(previous?.recovered||
+        (previous?.count>0&&entry.time<=+now&&reviewDayKey(entry.time)===today));
+      latest.set(term,{count,skip:entry.skip,recovered});
 
     }
+    for(const state of latest.values())if(state.recovered)recoveredToday++;
     // Only schedule questions that still exist in the edited page.
     if(!Array.from(latest.values()).some(item=>item.count))return;
     for(const {term,retry} of lectureReview(page.text||"",page.log,"page").concepts){
@@ -195,7 +201,7 @@ export function studentDashboard(docs, pages, sessions, exams, now=new Date()) {
     ({name,answered,total,correct,skipped:total-answered}));
   const upcoming=exams.map((exam,id)=>({...exam,id})).filter(e=>e.date>=today)
     .sort((a,b)=>a.date.localeCompare(b.date));
-  return {days,subjects,upcoming,weak:weak.sort((a,b)=>b.count-a.count)};
+  return {days,subjects,upcoming,recoveredToday,weak:weak.sort((a,b)=>b.count-a.count)};
 }
 
 // A time-boxed suggestion. Only the underlying study tools record completion.
@@ -219,7 +225,7 @@ export function dailyRevision(docs,{weak,upcoming},budget=30,now=new Date()){
     if(terms.length<5)terms.push(item.term);
   }
   for(const page of byPage.values()){
-    page.detail="Retry · "+page.terms.slice(0,3).join(", ")+(page.terms.length>3?" +"+(page.terms.length-3):"");
+    page.minutes=page.terms.length;
     candidates.push(page);
   }
   docs.forEach((doc,id)=>{
@@ -242,8 +248,12 @@ export function dailyRevision(docs,{weak,upcoming},budget=30,now=new Date()){
   let left=budget;
   for(const item of candidates.sort((a,b)=>a.rank-b.rank)){
     if(left<=0)break;
-    if(!item.queue&&left<5)continue;
+    if(item.type==="exam"&&left<5)continue;
     const minutes=Math.min(left,item.minutes,item.type==="exam"?Math.max(10,Math.floor(budget/2)):10);
+    if(item.type==="pad"){
+      item.terms=item.terms.slice(0,minutes);
+      item.detail="Retry · "+item.terms.slice(0,3).join(", ")+(item.terms.length>3?" +"+(item.terms.length-3):"");
+    }
     if(item.queue)item.queue=item.queue.slice(0,minutes);
     if(item.type==="quiz")item.detail="Retry · "+item.queue.slice(0,3).map(q=>q.label??q.term).join(", ");
     tasks.push({...item,minutes,partial:item.type==="exam"&&minutes<item.minutes});

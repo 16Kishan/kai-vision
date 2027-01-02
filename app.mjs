@@ -1609,7 +1609,10 @@ function renderStudentDashboard(){
     try{
       if(localStorage.getItem("kaiVisionNotepad1")!==padSnapshot)return show("Home");
     }catch{return show("Home")}
-    show("Notepad",{id,terms});
+    show("Notepad",{id,terms,returnHome:()=>{
+      show("Home");
+      $("#revision-budget")?.focus();
+    }});
   }
   renderDailyRevision(dashboard,practicePage);
   const metric=$("#weekly-metric");
@@ -1657,12 +1660,24 @@ function renderStudentDashboard(){
 
 function renderDailyRevision(data,practicePage){
   const select=$("#revision-budget"),list=$("#revision-tasks");
+  const preference="kaiRevisionBudget1";
+  try{
+    const saved=JSON.parse(localStorage.getItem(preference));
+    if(saved?.day===dayKey()&&[15,30,60].includes(saved.minutes))select.value=String(saved.minutes);
+  }catch{}
+  const pending=data.weak.filter(item=>item.pad).length;
   function refresh(){
     const tasks=dailyRevision(docs,data,Number(select.value));
     list.replaceChildren();
     $("#revision-summary").textContent=tasks.length?
       "About "+tasks.reduce((sum,t)=>sum+t.minutes,0)+" min planned":
       "Nothing due right now. Add a plan in Planner or import notes to get started.";
+    if(data.recoveredToday||pending){
+      const progress=document.createElement("small");
+      progress.id="pad-revision-progress";
+      progress.textContent="Notepad · "+data.recoveredToday+" resolved today · "+pending+" left to retry";
+      $("#revision-summary").append(document.createElement("br"),progress);
+    }
     for(const task of tasks){
       const row=document.createElement("div");
       row.className="revision-task";
@@ -1685,6 +1700,10 @@ function renderDailyRevision(data,practicePage){
       list.append(row);
     }
   }
-  select.onchange=refresh;
+  select.onchange=()=>{
+    if(dayKey()!==dayKey(data.days.at(-1).date))return show("Home");
+    try{localStorage.setItem(preference,JSON.stringify({day:dayKey(),minutes:Number(select.value)}))}catch{}
+    refresh();
+  };
   refresh();
 }
