@@ -115,7 +115,8 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #sheetList label{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--hair);padding:10px 0;overflow-wrap:anywhere;cursor:pointer}
 #sheetList input{flex:none;width:18px;height:18px;accent-color:var(--ink)}
 #quickInk{display:none}
-#splitBar #quickInk{display:inline-flex;font-size:14px}
+#splitQuick:empty{display:none}
+#splitQuick #quickInk{display:inline-flex;font-size:14px}
 #inkReview{width:min(94%,620px);max-height:88dvh;overflow:auto}
 #inkReview #preview{margin:10px 0;padding:12px}
 #inkReview textarea{display:block;width:100%;font-size:17px;user-select:text;-webkit-user-select:text}
@@ -140,8 +141,6 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 #wideView #advanced label{white-space:normal}
 #wideView #inkKit{flex-basis:100%;justify-content:center}
 #wideView #extras{width:min(730px,95%)}
-#splitNotes #inkKit{padding:6px;flex-wrap:nowrap;overflow:auto}
-#splitNotes #inkKit>*{flex:none}
 #splitNotes #textTools{padding-inline:8px}
 #textGrip{touch-action:none;cursor:grab}
 #clearInk{color:var(--ink)}
@@ -211,12 +210,19 @@ nav svg,#tools,#leave,#extras,#noticePad{display:none}
 @container(max-width:740px){
  #editor>header #subject{flex-basis:100%;font-size:26px}
  #editor>header button{font-size:13px;padding:8px 7px}
- :host > #editor nav #sizeRail{flex:1 1 180px;min-width:0}
+ :host > #editor nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;padding:4px}
+ :host > #editor nav>button:where(:not(#favourites button)){min-width:0;padding:0;min-height:44px}
+ :host > #editor nav #preferences{margin:0;font-size:0;gap:0}
+ :host > #editor nav #favourites{order:2;grid-column:span 3;justify-content:space-evenly}
+ :host > #editor nav #favourites button{width:33%;max-width:44px}
+ :host > #editor nav #sizeRail{order:2;grid-column:span 5;min-width:0;gap:4px;padding:0 4px}
  :host > #editor nav #sizeRail input[type=range]{flex:1;min-width:32px}
- :host > #editor nav #favourites{order:2}
- :host > #editor nav #preferences{margin:0}
- :host > #editor nav #zoom,:host > #editor nav label{order:3}
- :host > #editor nav button:where(:not(#favourites button)){padding:5px 8px}
+ :host > #editor nav #zoom,:host > #editor nav label{order:3;grid-column:span 4;justify-self:center}
+ :host > #editor nav #zoom{max-width:100%}
+ :host > #editor nav #favourites:has(+ #sizeRail[hidden]){grid-column:span 8}
+}
+@container(max-width:410px){
+ :host > #editor nav #sizeDot{display:none}
 }
 /* One compact settings panel, shared by both writing layouts. */
 #preferencesPanel:not([hidden]),#wideView #extras:not([hidden]){display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:9px;padding:12px}
@@ -1699,7 +1705,7 @@ $('preferencesPanel').prepend(groupBar);
 function selectCategory(category){
   for(const tab of groupBar.children)tab.setAttribute('aria-pressed',String(tab.textContent===category));
   for(const el of groupBar.parentElement.querySelectorAll('[data-category]')){
-    el.classList.toggle('otherCategory',el.dataset.category!==category);
+    el.classList.toggle('otherCategory',!el.closest('#splitQuick')&&el.dataset.category!==category);
   }
   groupBar.parentElement.scrollTop=0;
 }
@@ -1724,7 +1730,10 @@ function togglePanel(id,open){
   $(id==='file'?'fileToggle':'preferences').setAttribute('aria-expanded',String(open));
 }
 $('fileToggle').onclick=()=>{togglePanel('preferences',false);togglePanel('file',$('filePanel').hidden)};
-$('preferences').onclick=()=>{togglePanel('file',false);togglePanel('preferences',$('preferencesPanel').hidden)};
+$('preferences').onclick=()=>{
+  if($('splitNotes').hidden)togglePanel('file',false);
+  togglePanel('preferences',$('preferencesPanel').hidden);
+};
 $('backToInk').onclick=()=>$('subject').scrollIntoView({block:'center'});
 $('studyJump').onclick=()=>{
   $('studyHeading').focus({preventScroll:true});
@@ -2064,7 +2073,15 @@ function splitNotes(on){
   const pane=$('splitNotes');
   if(on===!pane.hidden)return true;
   if(on){
-    for(const [id,parent] of [['subject','splitHead'],['pages','splitHead'],['save','splitHead'],['statusLine','splitStatus'],['quickInk','splitBar'],['pen','splitBar'],['marker','splitBar'],['erase','splitBar'],['favourites','splitBar'],['sizeRail','splitBar'],['pan','splitBar'],['lassoTool','splitBar'],['allInk','splitBar'],['pasteInk','splitBar'],['clearInk','splitBar'],['appendPage','splitBar'],['undo','splitBar'],['redo','splitBar'],['ink','splitBar'],['weight','splitBar'],['zoom','splitBar'],['paper','splitBar'],['pencil','splitBar'],['inkKit','splitNotes'],['advanced','splitNotes'],['selection','splitNotes'],['viewport','splitNotes'],['textTools','splitNotes'],['notes','splitNotes']]){
+    togglePanel('preferences',false);
+    const sections={
+      splitHead:['subject','pages','save'],
+      splitStatus:['statusLine'],
+      splitBar:['pen','marker','erase','pan','lassoTool','undo','redo','preferences','sizeRail','zoom'],
+      splitQuick:['favourites','pencil','appendPage','quickInk'],
+      splitNotes:['preferencesPanel','selection','viewport','textTools','notes']
+    };
+    for(const [parent,ids] of Object.entries(sections))for(const id of ids){
       const element=id==='pencil'?$(id).parentElement:$(id);
       const slot=document.createComment(id);
       element.before(slot);moved.push({slot,element});
@@ -2072,6 +2089,7 @@ function splitNotes(on){
     }
   }else{
     if(review.open)hideReading();
+    togglePanel('preferences',false);
     for(const {slot,element} of moved)slot.replaceWith(element);
     moved.length=0;
     $('zoom').value='100';c.style.removeProperty('--scale');
@@ -2082,6 +2100,12 @@ function splitNotes(on){
   return true;
 }
 pdfInk(root,pencil,download,splitNotes);
+const splitQuick=document.createElement('div');
+splitQuick.id='splitQuick';
+$('preferencesPanel').prepend(splitQuick);
+$('splitBar').addEventListener('click',e=>{
+  if(!e.target.closest('#preferences'))togglePanel('preferences',false);
+});
 viewport.addEventListener('scroll',syncDetail,{passive:true});
 const resolutionObserver=new ResizeObserver(syncDetail);
 resolutionObserver.observe(viewport);

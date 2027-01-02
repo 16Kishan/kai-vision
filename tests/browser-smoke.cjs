@@ -664,6 +664,14 @@ function syntheticPdf() {
     assert.equal(await page.locator("nav button svg").count(),11);
     await page.getByRole("button",{name:"Notepad",exact:true}).click();
     assert.ok((await page.locator("#pad").boundingBox()).y<435);
+    const noteBar=page.locator("#editor nav");
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:844});
+      assert.ok(await noteBar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      const row=await noteBar.locator(":scope > button:visible").evaluateAll(nodes=>nodes.map(n=>n.offsetTop));
+      assert.equal(row.length,8);
+      assert.equal(new Set(row).size,1);
+    }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.locator("#subject").fill("Lecture test");
     await page.locator("#pad").click();
@@ -813,6 +821,20 @@ function syntheticPdf() {
     await page.locator("#pSplit").click();
     const splitPane=page.locator("#splitNotes");
     const pdfPane=page.locator("#pdfPane");
+    const splitTools=page.locator("#splitBar");
+    for(const width of [320,768,1024,390]){
+      await page.setViewportSize({width,height:844});
+      assert.ok(await splitTools.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Split toolbar overflow at "+width);
+      assert.ok((await splitTools.boundingBox()).height<110);
+    }
+    assert.ok(await splitPane.locator("#preferencesPanel").isHidden());
+    await splitTools.locator("#preferences").click();
+    for(const id of ["pencil","quickInk","appendPage","favourites"])assert.ok(await splitPane.locator("#"+id).isVisible(),id);
+    await splitPane.locator("#categoryEraser").click();
+    assert.ok(await splitPane.locator("#eraseType").isVisible());
+    assert.ok(await splitPane.locator("#weight").isHidden());
+    await splitTools.locator("#pen").click();
+    assert.ok(await splitPane.locator("#preferencesPanel").isHidden());
     const mobilePane=await splitPane.boundingBox(),mobilePdf=await pdfPane.boundingBox();
     assert.ok(mobilePane.y>=mobilePdf.y+mobilePdf.height-1);
     await page.setViewportSize({width:1024,height:768});
