@@ -16,6 +16,11 @@ export function pdfInk(root,pencil,download,splitNotes){
   #pJumpForm{display:flex;gap:5px;align-items:center;font-size:14px}
   #pJump{width:66px;padding:7px}
   #pLinks{max-width:138px}
+  #pNoteBox{padding:6px 10px;border-bottom:1px solid var(--hair);max-height:32dvh;overflow:auto}
+  #pNoteBox textarea{margin:4px 0;min-height:48px;height:10dvh;user-select:text;-webkit-user-select:text;resize:vertical}
+  #pNoteBox footer{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+  #pNoteBox small{font-size:12px}
+  #pNote[aria-expanded=true]{background:var(--ink);color:var(--panel)}
   #pdfStage{flex:1;overflow:auto;background:var(--rail);overscroll-behavior:contain}
   #pdfStage canvas{background:white;border:none;margin:auto;max-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   #pdfMessage{padding:6px 12px;overflow-wrap:anywhere}
@@ -61,14 +66,19 @@ export function pdfInk(root,pencil,download,splitNotes){
   <div id=pdfPane><nav aria-label="PDF tools">
   <button id=pSplit aria-pressed=false>Split screen</button><button id=pClose>Close</button>
   <button id=pBack aria-label="Previous PDF page">←</button><form id=pJumpForm><input type=number required min=1 step=1 inputmode=numeric aria-label="PDF page number" id=pJump><span id=pNumber></span><button>Go</button></form><button id=pNext aria-label="Next PDF page">→</button>
-  <button id=pPin>Bookmark</button><select id=pLinks aria-label="PDF quick links"></select>
-  <select id=pMode aria-label="PDF drawing tool"><option>Pen</option><option>Highlight</option><option>Eraser</option><option>Pan</option></select>
+  <button id=pNote aria-controls=pNoteBox aria-expanded=false>Quick note</button><button id=pPin>Bookmark</button><select id=pLinks aria-label="PDF quick links"></select>
+  <select id=pMode aria-label="PDF drawing tool"><option>Pen</option><option>Highlight</option><option value="Straight">Straight highlight</option><option>Eraser</option><option>Pan</option></select>
   <input type=color value="#213a90" id=pColor aria-label="PDF ink colour">
   <select id=pSize aria-label="PDF thickness"><option value=2>Fine</option><option value=4 selected>Medium</option><option value=8>Bold</option></select>
   <button id=pUndo>Undo</button><button id=pRedo>Redo</button>
   <select id=pZoom aria-label="PDF zoom"><option value=100>Fit width</option><option value=150>150%</option><option value=200>200%</option><option value=300>300%</option></select>
   <label><input type=checkbox id=pOnly> Pen only</label>
   <button id=pExport class=on>Download annotated PDF</button></nav>
+  <div id=pNoteBox hidden>
+    <label for=pNoteText id=pNoteLabel></label>
+    <textarea id=pNoteText maxlength=4000 placeholder="Write a thought or question about this page"></textarea>
+    <footer><small role=status id=pNoteStatus></small><button id=pNotesDownload>Download notes</button></footer>
+  </div>
   <small id=pdfMessage role=status></small>
   <div id=pdfStage><canvas id=pSurface aria-label="PDF writing surface"></canvas></div></div>
   <div id=splitNotes role=region aria-label="Study notes" hidden>
@@ -93,6 +103,50 @@ export function pdfInk(root,pencil,download,splitNotes){
   const message=text=>$("pdfMessage").textContent=text;
   const strokes=()=>marks[number]??=[];
   let bookmarks=new Set();
+  let notes={},notesRaw=null,noteDirty=false,notesAvailable=false;
+  const field=$("pNoteText");
+  function notePages(){
+    return Object.keys(notes).map(Number).filter(validPage).sort((a,b)=>a-b);
+  }
+  function loadNotes(){
+    notesRaw=localStorage.getItem(key+":notes");
+    const saved=JSON.parse(notesRaw??"{}");
+    if(!saved||Array.isArray(saved)||typeof saved!=="object"||
+      !Object.entries(saved).every(([n,text])=>String(+n)===n&&validPage(+n)&&typeof text==="string"))return;
+    notes=saved;
+    notesAvailable=true;
+  }
+  function noteInfo(){
+    $("pNote").textContent=notes[number]?"View note":"Quick note";
+    $("pNoteLabel").textContent="Page "+number+" · "+file.name;
+    $("pNotesDownload").disabled=!notePages().length;
+    $("pNoteStatus").textContent=noteDirty?"Not saved. Download notes before closing.":notes[number]?"Saved on this device":"Only on this device · Separate from PDF";
+  }
+  $("pNote").onclick=()=>{
+    const box=$("pNoteBox");
+    box.hidden=!box.hidden;
+    $("pNote").setAttribute("aria-expanded",String(!box.hidden));
+    if(!box.hidden)field.focus();
+  };
+  field.oninput=()=>{
+    if(!notesAvailable||busy||!ready)return;
+    const had=!!notes[number];
+    if(field.value.trim())notes[number]=field.value;else delete notes[number];
+    noteDirty=true;
+    try{
+      if(localStorage.getItem(key+":notes")===notesRaw){
+        const value=JSON.stringify(notes);
+        localStorage.setItem(key+":notes",value);
+        notesRaw=value;noteDirty=false;
+      }
+    }catch{}
+    noteInfo();
+    if(had!==!!notes[number])refreshPages();
+  };
+  $("pNotesDownload").onclick=()=>{
+    const entries=notePages().map(n=>"Page "+n+"\n"+notes[n]);
+    download(new Blob([[file.name,...entries].join("\n\n")],{type:"text/plain;charset=utf-8"}),".txt",file.name.replace(/\.pdf$/i,"").slice(0,80)+" notes");
+  };
   const validPage=n=>Number.isInteger(n)&&n>=1&&n<=doc.numPages;
   function readBookmarks(){
     const saved=JSON.parse(localStorage.getItem(key+":bookmarks")||"[]");
@@ -104,6 +158,8 @@ export function pdfInk(root,pencil,download,splitNotes){
     menu.replaceChildren(new Option("Quick links",""));
     const groups=[
       ["Bookmarks",[...bookmarks]],
+      ["Notes",notePages()],
+      ["Highlights",Object.keys(marks||{}).map(Number).filter(n=>validPage(n)&&marks[n]?.some(line=>line.tool==="Highlight"))],
       ["Pages with strokes",Object.keys(marks||{}).map(Number).filter(n=>validPage(n)&&marks[n]?.length)]
     ];
     for(const [name,pages] of groups){
@@ -150,6 +206,7 @@ export function pdfInk(root,pencil,download,splitNotes){
     $("pUndo").disabled=busy||!marks?.[number]?.length;
     $("pRedo").disabled=busy||!redo?.[number]?.length;
     $("pExport").disabled=busy||!ready;
+    $("pNote").disabled=field.disabled=busy||!ready||!notesAvailable;
     refreshPages();
   }
   function save(){
@@ -215,14 +272,21 @@ export function pdfInk(root,pencil,download,splitNotes){
     busy=true;ready=false;number=n;controls();
     try{
       await render(n);stage.scrollTo(0,0);ready=true;
+      try{localStorage.setItem(key+":lastPage",String(n))}catch{}
       message(dirty?"Unsaved ink. Download before closing.":"Ink stays on this device. Choose Pan to scroll.");
     }catch{message("Could not render this page. Try another page or PDF.")}
-    finally{busy=false;controls()}
+    finally{
+      field.value=notes[n]||"";
+      noteInfo();
+      busy=false;controls();
+    }
   }
   $("pdfAnnotate").onclick=()=>{input.value="";input.click()};
   input.onchange=async()=>{
     file=input.files[0];if(!file)return;
     busy=true;ready=false;dirty=false;number=1;marks={};redo={};doc=null;bookmarks=new Set();
+    notes={};notesRaw=null;noteDirty=false;notesAvailable=false;
+    field.value="";$("pNoteBox").hidden=true;$("pNote").setAttribute("aria-expanded","false");
     $("pOnly").checked=pencil.checked;mode.value="Pen";mode.onchange();
     $("pZoom").value="100";$("pZoom").onchange();
     controls();view.showModal();message("Opening PDF on this device…");
@@ -234,16 +298,21 @@ export function pdfInk(root,pencil,download,splitNotes){
       raw=localStorage.getItem(key);marks=JSON.parse(raw)??{};
       doc=await pdf.getDocument({data,isEvalSupported:false}).promise;
       try{bookmarks=readBookmarks()}catch{}
-      await show(1);
+      let last=1;
+      try{last=Number(localStorage.getItem(key+":lastPage"))}catch{}
+      try{loadNotes()}catch{}
+      await show(validPage(last)?last:1);
+      if(!notesAvailable)message("Page notes unavailable. Existing notes have been left unchanged.");
     }catch{busy=false;controls();message("Cannot open this PDF. Check browser storage and choose an unlocked file.")}
   };
   const colors={Pen:"#213a90",Highlight:"#35ce91"};
+  const currentTool=()=>mode.value==="Straight"?"Highlight":mode.value;
   mode.onchange=()=>{
     surface.style.touchAction=mode.value==="Pan"?"auto":"none";
-    $("pColor").hidden=!colors[mode.value];
-    if(colors[mode.value])$("pColor").value=colors[mode.value];
+    $("pColor").hidden=!colors[currentTool()];
+    if(colors[currentTool()])$("pColor").value=colors[currentTool()];
   };
-  $("pColor").oninput=e=>colors[mode.value]=e.target.value;
+  $("pColor").oninput=e=>colors[currentTool()]=e.target.value;
   $("pZoom").onchange=e=>surface.style.width=$("pZoom").value+"%";
   $("pBack").onclick=()=>show(number-1);
   $("pNext").onclick=()=>show(number+1);
@@ -262,8 +331,8 @@ export function pdfInk(root,pencil,download,splitNotes){
     if(!ready||busy||active||mode.value==="Pan"||e.button!==0)return;
     if(e.pointerType==="pen")$("pOnly").checked=true;
     if($("pOnly").checked&&e.pointerType!=="pen")return;
-    const tool=mode.value;
-    active={id:e.pointerId,pen:e.pointerType==="pen",line:{tool,color:$("pColor").value,width:+$("pSize").value*(tool==="Pen"?1:8),points:[point(e)]}};
+    const tool=currentTool();
+    active={straight:mode.value==="Straight",id:e.pointerId,pen:e.pointerType==="pen",line:{tool,color:$("pColor").value,width:+$("pSize").value*(tool==="Pen"?1:8),points:[point(e)]}};
     captureInk(surface,e.pointerId);
     paintPatch(active.line,active.line.points);
   };
@@ -271,6 +340,13 @@ export function pdfInk(root,pencil,download,splitNotes){
     if(active?.id!==e.pointerId)return;
     const line=active.line;
     const rect=surface.getBoundingClientRect(),start=line.points.length-1;
+    if(active.straight){
+      const [x]=point(e,rect),origin=line.points[0];
+      line.points=[origin,[x,origin[1]]];
+      // Repaint from saved vectors so reversing direction leaves no trailing mark.
+      redraw();paintPatch(line,line.points);
+      return;
+    }
     function append(sample){
       const next=point(sample,rect),last=line.points.at(-1);
       if(last[0]!==next[0]||last[1]!==next[1])line.points.push(next);
@@ -309,10 +385,10 @@ export function pdfInk(root,pencil,download,splitNotes){
   view.oncancel=e=>{e.preventDefault();$("pClose").click()};
   $("pClose").onclick=()=>{
     if(busy||active)return;
-    if(dirty&&!confirm("Close without saving the latest ink?"))return;
+    if((dirty||noteDirty)&&!confirm("Close without saving the latest "+(dirty&&noteDirty?"ink and notes":dirty?"ink":"notes")+"?"))return;
     if(!setSplit(false))return;
     view.close();doc?.destroy();doc=null;
     for(const c of [surface,base,ink])c.width=c.height=0;
-    marks=redo=raw=file=null;input.value="";
+    marks=redo=raw=file=null;notes={};field.value="";$("pNoteLabel").textContent="";input.value="";
   };
 }
