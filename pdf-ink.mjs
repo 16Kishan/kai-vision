@@ -1,3 +1,4 @@
+import {isImage,imageCanvas,pdfCanvas,createLocalOCR,scanLayout,MAX_SCAN_PAGES} from "./ocr.mjs";
 import {captureInk,pencilBridge} from "./pad-data.mjs";
 import {pdfWriter} from "./pad-export.mjs";
 
@@ -5,7 +6,7 @@ export function pdfInk(root,pencil,download,splitNotes){
   const $=id=>root.getElementById(id);
   const view=document.createElement("dialog");
   view.id="pdfStudio";
-  view.setAttribute("aria-label","Annotate PDF");
+  view.setAttribute("aria-label","Annotate PDF or photo");
   view.innerHTML=`<style>
   #pdfStudio{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:none;border-radius:0;overscroll-behavior:none}
   #pdfStudio[open]{display:flex;flex-direction:column}
@@ -88,6 +89,8 @@ export function pdfInk(root,pencil,download,splitNotes){
     <button id=pSearch>Search</button><button type=button id=pEndFind aria-label="Close search">×</button>
     <select hidden id=pMatches aria-label="PDF search results"></select>
     <button type=button id=pPrevHit aria-label="Previous match">↑</button><button type=button id=pNextHit aria-label="Next match">↓</button>
+    <button type=button id=pScan hidden>Scan pages</button>
+    <button type=button id=pStop hidden>Stop</button>
     <small role=status id=pFindStatus></small>
   </form>
   <div id=pNoteBox hidden>
@@ -102,7 +105,7 @@ export function pdfInk(root,pencil,download,splitNotes){
     <nav id=splitBar aria-label="Notepad tools"></nav><div id=splitStatus></div>
   </div>`;
   const input=document.createElement("input");
-  input.type="file";input.accept=".pdf,application/pdf";input.hidden=true;input.id="pdfSource";
+  input.type="file";input.accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp";input.hidden=true;input.id="pdfSource";
   root.append(input,view);
   function setSplit(on){
     if(!splitNotes(on))return false;
@@ -116,7 +119,7 @@ export function pdfInk(root,pencil,download,splitNotes){
   const base=document.createElement("canvas"),ink=document.createElement("canvas");
   const g=surface.getContext("2d"),brush=ink.getContext("2d");
   let doc,file,key,raw,marks,redo,number,busy=false,active=null,dirty=false,ready=false;
-  const search=pdfSearch($,()=>({doc,busy,number,ready,active}),show);
+  const search=pdfSearch($,()=>({doc,busy,number,ready,active,photo:file&&isImage(file)}),show);
   const message=text=>$("pdfMessage").textContent=text;
   const strokes=()=>marks[number]??=[];
   let bookmarks=new Set();
@@ -311,9 +314,16 @@ export function pdfInk(root,pencil,download,splitNotes){
     try{
       const pdf=await import("./pdf.min.mjs");
       pdf.GlobalWorkerOptions.workerSrc="./pdf.worker.min.mjs";
-      const data=await file.arrayBuffer();
+      let data=await file.arrayBuffer();
       key="kaiVisionPdfInk1:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data))).join("-");
       raw=localStorage.getItem(key);marks=JSON.parse(raw)??{};
+      if(isImage(file)){
+        const photo=await imageCanvas(file);
+        const writer=pdfWriter();
+        writer.addImage(photo,photo.width/2,photo.height/2);
+        photo.width=photo.height=0;
+        data=await writer.finish().arrayBuffer();
+      }
       doc=await pdf.getDocument({data,isEvalSupported:false}).promise;
       try{bookmarks=readBookmarks()}catch{}
       let last=1;
@@ -415,10 +425,14 @@ export function pdfInk(root,pencil,download,splitNotes){
 function pdfSearch($,state,show){
   const box=$("pFindBox"),query=$("pQuery"),list=$("pMatches"),layer=$("pHits");
   const status=text=>$("pFindStatus").textContent=text;
-  let hits=[],current=-1,job=0,running=false;
+  let hits=[],current=-1,job=0,running=false,controller=null;
+  const scans=new Map();
+  const scanButton=$("pScan"),stop=$("pStop");
   function refresh(){
     const {busy,number,ready}=state();
     $("pSearch").disabled=busy||running;
+    scanButton.disabled=busy||running;
+    stop.hidden=!running;
     list.hidden=!hits.length;
     list.disabled=busy;
     for(const id of ["pPrevHit","pNextHit"])$(id).disabled=busy||!hits.length;
@@ -435,6 +449,8 @@ function pdfSearch($,state,show){
     }
   }
   function reset(){
+    controller?.abort();controller=null;
+    scanButton.hidden=true;
     job++;running=false;hits=[];current=-1;
     list.replaceChildren();status("");refresh();
   }
@@ -464,38 +480,71 @@ function pdfSearch($,state,show){
   $("pPrevHit").onclick=()=>jump(current-1);
   $("pNextHit").onclick=()=>jump(current+1);
   list.onchange=()=>jump(list.selectedIndex);
-  box.onsubmit=async e=>{
-    e.preventDefault();
+  stop.onclick=()=>{reset();status("Search stopped.")};
+  scanButton.onclick=()=>find(true,true);
+  box.onsubmit=e=>{e.preventDefault();find(state().photo)};
+  async function find(scan,more=false){
     const {doc,busy,active}=state();
     if(!doc||busy||active||running)return;
-    if(hits.length)return jump(current+1);
+    if(hits.length&&!more)return jump(current+1);
     const term=query.value.trim().replace(/\s+/g," ");
     if(!term){status("Enter a word or phrase.");return}
-    const token=++job,results=[];
-    let hasText=false,errors=0;
+    reset();
+    controller=new AbortController();
+    const {signal}=controller,token=job,results=[];
+    let hasText=false,errors=0,pending=0,scanned=0,reader=null,failed=false;
     running=true;refresh();
-    for(let n=1;n<=doc.numPages;n++){
-      status("Searching page "+n+" of "+doc.numPages);
-      try{
-        const page=await doc.getPage(n);
-        if(token!==job)return;
-        const content=await page.getTextContent();
-        if(token!==job)return;
-        if(content.items.some(item=>item.str?.trim()))hasText=true;
-        const viewport=page.getViewport({scale:1});
-        results.push(...pageMatches(content,viewport,n,term,500-results.length));
-        if(results.length>=500)break;
-      }catch{if(token!==job)return;errors++}
+    try{
+      for(let n=1;n<=doc.numPages;n++){
+        status("Searching page "+n+" of "+doc.numPages);
+        try{
+          let layout=scans.get(n);
+          if(!layout){
+            const page=await doc.getPage(n);
+            if(signal.aborted)return;
+            const content=await page.getTextContent();
+            if(signal.aborted)return;
+            if(content.items.some(item=>item.str?.trim())){
+              layout={content,viewport:page.getViewport({scale:1})};
+            }else{
+              if(!scan||scanned>=MAX_SCAN_PAGES||failed){pending++;continue}
+              status("Reading English on device · Page "+n+" of "+doc.numPages);
+              try{
+                reader??=await createLocalOCR(undefined,signal);
+              }catch(err){failed=true;throw err}
+              if(signal.aborted)return;
+              const canvas=await pdfCanvas(page);
+              try{
+                if(signal.aborted)return;
+                const {tsv}=await reader.recognize(canvas,true);
+                if(signal.aborted)return;
+                layout=scanLayout(tsv,canvas.width,canvas.height);
+                scans.set(n,layout);scanned++;
+              }finally{canvas.width=canvas.height=0}
+            }
+          }
+          if(layout.content.items.length)hasText=true;
+          results.push(...pageMatches(layout.content,layout.viewport,n,term,500-results.length));
+          if(results.length>=500)break;
+        }catch{if(signal.aborted)return;errors++}
+      }
+    }finally{
+      if(reader&&!signal.aborted)await reader.close().catch(()=>{});
     }
+    if(token!==job)return;
+    controller=null;
+    scanButton.hidden=!pending&&!failed;
+    scanButton.textContent=failed?"Retry OCR":scans.size?"Scan more pages":"Scan pages";
     running=false;hits=results;
     for(const [i,hit] of hits.entries())list.append(new Option((i+1)+" · Page "+hit.page,String(i)));
     const summary=hits.length===500?"First 500 matches":hits.length?hits.length+(hits.length===1?" match":" matches"):
-      hasText?"No matches.":"No searchable text. Scanned pages need OCR.";
-    status(summary+(errors?" · "+errors+" pages unavailable":""));
+      hasText?"No matches.":scans.size?"No English text detected.":"No searchable text.";
+    status((failed?"English reader unavailable. Reopen online to prepare offline files.":summary)+
+      (pending&&!failed?" · "+pending+" unscanned · English OCR on device":"")+(errors?" · "+errors+" pages unavailable":""));
     refresh();
     if(hits.length)await jump(0);
   };
-  return {refresh,close(){if(!box.hidden)toggle(false)}};
+  return {refresh,close(){if(!box.hidden)toggle(false);scans.clear()}};
 }
 
 function pageMatches({items,styles},viewport,page,term,limit){
