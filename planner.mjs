@@ -1,5 +1,5 @@
 import {examWeek} from "./focus.mjs";
-import { deck, index, quizCard, quizQuestions } from "./engine.mjs";
+import { deck, index, quizCard, quizQuestions, lectureReview } from "./engine.mjs";
 import {activeTopics,topicNeed} from "./integrity.mjs";
 import { reviewStats, reviewQueue, cardPriority } from "./review.mjs";
 import {reviewDayKey} from "./backup.mjs";
@@ -178,10 +178,17 @@ export function studentDashboard(docs, pages, sessions, exams, now=new Date()) {
         const day=calendar.get(reviewDayKey(entry.time));
         if(day && entry.time<=+now)day.answered++;
       }
-      latest.set(key(entry.term.trim()),entry);
+      const term=entry.term.trim().toLowerCase();
+      const count=entry.ok?0:(latest.get(term)?.count??0)+1;
+      latest.set(term,{count,skip:entry.skip});
+
     }
-    for(const {term,ok,skip} of latest.values()){
-      if(!ok)weak.push({term,skip,count:1,id,source:page.title,pad:true});
+    // Only schedule questions that still exist in the edited page.
+    if(!Array.from(latest.values()).some(item=>item.count))return;
+    for(const {term,retry} of lectureReview(page.text||"",page.log,"page").concepts){
+      if(!retry)continue;
+      const {skip,count}=latest.get(term.toLowerCase());
+      weak.push({term,skip,count,id,source:page.title||"Untitled",pad:true});
     }
   });
   const subjects=Array.from(groups.values(),({name,answered,total,correct})=>
@@ -208,10 +215,11 @@ export function dailyRevision(docs,{weak,upcoming},budget=30,now=new Date()){
   for(const item of weak){
     if(!item.pad)continue;
     if(!byPage.has(item.id))byPage.set(item.id,{type:"pad",id:item.id,title:item.source||"Notepad",rank:1,minutes:5,terms:[]});
-    byPage.get(item.id).terms.push(item.term);
+    const terms=byPage.get(item.id).terms;
+    if(terms.length<5)terms.push(item.term);
   }
   for(const page of byPage.values()){
-    page.detail="Retry missed or skipped terms · "+page.terms.slice(0,3).join(", ");
+    page.detail="Retry · "+page.terms.slice(0,3).join(", ")+(page.terms.length>3?" +"+(page.terms.length-3):"");
     candidates.push(page);
   }
   docs.forEach((doc,id)=>{

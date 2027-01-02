@@ -673,6 +673,15 @@ function syntheticPdf() {
     await page.locator("#closeQuiz").click();
     assert.match(await page.locator("#stats").innerText(),/Skipped · Paging/);
     await page.locator("#retry").click();
+    await page.locator("#closeQuiz").click();
+    await page.getByRole("button",{name:"Home",exact:true}).click();
+    await page.locator("#student-weak button").filter({hasText:"Stack"}).click();
+    assert.equal(await page.locator("#promptText").innerText(),"Last in first out");
+    assert.match(await page.locator("#count").innerText(),/1 \/ 1/);
+    await page.locator("#closeQuiz").click();
+    await page.getByRole("button",{name:"Home",exact:true}).click();
+    await page.locator("#revision-tasks").getByRole("button",{name:"Practice now"}).click();
+    assert.match(await page.locator("#count").innerText(),/1 \/ 2/);
     for (const term of ["Paging","Stack"]) {
       await page.locator("#answer").fill(term);
       await page.locator("#form button").first().click();

@@ -2081,7 +2081,15 @@ viewport.addEventListener('scroll',syncDetail,{passive:true});
 const resolutionObserver=new ResizeObserver(syncDetail);
 resolutionObserver.observe(viewport);
 resolutionObserver.observe(c);
-openPage(Number.isInteger(requestedPage)&&db.list[requestedPage]?requestedPage:db.i);
+const practice=Array.isArray(requestedPage?.terms)?requestedPage:null;
+const destination=practice?practice.id:requestedPage;
+openPage(Number.isInteger(destination)&&db.list[destination]?destination:db.i);
+if(practice&&destination===db.i){
+  const {concepts}=lectureReview(page.text,page.log,'page');
+  const questions=new Map(concepts.filter(c=>c.retry).map(c=>[c.term,[null,c.term,c.prompt]]));
+  const selected=practice.terms.map(term=>questions.get(term)).filter(Boolean);
+  if(selected.length)begin(selected);
+}
 if(requestedPage==="resume"){
   restoreBrushSession();
   let layout;
