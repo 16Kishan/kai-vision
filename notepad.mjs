@@ -2,7 +2,7 @@ import {pdfInk} from "./pdf-ink.mjs";
 import {sheet,pagePDF,pdfWriter} from "./pad-export.mjs";
 import {cloudRequest} from "./sync-client.mjs";
 import {parseSync,digest,snapshotFits} from "./sync.mjs";
-import {inkWindow,rulerEnd,strokeHit,visibleRuns,shiftInk,validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge} from "./pad-data.mjs";
+import {inkWindow,rulerEnd,strokeHit,visibleRuns,shiftInk,validatePad,geometry,enclosed,smoothInk,tidyShape,captureInk,pencilBridge,rejectTouch,penSample} from "./pad-data.mjs";
 import {index as buildIndex,summarize,deck,lectureReview} from "./engine.mjs";
 import {createLocalOCR,prepareInk} from "./ocr.mjs";
 
@@ -477,8 +477,13 @@ function fullSheet(){
 
 function segment(l,a,b,brush=ctx){brush.globalCompositeOperation=l.erase?'destination-out':l.marker?'destination-over':'source-over';brush.strokeStyle=l.color;brush.lineWidth=l.erase?8*(l.width||5):l.marker?6*l.width:(l.width||5)*(.4+1.2*b[2]);brush.lineCap='round';brush.beginPath();brush.moveTo(...a);brush.lineTo(b[0]+.01,b[1]);brush.stroke()}
 function draw(skip){clearDrawing();for(let l of page.lines)if(!skip?.has(l)&&(!objectErase||(!hitObjects.has(l)&&l!==page.lines.at(-1))))l.points.forEach((b,i)=>segment(l,l.points[i-1]||b,b))}
-let drag=null,penDown=false;
-pencilBridge(c,()=>penDown);
+let drag=null,penDown=false,lastLift=-Infinity;
+pencilBridge(c,()=>penDown,(fallback,event)=>{
+  if(active!==fallback||!penDown)return false;
+  active=event.pointerId;
+  captureInk(c,active);
+  return true;
+});
 let selection=[],selectionPath=[],placing=false,origin=null;
 function resetSelection(){
   $('cleanupStatus').textContent='Last stroke or lasso selection';
@@ -638,12 +643,15 @@ function position(e,r=c.getBoundingClientRect()){
   return [Math.round((e.clientX-r.left)*160000/r.width)/100,Math.round((e.clientY-r.top)*96000/r.height)/100,mode==='pen'&&$('penStyle').value==='mono' ? .5 : Math.round((e.pressure||.5)*100)/100];
 }
 let objectErase=false,hitObjects=null;
-function point(b){
+function point(b,release=false){
   const l=page.lines.at(-1);
   if(['line','box','oval'].includes(mode)){
     l.points=geometry(mode,origin,mode==='line'&&$('ruler').checked?rulerEnd(origin,b):b);draw();return;
   }
   const last=l.points.at(-1);
+  if(mode==='pen'&&penDown&&$('penStyle').value==='pressure'){
+    b=penSample(last,b,Number($('stabilizer').value),release);
+  }
   if(objectErase){
     let changed=false;
     for(const line of page.lines){
@@ -710,11 +718,18 @@ c.onpointermove=e=>{
   const rect=c.getBoundingClientRect();
   // Geometry needs only the last position. Handwriting keeps every sample.
   if(!['line','box','oval'].includes(mode)){
-    for(const sample of e.getCoalescedEvents?.()||[])point(position(sample,rect));
+    let samples;
+    try{samples=e.getCoalescedEvents?.()}catch{/* Use the primary event on unsupported browsers. */}
+    for(const sample of samples||[])point(position(sample,rect));
+    // The dispatched event often repeats the final hardware sample. Applying
+    // pressure smoothing twice would make a dark knot at the same position.
+    const tail=samples?.at(-1);
+    if(tail&&tail.clientX===e.clientX&&tail.clientY===e.clientY&&tail.pressure===e.pressure)return;
   }
   point(position(e,rect));
 };
 function finish(){
+  if(penDown)lastLift=performance.now();
   drag=null;penDown=false;
   if(active===null)return;
   active=null;
@@ -750,7 +765,7 @@ c.onlostpointercapture=c.onpointerup=c.onpointercancel=e=>{
   const end=active===e.pointerId&&e.type==='pointerup'?position(e):null;
   if(end){
     const last=page.lines.at(-1)?.points.at(-1);
-    if(last&&Math.hypot(last[0]-end[0],last[1]-end[1])>.5)point(end);
+    if(last&&Math.hypot(last[0]-end[0],last[1]-end[1])>.5)point(end,!e.pressure);
   }
   const returnTool=end&&mode==='erase'&&$('autoReturn').checked;
   const extend=end&&mode==='pen'&&$('autoSheet').checked&&end[1]>=938;
@@ -1771,7 +1786,7 @@ c.addEventListener('pointerdown',e=>{
   if(penDown){e.preventDefault();e.stopImmediatePropagation();return}
   if(e.pointerType!=='touch')return;
   // Ignore contact before any touch capture, stroke creation or pinch handling.
-  if(pencil.checked&&mode!=='pan'){
+  if(rejectTouch(e,penDown,performance.now()-lastLift,pencil.checked,mode==='pan')){
     e.preventDefault();e.stopImmediatePropagation();return;
   }
   fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});

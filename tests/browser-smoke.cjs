@@ -295,6 +295,34 @@ function syntheticPdf() {
     assert.deepEqual(penRecovery,[1,2,2]);
     for(let n=0;n<3;n++)await tablet.locator("#undo").click();
     assert.equal(await strokeCount(),0);
+    // One physical contact reported through both Safari event streams must
+    // create one stroke, even with finger drawing explicitly enabled.
+    await tablet.locator("#pencil").uncheck();
+    const handoff=await pad.evaluate(canvas=>{
+      const box=canvas.getBoundingClientRect();
+      const emit=(type,id,x,pressure,pointerType="pen",width=1)=>{
+        const event=new PointerEvent(type,{pointerId:id,pointerType,width,height:width,pressure,
+          clientX:box.left+x,clientY:box.top+65,cancelable:true});
+        if(type==="pointermove")Object.defineProperty(event,"getCoalescedEvents",{value:()=>{throw Error("unavailable")}});
+        canvas.dispatchEvent(event);
+      };
+      const touch=(id,width)=>{
+        emit("pointerdown",id,50,.5,"touch",width);
+        emit("pointerup",id,90,0,"touch",width);
+      };
+      const start=new Event("touchstart",{cancelable:true});
+      Object.defineProperty(start,"changedTouches",{value:[{identifier:18,touchType:"stylus",force:.2,clientX:box.left+10,clientY:box.top+65}]});
+      canvas.dispatchEvent(start);
+      emit("pointerdown",777,10,.2);
+      touch(801,52);
+      emit("pointermove",777,46,.2);
+      emit("pointerup",777,60,0);
+      touch(802,8);
+      return JSON.parse(localStorage.kaiVisionNotepad1).list[0].lines.map(l=>l.points.map(p=>p[2]));
+    });
+    assert.deepEqual(handoff,[[.2,.2,.2]]);
+    await tablet.locator("#undo").click();
+    await tablet.locator("#pencil").check();
     const burst=await pad.evaluate(canvas=>{
       const box=canvas.getBoundingClientRect();
       const event=(type,x,id)=>new PointerEvent(type,{pointerId:id,pointerType:"pen",pressure:.5,
