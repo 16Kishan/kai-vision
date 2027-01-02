@@ -62,3 +62,28 @@ test("ruler snaps to 15 degree steps and clips to paper",()=>{
   assert.equal(v,960);
   assert.ok(Math.abs(u-v)<.001);
 });
+
+import {penSample,rejectTouch} from "./pad-data.mjs";
+test("pressure smoothing preserves pen location, responds to travel and avoids lift blobs",()=>{
+  const start=[2,5,.2],next=[3,5,.9];
+  assert.equal(penSample(null,start,1),start);
+  assert.equal(penSample(start,next,0),next);
+  const smooth=penSample(start,next,1),strong=penSample(start,next,2);
+  assert.deepEqual(smooth.slice(0,2),next.slice(0,2));
+  assert.ok(.2<strong[2]&&strong[2]<smooth[2]&&smooth[2]<.9);
+  assert.ok(penSample(start,[15,5,.9],1)[2]>smooth[2]);
+  assert.deepEqual(penSample(start,[5,6,.5],1,true),[5,6,.2]);
+  assert.deepEqual(penSample(start,[5,6,.2],2),[5,6,.2]);
+});
+test("palm guard rejects wide or recent touches without blocking pen or deliberate pan",()=>{
+  const finger={pointerType:"touch",width:8,height:9};
+  assert.equal(rejectTouch(finger,false,349,false,false),true);
+  assert.equal(rejectTouch(finger,false,350,false,false),false);
+  assert.equal(rejectTouch(finger,false,500,true,false),true);
+  assert.equal(rejectTouch(finger,false,15,true,true),false);
+  assert.equal(rejectTouch(finger,true,500,false,true),true);
+  for(const [width,height] of [[72,12],[32,39],[45,40]]){
+    assert.equal(rejectTouch({...finger,width,height},false,1200,false,false),true);
+    assert.equal(rejectTouch({pointerType:"pen",width,height},false,1,true,false),false);
+  }
+});

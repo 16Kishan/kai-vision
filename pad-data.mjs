@@ -47,13 +47,18 @@ export function enclosed(lines,path){
 
 // Safari can expose a Pencil contact via Touch.touchType alone. Never infer a
 // stylus from pressure or touch radius: a resting hand must not become ink.
-export function pencilBridge(canvas,hasPen){
+export function pencilBridge(canvas,hasPen,takeOver){
   let fallback=null;
   const id=2147483646;
   canvas.addEventListener("pointerdown",e=>{
     if(e.pointerType==="pen"&&e.pointerId!==id&&fallback!==null){
       // A native pointer arriving after the stylus touch takes over the stroke.
+      const last=fallback;
       fallback=null;
+      if(performance.now()-last.time<100&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<24&&takeOver?.(id,e)){
+        e.stopImmediatePropagation();
+        return;
+      }
       canvas.dispatchEvent(new PointerEvent("pointercancel",{pointerType:"pen",pointerId:id}));
     }
   },true);
@@ -62,13 +67,14 @@ export function pencilBridge(canvas,hasPen){
       for(const t of Array.from(e.changedTouches)){
         if(type==="touchstart"){
           if(t.touchType!=="stylus"||hasPen())continue;
-          fallback=t.identifier;
+          fallback={id:t.identifier};
         }
-        if(fallback===null||t.identifier!==fallback)continue;
+        if(fallback===null||t.identifier!==fallback.id)continue;
+        fallback.x=t.clientX;fallback.y=t.clientY;fallback.time=performance.now();
         if(e.cancelable)e.preventDefault();
         canvas.dispatchEvent(new PointerEvent(event,{pointerId:id,pointerType:"pen",button:0,
           buttons:type==="touchend"||type==="touchcancel"?0:1,clientX:t.clientX,clientY:t.clientY,
-          pressure:Math.min(1,t.force||.5),bubbles:true,cancelable:true}));
+          pressure:event==="pointerup"?0:Math.min(1,t.force||.5),bubbles:true,cancelable:true}));
         if(type==="touchend"||type==="touchcancel")fallback=null;
       }
     },{passive:false});
@@ -78,6 +84,26 @@ export function captureInk(canvas,id){
   try{canvas.setPointerCapture(id)}catch{
     // Synthetic stylus events and interrupted Safari contacts may lack capture.
   }
+}
+
+// Ignore broad contacts before they can draw, select or join a pinch.
+// Ordinary finger navigation remains available in Pan, including after a lift.
+export function rejectTouch(event,penDown,elapsed,onlyPen,pan){
+  if(event.pointerType!=="touch")return false;
+  const major=Math.max(event.width||0,event.height||0);
+  const minor=Math.min(event.width||0,event.height||0);
+  return penDown||major>=55||(major>=36&&minor>=28)||(!pan&&(onlyPen||elapsed<350));
+}
+
+// Blend pressure by travel distance. Preserve the coordinates of the incoming stream by filtering only the width channel.
+export function penSample(previous,sample,smoothing,release=false){
+  if(!previous)return sample;
+  const [x,y,force]=sample;
+  if(release)return [x,y,previous[2]];
+  if(!smoothing||force===previous[2])return sample;
+  const distance=Math.hypot(x-previous[0],y-previous[1]);
+  const blend=1-Math.exp(-Math.max(1,distance)/(smoothing===2?6:3));
+  return [x,y,Math.round((previous[2]+blend*(force-previous[2]))*100)/100];
 }
 
 // Dampen small deviations without rounding deliberate corners or moving endpoints.
